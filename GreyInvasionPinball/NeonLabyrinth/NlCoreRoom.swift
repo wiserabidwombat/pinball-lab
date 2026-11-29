@@ -1,6 +1,6 @@
 // Pinball Lab Table 08 (Neon Labyrinth): THE CORE, the maze's finish (T8 M6 v1; Aaron 2026-11-27: same size as the
 // other rooms, and play goes on after it; sketch tools/nl_render_rooms_r1.py). The Core sits in the upper table
-// inside two FIREWALL rings that turn opposite ways, each with one gap. A shot through both gaps hits the Core: 3 hits =
+// inside FIREWALL rings that turn opposite ways (M6 v2: the inner ring first, the outer after the first multiball). 3 hits =
 // CORE BREACHED (jackpot and a second ball). When the multiball is over the Core resets with faster rings.
 // The room never sends the ball on: its portals stay locked (the left one is only there so B3 can come in).
 import SpriteKit
@@ -12,9 +12,19 @@ final class NlCoreRoom: NlRoom {
     static let center = CGPoint(x: 300, y: 780)
     static let coreRadius: CGFloat = 34              // the hexagon's corners
     /// The rings: radius, starting gap angle (deg), turn rate (rad/s). Ball-clear: core → inner 58, inner → outer 58.
+    /// T8 M6 v2 (Aaron 2026-11-28, option 1): the Core starts with the INNER ring only; the OUTER ring comes up after
+    /// the first breach's multiball ("NEW FIREWALL"), and after that each multiball makes the rings faster.
     static let rings: [(r: CGFloat, gap: CGFloat, rate: CGFloat)] = [(92, 250, 0.55), (150, 290, -0.4)]
-    /// Each ring's gap along its arc (1.7 balls).
-    static let gapLength: CGFloat = 50
+    /// Each ring's gaps (evenly spaced, the first at the ring's angle) and their length along the arc. Shot Lab
+    /// (2026-11-27, robot flips 0.3–0.8 s, rings at random angles): both rings with one 50 pt gap 0%, one 80 pt 0%,
+    /// two 110 pt 2%, three 110 pt 7%, three 140 pt 12%; no rings about 64%. The inner ring ALONE (2026-11-28):
+    /// two 110 pt gaps 16%, three 110 pt 27% (Aaron's aim: about 1 in 4), so three 110 pt gaps. Labs: `-override "Nl.coreInnerGap=110,Nl.coreInnerGaps=2,
+    /// Nl.coreOuterGap=140,Nl.coreOuterGaps=3"`.
+    static var innerGap: CGFloat { LabOverrides.cg("Nl.coreInnerGap", 110) }
+    static var innerGaps: Int { gapCount(LabOverrides.cg("Nl.coreInnerGaps", 3)) }
+    static var outerGap: CGFloat { LabOverrides.cg("Nl.coreOuterGap", 140) }
+    static var outerGaps: Int { gapCount(LabOverrides.cg("Nl.coreOuterGaps", 3)) }
+    private static func gapCount(_ v: CGFloat) -> Int { v.isFinite ? min(4, max(1, Int(v.rounded()))) : 1 }
     static let hitsToBreach = 3
     static let hitPoints = 25_000
     static let breachPoints = 500_000
@@ -32,6 +42,10 @@ final class NlCoreRoom: NlRoom {
     static let maxSpeed: CGFloat = 2.5
     /// A breach's second ball waits for the next frame (not inside the physics contact).
     private var pendingExtraBall = false
+    /// The outer firewall: up after the first breach's multiball (`outerPending` until no ball is on its line).
+    private var outerOn = false
+    private var outerPending = false
+    private var ballOnOuterLine = false
     /// T8 M6 v1 (review): a ball resting inside the rings for `stuckAfter` s makes them turn their gaps to the bottom.
     private var slowInside = false
     private var stuckFor: CGFloat = 0
@@ -72,20 +86,32 @@ final class NlCoreRoom: NlRoom {
             for case let h as SKShapeNode in node.children { h.path = hex }    // its halos and bloom follow the shape
         }
         // The firewall rings: arcs with one gap, edge chains on a node turned every frame (their bodies turn with it).
-        for ring in Self.rings {
+        for (ri, ring) in Self.rings.enumerated() {
             let node = SKNode()
             node.position = c
             node.zPosition = -17.5
-            let half = (Self.gapLength / 2) / ring.r                        // half the gap, radians
+            let n = ri == 0 ? Self.innerGaps : Self.outerGaps
+            let gapLength = ri == 0 ? Self.innerGap : Self.outerGap
+            let half = min((gapLength / 2) / ring.r, .pi / CGFloat(n) - 0.05)        // half a gap, radians
             let arc = CGMutablePath()
-            arc.addArc(center: .zero, radius: ring.r, startAngle: half, endAngle: 2 * .pi - half, clockwise: false)
+            var bodies: [SKPhysicsBody] = []
+            for k in 0..<n {                                                // one arc between each pair of gaps
+                let a0 = CGFloat(k) * 2 * .pi / CGFloat(n) + half
+                let a1 = CGFloat(k + 1) * 2 * .pi / CGFloat(n) - half
+                let piece = CGMutablePath()
+                piece.addArc(center: .zero, radius: ring.r, startAngle: a0, endAngle: a1, clockwise: false)
+                arc.addPath(piece)
+                bodies.append(SKPhysicsBody(edgeChainFrom: piece))
+            }
             let shape = SKShapeNode(path: arc)
             shape.lineWidth = 3
             shape.lineCap = .round
             shape.strokeColor = cell.neon ? NlNeon.orange : NlTableScene.exitColor
             if cell.neon { NlNeon.core(shape, NlNeon.orange, width: 3); NlNeon.addHalo(to: shape, NlNeon.orange, width: 12, alpha: 0.35) }
             node.addChild(shape)
-            let body = SKPhysicsBody(edgeChainFrom: arc)
+            let body = bodies.count == 1 ? bodies[0] : SKPhysicsBody(bodies: bodies)
+            body.isDynamic = false
+            body.affectedByGravity = false
             body.friction = NlTableLayout.wallFriction
             body.restitution = NlTableLayout.wallRestitution
             body.categoryBitMask = NlPhysicsCategory.wall
@@ -116,8 +142,19 @@ final class NlCoreRoom: NlRoom {
         pendingExtraBall = false
         stuckFor = 0
         ejectFor = 0
+        outerPending = false
+        setOuter(on: false)
         for (i, n) in ringNodes.enumerated() { n.zRotation = Self.rings[i].gap * .pi / 180 }
         refreshLamps()
+    }
+
+    /// The outer ring up (drawn and solid) or down (hidden, no body contact).
+    private func setOuter(on: Bool) {
+        guard ringNodes.count > 1 else { return }
+        outerOn = on
+        ringNodes[1].isHidden = !on
+        ringNodes[1].physicsBody?.categoryBitMask = on ? NlPhysicsCategory.wall : 0
+        ringNodes[1].physicsBody?.collisionBitMask = on ? NlPhysicsCategory.ball : 0
     }
 
     func update(_ dt: CGFloat) {
@@ -125,6 +162,13 @@ final class NlCoreRoom: NlRoom {
             pendingExtraBall = false
             cell?.extraBall()
         }
+        // The new firewall comes up only when no ball is on its line (it would trap or jam it).
+        if outerPending, !ballOnOuterLine {
+            outerPending = false
+            setOuter(on: true)
+            cell?.sfx(.lanesComplete)
+        }
+        ballOnOuterLine = false
         // A ball resting inside the rings: after a moment, turn both gaps to the bottom so it drops out.
         stuckFor = slowInside ? stuckFor + dt : 0
         slowInside = false
@@ -144,16 +188,24 @@ final class NlCoreRoom: NlRoom {
         if multiballOn, (cell?.ballsInPlay ?? 1) <= 1 {
             multiballOn = false
             hits = 0
-            speedLevel += 1
             refreshLamps()
-            cell?.showBanner("CORE REBOOTING · FIREWALLS FASTER")
+            if !outerOn, !outerPending {                   // the first reboot: the second firewall
+                outerPending = true
+                cell?.showBanner("CORE REBOOTING · NEW FIREWALL")
+            } else {
+                speedLevel += 1
+                cell?.showBanner("CORE REBOOTING · FIREWALLS FASTER")
+            }
         }
     }
 
     func ballMoved(_ ball: NlBall) {
         guard ball.isOnFloor, let v = ball.physicsBody?.velocity else { return }
         let c = Self.center
-        if hypot(ball.position.x - c.x, ball.position.y - c.y) < Self.rings[1].r + 10, hypot(v.dx, v.dy) < 60 {
+        let d = hypot(ball.position.x - c.x, ball.position.y - c.y)
+        if abs(d - Self.rings[1].r) < NlTableLayout.ballRadius + 6 { ballOnOuterLine = true }
+        let reach = (outerOn ? Self.rings[1].r : Self.rings[0].r) + 10
+        if d < reach, hypot(v.dx, v.dy) < 60 {
             slowInside = true
         }
     }
@@ -178,7 +230,7 @@ final class NlCoreRoom: NlRoom {
     func rideEnded(_ ball: NlBall, tag: Int) {}
     func ballLeft(by exit: NlExit) {}
 
-    var tagText: String { "core \(hits)/\(Self.hitsToBreach) ×\(breaches)" }
+    var tagText: String { "core \(hits)/\(Self.hitsToBreach) ×\(breaches) \(outerOn ? "2" : "1")r" }
     var status: String? { nil }
 
     private func refreshLamps() {
@@ -195,9 +247,16 @@ final class NlCoreRoom: NlRoom {
     #if DEBUG
     var shotLabMajorEvents: Set<String> { ["coreHit"] }
     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "rings", y: 630)] }
-    func shotLabReset() { newGame() }
+    /// T8 M6 v2: each trial meets the rings at a random turn (in a game the ball reaches them at any angle; reset to
+    /// the start angles, every trial saw nearly the same gaps).
+    /// `-shotlab-scenario outer`: both rings up (the Core after its first multiball).
+    func shotLabReset() {
+        newGame()
+        if ShotLab.launchScenario == "outer" { setOuter(on: true) }
+        for n in ringNodes { n.zRotation = CGFloat.random(in: 0..<(2 * .pi)) }
+    }
     var playLabObjectives: [PlayObjective] {
-        [PlayObjective(name: "coreHit", text: "Hit the Core through both firewalls"),
+        [PlayObjective(name: "coreHit", text: "Hit the Core through the firewalls"),
          PlayObjective(name: "coreBreach", text: "Breach the Core (3 hits): jackpot and multiball")]
     }
     var playLabShotObjectives: Set<String> { ["coreHit", "coreBreach"] }

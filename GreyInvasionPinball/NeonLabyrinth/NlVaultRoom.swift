@@ -48,7 +48,7 @@ final class NlVaultRoom: NlRoom {
     let exits: Set<NlExit> = [.left, .top, .right]
     let solidBlocks: [[CGPoint]] = []
     var targetEvents: [String: String] {
-        Dictionary(uniqueKeysWithValues: Self.blockXs.indices.map { ("\($0 + 1)", "block") })
+        Dictionary(uniqueKeysWithValues: Self.blockXs.indices.map { ("\($0 + 1)", "block\($0 + 1)") })   // M6 v2: per block
     }
 
     func build(in cell: NlCellFloor) {
@@ -245,24 +245,48 @@ final class NlVaultRoom: NlRoom {
     // MARK: Labs
 
     #if DEBUG
-    var shotLabMajorEvents: Set<String> { ["block", "uplink"] }
+    var shotLabMajorEvents: Set<String> { ["block1", "block2", "block3", "block4", "uplink"] }
     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "bank", y: 712)] }
-    func shotLabReset() { newGame() }
+    /// T8 M6 v2: `-shotlab-scenario breached` sweeps with every block down and the uplink open (the uplink shot).
+    func shotLabReset() {
+        newGame()
+        guard ShotLab.launchScenario == "breached" else { return }
+        for i in Self.blockXs.indices {
+            down.insert(i)
+            setBlock(i, up: false)
+        }
+        way = wayOn
+        refreshLamps()
+        refreshUplink()
+    }
     var playLabObjectives: [PlayObjective] {
-        [PlayObjective(name: "block", text: "Knock down a data block"),
+        [PlayObjective(name: "block1", text: "Knock down data block 1"),
+         PlayObjective(name: "block2", text: "Knock down data block 2"),
+         PlayObjective(name: "block3", text: "Knock down data block 3"),
+         PlayObjective(name: "block4", text: "Knock down data block 4"),
          PlayObjective(name: "breach", text: "All four blocks down (SECTOR BREACHED)"),
          PlayObjective(name: "uplink", text: "Into the open uplink"),
          PlayObjective(name: "exitLeft", text: "Out the left exit"),
          PlayObjective(name: "exitTop", text: "Out the top exit"),
          PlayObjective(name: "exitRight", text: "Out the right exit")]
     }
-    var playLabShotObjectives: Set<String> { ["block", "breach", "uplink", "exitLeft", "exitTop", "exitRight"] }
-    // PLACEHOLDER (T8 M6 v1): not measured yet; the Switchyard's centre shot (its ramp) aims up the middle, at the
-    // inner blocks and the uplink. Run the Shot Lab on a Vault cell before trusting robot runs here.
-    let leftShots: [(name: String, delay: Double)] = [("block", 0.621)]
-    let rightShots: [(name: String, delay: Double)] = [("block", 0.621)]
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("block", 40, 43)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("block", 40, 43)]
-    func robotWanted(saveNeeds: [String]) -> [String] { ["block"] }
+    var playLabShotObjectives: Set<String> { ["block1", "block2", "block3", "block4", "breach", "uplink", "exitLeft", "exitTop", "exitRight"] }
+    // T8 M6 v2: measured (Shot Lab on A1, shotlab-neon-2026-11-27T19-10-13Z and -inlane-…T19-14-33Z; which block from
+    // the launch line, build/t8m4v1/blk.py). Cradle windows, left: block1 0.302–0.371, block2 0.436–0.556,
+    // block3 0.601–0.674, block4 0.675–0.82 (later ones bounce); the right mirrors them. From the inlane a flip at
+    // 32–35 along hits a block 9 times in 10 but which one varies, so every block gets the same band.
+    // The uplink (scenario "breached", …T19-33-54Z): left 0.460–0.595, right 0.476–0.565. Its inlane band is a guess.
+    let leftShots: [(name: String, delay: Double)] =
+        [("block1", 0.337), ("block2", 0.496), ("block3", 0.638), ("block4", 0.700), ("uplink", 0.527)]
+    let rightShots: [(name: String, delay: Double)] =
+        [("block4", 0.338), ("block3", 0.496), ("block2", 0.636), ("block1", 0.700), ("uplink", 0.520)]
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
+        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35), ("uplink", 32, 35)]
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
+        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35), ("uplink", 32, 35)]
+    /// The blocks still up (the widest windows first), then the uplink once they're all down.
+    func robotWanted(saveNeeds: [String]) -> [String] {
+        breached ? ["uplink"] : [1, 2, 0, 3].filter { !down.contains($0) }.map { "block\($0 + 1)" }
+    }
     #endif
 }

@@ -276,8 +276,40 @@ struct NlTableView: View {
             volumeRow
             overlayButton("Restart", action: startGame)
             overlayButton("Menu", action: goToMenu)
+            #if DEBUG
+            skipGrid
+            #endif
         }
     }
+
+    #if DEBUG
+    /// T8 M6 v3: DEBUG "Skip to" (Aaron 2026-11-29): tap a cell to bring the ball up from below there.
+    private var skipGrid: some View {
+        VStack(spacing: 6) {
+            Text("SKIP TO")
+                .font(.orbitron(11, .bold))
+                .foregroundStyle(.white.opacity(0.6))
+            ForEach(Array(scene.debugCellRows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.index) { cell in
+                        Button {
+                            setPaused(false)
+                            scene.debugSkip(to: cell.index)
+                        } label: {
+                            Text(cell.name)
+                                .font(.orbitron(13, .bold))
+                                .frame(width: 52, height: 36)
+                                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                    }
+                }
+            }
+        }
+        .padding(.top, 6)
+    }
+    #endif
 
     private var gameOverOverlay: some View {
         overlayCard {

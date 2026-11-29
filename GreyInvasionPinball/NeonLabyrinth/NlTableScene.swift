@@ -311,7 +311,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M6 v1"
+    static let buildTagText = "T8 M6 v3"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -1460,11 +1460,37 @@ extension NlTableScene: ShotLabHost {
         return (ball.position, ball.physicsBody?.velocity ?? .zero)
     }
 
+    /// T8 M6 v2: `-nlShotCell N` (DEBUG launch argument) sweeps cell N instead of A1, so the Shot Lab can measure any
+    /// room (8 = C3, the Core). Out of range or missing = 0.
+    static let shotLabCell: Int = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-nlShotCell"), i + 1 < a.count, let n = Int(a[i + 1]) else { return 0 }
+        return n
+    }()
+
+    /// T8 M6 v3 (Aaron 2026-11-29: "a debug to skip to C1"): the cells as the pause card's Skip-to grid lays them out,
+    /// top row first (name, index).
+    var debugCellRows: [[(name: String, index: Int)]] {
+        let w = column.width, rows = floors.count / max(1, w)
+        return (0..<rows).reversed().map { r in (0..<w).map { c in (column.cellName(r * w + c), r * w + c) } }
+    }
+
+    /// Takes the ball off the table and brings it up from below on cell `i`, as a move to that cell would (the
+    /// camera flies there). No ball is lost; the cell counts as visited (a dead end says so, the Core pays).
+    func debugSkip(to i: Int) {
+        guard floors.indices.contains(i), !isAttractMode, !game.isGameOver, shotLab == nil else { return }
+        removeAllBalls()
+        pendingArrival = (.fromBelow, i)
+        let delay = i == activeFloor ? Self.floorMoveDelay : moveCamera(to: i, from: activeFloor)
+        nextBallAt = gameTime + delay
+        labEvent("debugSkip")
+    }
+
     func debugStartShotLab() {
         stopPlayLab(saving: true)                  // a Shot Lab started mid Play Lab ends that run first
         isAttractMode = false
         removeAllBalls()
-        setActiveFloor(0)                          // the robot plays the bottom floor
+        setActiveFloor(floors.indices.contains(Self.shotLabCell) ? Self.shotLabCell : 0)           // the robot plays the bottom floor (or `-nlShotCell N`)
         cameraRig.origin = floor.position
         shotLabTime = 0
         for f in floors {

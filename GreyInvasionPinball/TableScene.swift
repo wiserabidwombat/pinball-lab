@@ -47,6 +47,8 @@ final class TableScene: SKScene, RendererHostedScene {
     private var shotLabBankDown = false
     /// Play Lab (shared, PlayLab.swift): the run, when its next game starts, and the robot's buttons.
     private var playLab: PlayLab?
+    /// 2026-11-28 (Play Lab, playing with intent): what robotWanted() found lit, before its filler — PlayLabHost.playLabLit.
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     private var robotLeft = false
@@ -2057,6 +2059,7 @@ extension TableScene: PlayLabHost {
         var w: [String] = []
         w += arrows.filter { lamps.state(of: $0.lamp) == .fastBlink }.map(\.shot)
         w += arrows.filter { lamps.state(of: $0.lamp) == .blink }.map(\.shot)
+        playLabLit = Set(w)        // lit / asked for right now; what follows is filler
         w += ["hangar", "rightRamp", "leftRamp", "orbit", "abduction", "fighter"]
         return w
     }

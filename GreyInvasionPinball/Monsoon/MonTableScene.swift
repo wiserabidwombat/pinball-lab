@@ -48,6 +48,8 @@ final class MonTableScene: SKScene, RendererHostedScene {
     private var shotLabDevilRaging = false
     /// Play Lab (shared, PlayLab.swift): the run, when its next game starts, and the robot's buttons.
     private var playLab: PlayLab?
+    /// 2026-11-28 (Play Lab, playing with intent): what robotWanted() found lit, before its filler — PlayLabHost.playLabLit.
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     private var robotLeft = false
@@ -2727,6 +2729,7 @@ extension MonTableScene: PlayLabHost {
         var w: [String] = []
         w += arrows.filter { lamps.state(of: "arrow." + $0.lamp) == .fastBlink }.map { $0.shot }
         w += arrows.filter { lamps.state(of: "arrow." + $0.lamp) == .blink }.map { $0.shot }
+        playLabLit = Set(w)        // lit / asked for right now; what follows is filler
         w += arrows.map { $0.shot }
         // The raindrop lanes (the upper flipper's shot) while a lane is still dark: +1X and a quarter of the sky each.
         if lanesResetAt == nil, rollovers.contains(where: { !$0.isLit }) { w.append("lane") }

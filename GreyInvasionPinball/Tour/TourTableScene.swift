@@ -139,6 +139,8 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private var shotLabTime: TimeInterval = 0
     /// M4 v1: the Play Lab (shared, PlayLab.swift): the run, when its next game starts.
     private var playLab: PlayLab?
+    /// 2026-11-28 (Play Lab, playing with intent): what robotWanted() found lit, before its filler — PlayLabHost.playLabLit.
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     /// M4 v4: the Play Lab's watchdog — where each ball was last seen moving, and when.
@@ -3404,6 +3406,7 @@ extension TourTableScene: PlayLabHost {
             if lit[0..<3].contains(false) { w.append("roc") }
             for (i, name) in ["ketK", "ketE", "ketT"].enumerated() where !lit[3 + i] { w.append(name) }
         }
+        playLabLit = Set(w)        // lit / asked for right now; what follows is filler
         w += ["moon", "saturn", "rocket", "leftOrbit", "rightOrbit", "roc", "ketK", "ketE", "ketT"]
         return w
     }

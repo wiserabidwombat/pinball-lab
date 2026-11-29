@@ -64,6 +64,41 @@ def ball_time_rows(d, by, passes):
                             target=TABLE_BALL_TARGET_TEXT.get(d.get("table"), BALL_TARGET_TEXT).get(sk, "-"),
                             verdict=verdict, level=level))
     return out
+
+
+def intent_rows(by, passes):
+    """Playing with intent (2026-11-28; games from hosts that give playLabLit): per pass x skill, how the aimed flips
+    split by what was lit, and how the table's lit shots fared (lightings, made while lit, seconds from lit to made)."""
+    rows, shots = [], {}
+    for p in passes:
+        for sk in SKILLS:
+            gs = [g for g in by.get((p, sk), []) if g.get("litGoals") or g.get("intent")]
+            if not gs:
+                continue
+            n = collections.Counter()
+            for g in gs:
+                n.update(g.get("intent", {}))
+            lit_goals = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
+            for g in gs:
+                for k, v in g.get("litGoals", {}).items():
+                    for i in range(4):
+                        lit_goals[k][i] += v[i]
+            aims = sum(n.values())
+            with_lit = aims - n["nothingLit"]
+            lightings = sum(v[0] for v in lit_goals.values())
+            made = sum(v[1] for v in lit_goals.values())
+            to_made = sum(v[2] for v in lit_goals.values())
+            mins = sum(g.get("seconds", 0) for g in gs) / 60
+            rows.append(dict(pass_=p, skill=sk, games=len(gs), aims=aims, lit=n["lit"], wrong=n["wrongFlipper"],
+                             ignored=n["ignored"], nothing=n["nothingLit"],
+                             lit_share=n["lit"] / with_lit if with_lit else None,
+                             lightings=lightings, made=made, made_share=made / lightings if lightings else None,
+                             to_made=to_made / made if made else None, made_per_min=made / mins if mins else 0))
+            for k, v in lit_goals.items():
+                shots.setdefault(k, {})[(p, sk)] = v
+    return rows, shots
+
+
 OUTCOME_COLOR = {"made": "#2e9e4e", "miss": "#8a8a8a", "drain": "#d1403a"}
 
 
@@ -353,6 +388,7 @@ def analyze(d, precise=()):
 
     return dict(games=games, passes=passes, objectives=objectives, names=names, extras=extras, rows=rows, grid=grid,
                 ball_rows=ball_time_rows(d, by, passes),
+                intent=intent_rows(by, passes),
                 tightness=tightness, plunge_rows=plunge_rows, plunge_bands=plunge_bands,
                 aims=aims, banners=banners, shots=shots, objs=objs, incidents=incidents, captures=captures,
                 tracks=tracks, track_rows=track_rows, flags=flags, notes=notes, drain_rows=drain_rows, no60=no60,
@@ -591,6 +627,25 @@ def print_text(d, a, report_path, checks):
         for r in a["ball_rows"]:
             print(f"  {r['pass_']:7}{r['skill']:13}{r['median']:5.0f} s  ({r['q1']:.0f}-{r['q3']:.0f})  capped {r['capped']:2}/{r['games']:<3}"
                   f"  target {r['target']:25} {r['verdict']}")
+    irows, ishots = a["intent"]
+    if irows:
+        pc = lambda x: "  -" if x is None else f"{100 * x:3.0f}%"
+        print("\nPlaying with intent (aimed flips by what the table had lit · lit shots made while lit):")
+        print(f"  {'pass':7}{'skill':13}{'aims':>6}{'at lit':>8}{'wrong fl':>9}{'ignored':>8}{'none lit':>9}"
+              f"{'  lit share':>11}{'  lightings':>11}{'made':>6}{'share':>7}{'s to made':>10}{'made/min':>9}")
+        for r in irows:
+            print(f"  {r['pass_']:7}{r['skill']:13}{r['aims']:>6}{r['lit']:>8}{r['wrong']:>9}{r['ignored']:>8}{r['nothing']:>9}"
+                  f"{pc(r['lit_share']):>11}{r['lightings']:>11.0f}{r['made']:>6.0f}{pc(r['made_share']):>7}"
+                  f"{(format(r['to_made'], '.0f') if r['to_made'] is not None else '-'):>10}{r['made_per_min']:>9.2f}")
+        print("  per lit shot (made while lit / times lit · mean seconds from lit to made):")
+        print(f"  {'shot':15}" + "".join(f"{p + ' ' + s[:3]:>16}" for p in passes for s in SKILLS))
+        for k in sorted(ishots):
+            row = f"  {k:15}"
+            for p in passes:
+                for s in SKILLS:
+                    v = ishots[k].get((p, s))
+                    row += f"{'-':>16}" if not v or not v[0] else f"{f'{v[1]:.0f}/{v[0]:.0f}' + (f' · {v[2] / v[1]:.0f}s' if v[1] else ''):>16}"
+            print(row)
     if a["names"]:
         print("\nObjectives reached (games that reached it / games · median seconds to the first):")
         print(f"{'objective':15}" + "".join(f"{p + ' ' + s[:3]:>12}" for p in passes for s in SKILLS))
@@ -855,6 +910,36 @@ def write_html(d, a, report_path, out_path, checks, map_file=None, map_rect=(-40
                      f"<td>{r['q1']:.0f}–{r['q3']:.0f} s</td><td>{r['capped']} / {r['games']}</td><td>{e(r['target'])}</td>"
                      f"<td style='color:var(--{r['level']})'>{e(r['verdict'])}</td></tr>")
         h.append("</table></div>")
+
+    # Playing with intent
+    irows, ishots = a["intent"]
+    if irows:
+        pc = lambda x: "–" if x is None else f"{100 * x:.0f}%"
+        h.append("<h2>Playing with intent</h2><div class='panel small'>Every aimed flip, sorted by what the table had lit at "
+                 "that moment: <b>at lit</b> went at a lit shot; <b>wrong flipper</b> something was lit, but not from the flipper "
+                 "holding the ball; <b>ignored</b> that flipper had a lit shot and the flip went elsewhere; <b>none lit</b> "
+                 "nothing was lit. Then the table's lit shots themselves: how often a shot that became lit was made while "
+                 "still lit (by any flip or bounce), and how long that took.</div>"
+                 "<div class='panel'><table><tr><th>pass</th><th>skill</th><th>aimed flips</th><th>at lit</th>"
+                 "<th>wrong flipper</th><th>ignored</th><th>none lit</th><th>lit share</th><th>times lit</th>"
+                 "<th>made while lit</th><th>share</th><th>seconds to made</th><th>made / min</th></tr>")
+        for r in irows:
+            h.append(f"<tr><td>{e(r['pass_'])}</td><td>{e(r['skill'])}</td><td>{r['aims']}</td><td>{r['lit']}</td>"
+                     f"<td>{r['wrong']}</td><td>{r['ignored']}</td><td>{r['nothing']}</td><td>{pc(r['lit_share'])}</td>"
+                     f"<td>{r['lightings']:.0f}</td><td>{r['made']:.0f}</td><td>{pc(r['made_share'])}</td>"
+                     f"<td>{(format(r['to_made'], '.0f') + ' s') if r['to_made'] is not None else '–'}</td>"
+                     f"<td>{r['made_per_min']:.2f}</td></tr>")
+        h.append("</table></div><div class='panel'><table><tr><th>lit shot</th>"
+                 + "".join(f"<th>{e(p)} {e(s)}</th>" for p in passes for s in SKILLS) + "</tr>")
+        for k in sorted(ishots):
+            h.append(f"<tr><td>{e(k)}</td>")
+            for p in passes:
+                for s in SKILLS:
+                    v = ishots[k].get((p, s))
+                    h.append("<td>–</td>" if not v or not v[0] else
+                             f"<td>{v[1]:.0f} / {v[0]:.0f}" + (f" · {v[2] / v[1]:.0f} s" if v[1] else "") + "</td>")
+            h.append("</tr>")
+        h.append("</table><div class='small'>made while lit / times lit · mean seconds from lit to made</div></div>")
 
     # Objective grid
     if a["names"]:

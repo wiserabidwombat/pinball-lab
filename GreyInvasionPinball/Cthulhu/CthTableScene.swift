@@ -38,6 +38,8 @@ final class CthTableScene: SKScene, RendererHostedScene {
     private var shotLabRitual = false
     /// Play Lab (shared, PlayLab.swift): the run, when its next game starts, and the robot's buttons.
     private var playLab: PlayLab?
+    /// 2026-11-28 (Play Lab, playing with intent): what robotWanted() found lit, before its filler — PlayLabHost.playLabLit.
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     private var robotLeft = false
@@ -2387,6 +2389,7 @@ extension CthTableScene: PlayLabHost {
         if cthulhu?.isAwake == true { w.append("cthulhu") }
         w += arrows.filter { lamps.state(of: "arrow." + $0) == .fastBlink }
         w += arrows.filter { lamps.state(of: "arrow." + $0) == .blink }
+        playLabLit = Set(w)        // lit / asked for right now; what follows is filler
         // Run 1: with no arrow lit the expert made the Library 82 times in a row and never earned the next clue.
         // Clues come from the ramp, the orbit, the Lagoon, the Candle lanes or the Sigil bank, never the Library;
         // the Library is the shot once it is lit (its arrow blinks then).

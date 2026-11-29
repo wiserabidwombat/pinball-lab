@@ -156,6 +156,8 @@ final class LmpTableScene: SKScene, RendererHostedScene {
     private var shotLabCatPerch: LmpPerch = .shelf
     /// Play Lab (shared, PlayLab.swift): the run, and when its next game starts.
     private var playLab: PlayLab?
+    /// 2026-11-28 (Play Lab, playing with intent): what robotWanted() found lit, before its filler — PlayLabHost.playLabLit.
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     /// The watchdog: where each ball last moved and when, holds already reported, and what it caught in your games.
@@ -2822,6 +2824,7 @@ extension LmpTableScene: PlayLabHost {
         let shots = ["fireplace", "leftLoop", "rightLoop", "ramp", "kettle", "mail", "windowSeat"]
         w += shots.filter { lamps.state(of: $0) == .fastBlink }
         w += shots.filter { lamps.state(of: $0) == .blink }
+        playLabLit = Set(w)        // lit / asked for right now; what follows is filler
         w += ["windowSeat", "bookTarget", "ramp"]
         return w
     }

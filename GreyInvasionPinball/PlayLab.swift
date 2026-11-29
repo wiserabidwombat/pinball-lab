@@ -907,6 +907,12 @@ nonisolated struct PlayGame: Codable {
     var objectives: [String: Double] = [:]      // objective → seconds into the game it was first reached
     var objectiveCounts: [String: Int] = [:]
     var extras: [String: Int] = [:]     // the host's own counters (requests, waves, regions…)
+    /// 2026-11-28, playing with intent (hosts that give `playLabLit`). `intent`: every aimed flip sorted by what was
+    /// lit at the flip — "lit" (went at a lit shot), "wrongFlipper" (something was lit but not from this flipper),
+    /// "ignored" (this flipper had a lit shot and the flip went elsewhere), "nothingLit". `litGoals`: per shot
+    /// [times it became lit, times made while lit, seconds from lit to made (summed), seconds lit (summed)].
+    var intent: [String: Int] = [:]
+    var litGoals: [String: [Double]] = [:]
     var incidents: [PlayIncident] = []
     var tracks: [PlayTrack] = []
     var captures: [PlayCapture] = []
@@ -951,6 +957,13 @@ protocol PlayLabHost: AnyObject {
     func playLabStop()
     /// The view the table is drawn in, for screenshots (scenes get this for free below).
     var playLabView: SKView? { get }
+    /// 2026-11-28: the shots the table is asking for right now — lit arrows, the running mode's shots, wanted targets —
+    /// WITHOUT the filler `wanted` ends with. Empty = nothing is lit; nil (the default) = this table doesn't say.
+    var playLabLit: Set<String>? { get }
+}
+
+extension PlayLabHost {
+    var playLabLit: Set<String>? { nil }
 }
 
 extension PlayLabHost where Self: SKScene {
@@ -1150,6 +1163,21 @@ final class PlayLab {
     /// Round 21: the replay frames of the game in progress, and when the last was taken (table time).
     private var replayFrames: [String] = []
     private var lastReplayAt: TimeInterval = -1
+    /// 2026-11-28, playing with intent: the shots lit right now (host.playLabLit) and when each became lit.
+    private var litNow: [String: TimeInterval] = [:]
+
+    /// Follows what the table has lit: a shot that becomes lit starts a "lighting"; one that goes dark unmade ends it.
+    private func trackLit(now: TimeInterval) {
+        guard let lit = host.playLabLit else { return }
+        for s in lit where litNow[s] == nil {
+            litNow[s] = now
+            current?.litGoals[s, default: [0, 0, 0, 0]][0] += 1
+        }
+        for (s, since) in litNow where !lit.contains(s) {
+            current?.litGoals[s, default: [0, 0, 0, 0]][3] += ((now - since) * 10).rounded() / 10
+            litNow[s] = nil
+        }
+    }
 
     init(host: PlayLabHost, config given: PlayLabConfig? = nil) {
         self.host = host
@@ -1221,6 +1249,7 @@ final class PlayLab {
         lowPath.removeAll()
         replayFrames.removeAll()
         lastReplayAt = -1
+        litNow.removeAll()
         recentShots.removeAll()
         captureQueue.removeAll()
         capturesThisGame = 0
@@ -1255,6 +1284,7 @@ final class PlayLab {
     func frame(_ view: PlayRobotView) -> PlayRobotCommand? {
         frames += 1
         guard current != nil else { return nil }
+        trackLit(now: view.now)
         if config.recording {
             // Round 12: only watching. The host gets no command, so the flippers stay with the player.
             takeQueuedCaptures()
@@ -1295,6 +1325,17 @@ final class PlayLab {
         if let target = cmd.aimedAt {
             current?.aims[target, default: [0, 0]][0] += 1
             pendingAim = (target, view.now + config.aimWindow)
+            if let lit = host.playLabLit, index < plan.count {
+                // Playing with intent: was this flip at something the table has lit?
+                let fl = host.playLabFlippers
+                let i = cmd.aimedFrom ?? 0
+                let pass = plan[index].pass
+                let mine: Set<String> = i < fl.count
+                    ? Set(fl[i].shots(for: pass).map(\.name) + fl[i].inlane(for: pass).map(\.name)) : []
+                let key = lit.isEmpty ? "nothingLit" : lit.contains(target) ? "lit"
+                    : mine.isDisjoint(with: lit) ? "wrongFlipper" : "ignored"
+                current?.intent[key, default: 0] += 1
+            }
             startTrack(view, target: target, flipper: cmd.aimedFrom ?? 0)
         }
         return cmd
@@ -1475,6 +1516,15 @@ final class PlayLab {
         }
         recentShots.append((name, now))
         if recentShots.count > 12 { recentShots.removeFirst() }
+        // Playing with intent: a lit shot was made (by anyone — an aim, a reactive flip, a bounce). The lighting ends;
+        // if the shot is still lit next frame that is a new lighting.
+        for (s, since) in litNow where name == s || name == s + "Repeat" {
+            let t = ((now - since) * 10).rounded() / 10
+            var v = current?.litGoals[s] ?? [0, 0, 0, 0]
+            v[1] += 1; v[2] += t; v[3] += t
+            current?.litGoals[s] = v
+            litNow[s] = nil
+        }
         // An event named after the target with a suffix ("windowSeatRepeat" for "windowSeat") is the same shot made
         // in a different state: the aim counts.
         if let aim = pendingAim, name.hasPrefix(aim.target), now <= aim.until {
@@ -1510,6 +1560,8 @@ final class PlayLab {
         if ballCount > 0 { logDrain(now: now, mode: robot?.modeName ?? "free") }   // the game-ending drain: hosts stop calling frame() at game over
         requestCapture("gameEnd", now: now)
         takeQueuedCaptures()
+        for (s, since) in litNow { current?.litGoals[s, default: [0, 0, 0, 0]][3] += ((now - since) * 10).rounded() / 10 }
+        litNow.removeAll()
         guard var g = current else { return }
         g.score = score
         g.seconds = (now - gameStart).rounded()

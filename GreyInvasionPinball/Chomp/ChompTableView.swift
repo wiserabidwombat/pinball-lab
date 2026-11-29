@@ -60,6 +60,9 @@ struct ChompTableView: View {
         .onChange(of: settings.cameraMode) { _, _ in
             scene.refreshCamera()
         }
+        .onChange(of: settings.multiballFullTable) { _, _ in   // M5 v15
+            scene.refreshCamera()
+        }
         .onAppear {
             // Game controller: A = Play / Resume / Play Again, Menu = pause (flippers and plunger: the scene)
             LabGamepad.shared.claim("chomp", onA: { gamepadA() }, onMenu: { gamepadMenu() })
@@ -81,7 +84,11 @@ struct ChompTableView: View {
                     try? await Task.sleep(for: .milliseconds(500))
                     screen = .playing
                     setPaused(false)
-                    if ShotLab.launchScenario == "fanprobe" { scene.debugFanProbe() } else if ShotLab.launchScenario == "pierprobe" { scene.debugPierProbe() } else if ShotLab.launchScenario == "dropprobe" { scene.debugDropProbe() } else if ShotLab.launchScenario == "catchprobe" { scene.debugCatchProbe() } else { scene.debugStartShotLab() }
+                    // M5 v14: `-shotlab chomp -shotlab-scenario ruleslab -ruleslab-script <name>`: a game + a Rules Lab script.
+                    if ShotLab.launchScenario == "ruleslab" {
+                        startGame()
+                        scene.debugStartRulesLab(UserDefaults.standard.string(forKey: "ruleslab-script") ?? "calibrate")
+                    } else if ShotLab.launchScenario == "fanprobe" { scene.debugFanProbe() } else if ShotLab.launchScenario == "pierprobe" { scene.debugPierProbe() } else if ShotLab.launchScenario == "dropprobe" { scene.debugDropProbe() } else if ShotLab.launchScenario == "catchprobe" { scene.debugCatchProbe() } else { scene.debugStartShotLab() }
                 }
             }
             #endif
@@ -316,6 +323,7 @@ struct ChompTableView: View {
             overlayButton("Resume", prominent: true) { setPaused(false) }
                 .padding(.top, 8)
             cameraButton
+            multiballViewButton                                   // M5 v15
             volumeRow
             overlayButton("Restart", action: startGame)
             overlayButton("Menu", action: goToMenu)
@@ -330,7 +338,10 @@ struct ChompTableView: View {
                 overlayButton("SEARCH") { scene.debugStartSearch(); setPaused(false) }
             }
             overlayButton("ALL BEACHES") { setPaused(false); scene.debugAllBeachesClosed() }   // v11b: unpause first
-            overlayButton("VICTORY") { scene.debugStartVictory(); setPaused(false) }          // M5 v12
+            HStack(spacing: 10) {                                                 // M5 v12 / v13
+                overlayButton("VICTORY") { scene.debugStartVictory(); setPaused(false) }
+                overlayButton("WIZARD") { scene.debugLightWizard(); setPaused(false) }
+            }
             #endif
         }
     }
@@ -380,6 +391,13 @@ struct ChompTableView: View {
     }
 
     /// Cycles Flying → Wide → Top-Down (the same saved setting as Grey Invasion's).
+    /// M5 v15: multiball view — the whole table while a multiball runs, or keep the chosen camera (the shared setting).
+    private var multiballViewButton: some View {
+        overlayButton("Multiball: \(settings.multiballFullTable ? "Full Table" : "Follow")") {
+            settings.multiballFullTable.toggle()
+        }
+    }
+
     private var cameraButton: some View {
         overlayButton("Camera: \(settings.cameraMode.label)") {
             settings.cameraMode = settings.cameraMode.next

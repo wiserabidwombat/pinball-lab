@@ -236,7 +236,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     /// The lab events that count as Play Lab objectives: the room's and the cell's (built once).
     fileprivate lazy var cachedShotObjectives: Set<String> =
-        room.playLabShotObjectives.union(["fromBelow", "fromAbove", "fromLeft", "fromRight",
+        floors.reduce(Set<String>()) { $0.union($1.room.playLabShotObjectives) }.union(["fromBelow", "fromAbove", "fromLeft", "fromRight",
                                           "kickback", "saveLit", "outlaneSave", "floorDown", "floorUp"])
             .union(column.width > 1 ? ["cellLeft", "cellRight"] : [])
             .union(column.finishCell != nil ? ["core", "deadEnd"] : [])
@@ -311,7 +311,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M6 v3"
+    static let buildTagText = "T8 M6 v5"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -1541,7 +1541,7 @@ extension NlTableScene: PlayLabHost {
 
     /// The room's objectives, then the cell's (the ways in, the saves, tilt).
     var playLabObjectives: [PlayObjective] {
-        room.playLabObjectives +
+        labUnique(labRooms.flatMap(\.playLabObjectives)) { $0.name } +
         [PlayObjective(name: "fromBelow", text: "A ball comes in from below"),
          PlayObjective(name: "fromAbove", text: "A ball comes in from above"),
          PlayObjective(name: "fromLeft", text: "A ball comes in from the left"),
@@ -1567,13 +1567,44 @@ extension NlTableScene: PlayLabHost {
         let leftRest = CGPoint(x: NlTableLayout.mirrorSum - rightRest.x, y: rightRest.y)
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: NlTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: leftRest, rightButton: false, upper: false,
-                                 shots: room.leftShots, inlane: room.leftInlane, feedCatchSpeed: 300),
+                                 shots: labUnique(labRooms.flatMap(\.leftShots)),
+                                 inlane: labUnique(labRooms.flatMap(\.leftInlane)), feedCatchSpeed: 300,
+                                 cradleStillSpeed: Self.labCradleStill),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: NlTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: rightRest, rightButton: true, upper: false,
-                                 shots: room.rightShots, inlane: room.rightInlane, feedCatchSpeed: 300)]
+                                 shots: labUnique(labRooms.flatMap(\.rightShots)),
+                                 inlane: labUnique(labRooms.flatMap(\.rightInlane)), feedCatchSpeed: 300,
+                                 cradleStillSpeed: Self.labCradleStill)]
     }
 
-    // The robot's shot delays and inlane bands are the room's (NlSwitchyardRoom: from its own Shot Lab).
+    // The robot's shot delays and inlane bands are the rooms' (each from its own Shot Lab). T8 M6 v4: the flippers are
+    // built once per run, so they carry EVERY room type's shots (their names differ: block1, ramp, coreHit …) and the
+    // room the ball is in picks by name through `robotWanted`. Since M6 v1 put a Vault in A1 they carried only the
+    // Vault's, so the robot never aimed a Switchyard shot.
+
+    /// T8 M6 v5 (Aaron 2026-11-29: "Do 1."): the robot shoots from the cradle only once the ball is under 15 pt/s
+    /// (the shared default is 60). The angled-feed V rocks a held ball, so at 60 every drop started differently.
+    /// Play Lab, 8 games each: 60 → 2 climbs to B2, 1.31 balls lost/min; 15 → 18 climbs, 0.68/min (cross SWITCH
+    /// flips 52–72 pt along, was 39–100); 30 → 9 climbs, 0.62/min, the Core reached twice.
+    static let labCradleStill: CGFloat = 15
+
+    /// One room of each type, in cell order (the labs' shots and objectives).
+    private var labRooms: [NlRoom] {
+        var seen = Set<ObjectIdentifier>()
+        return floors.map(\.room).filter { seen.insert(ObjectIdentifier(type(of: $0))).inserted }
+    }
+
+    /// The first entry of each name.
+    private func labUnique<T>(_ items: [T], name: (T) -> String) -> [T] {
+        var seen = Set<String>()
+        return items.filter { seen.insert(name($0)).inserted }
+    }
+    private func labUnique(_ items: [(name: String, delay: Double)]) -> [(name: String, delay: Double)] {
+        labUnique(items) { $0.name }
+    }
+    private func labUnique(_ items: [(name: String, lo: CGFloat, hi: CGFloat)]) -> [(name: String, lo: CGFloat, hi: CGFloat)] {
+        labUnique(items) { $0.name }
+    }
 
     func playLabStartGame(variant: Int) -> String {
         game.isRobot = true

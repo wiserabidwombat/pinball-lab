@@ -275,15 +275,15 @@ final class NlVaultRoom: NlRoom {
     // the launch line, build/t8m4v1/blk.py). Cradle windows, left: block1 0.302–0.371, block2 0.436–0.556,
     // block3 0.601–0.674, block4 0.675–0.82 (later ones bounce); the right mirrors them. From the inlane a flip at
     // 32–35 along hits a block 9 times in 10 but which one varies, so every block gets the same band.
-    // The uplink (scenario "breached", …T19-33-54Z): left 0.460–0.595, right 0.476–0.565. Its inlane band is a guess.
+    // The uplink (scenario "breached", …T19-33-54Z): left 0.460–0.595, right 0.476–0.565. No inlane band (the guess made 3 of 33): caught and shot from the cradle.
     let leftShots: [(name: String, delay: Double)] =
         [("block1", 0.337), ("block2", 0.496), ("block3", 0.638), ("block4", 0.700), ("uplink", 0.527)]
     let rightShots: [(name: String, delay: Double)] =
         [("block4", 0.338), ("block3", 0.496), ("block2", 0.636), ("block1", 0.700), ("uplink", 0.520)]
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
-        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35), ("uplink", 32, 35)]
+        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35)]
     let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
-        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35), ("uplink", 32, 35)]
+        [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35)]
     /// The blocks still up (the widest windows first), then the uplink once they're all down.
     func robotWanted(saveNeeds: [String]) -> [String] {
         breached ? ["uplink"] : [1, 2, 0, 3].filter { !down.contains($0) }.map { "block\($0 + 1)" }

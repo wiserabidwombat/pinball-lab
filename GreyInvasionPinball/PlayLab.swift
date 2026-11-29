@@ -205,6 +205,11 @@ struct PlayRobotFlipper {
     /// under 300 pt/s but 32% at 300–400 and almost never above (740 raises, 2026-11-22): its host should give ~300.
     /// A faster feed is flipped live instead. `-override "Lab.feedCatchSpeed=300"` tries a value on any table.
     var feedCatchSpeed: CGFloat = 900
+    /// 2026-11-29 (Neon M6 v5, Aaron's OK): how slow a ball in the cradle has to be (pt/s, held 0.3 s) before the
+    /// catch counts and the shot clock can start. 60 everywhere before; a cradle that rocks a ball for a second (the
+    /// angled-feed V) needs less, or every drop starts from a different state and narrow windows are missed.
+    /// `-override "Lab.cradleStill=15"` tries a value on any table.
+    var cradleStillSpeed: CGFloat = 60
     /// The tip lead (seconds): for a ball falling just past this flipper's tip, the reactive flip comes this long before
     /// the ball reaches pivot height, where the swinging tip reaches furthest. 0 = the old rule only (timed to the
     /// resting face). About the flipper's stroke time works: CHOMP! measured best at 0.05 (its stroke is ~47 ms;
@@ -455,7 +460,7 @@ final class PlayRobot {
             let f = flippers[i]
             pressed[i] = true
             let near = free.first(where: { $0.isUpper == f.upper && hypot($0.position.x - f.cradle.x, $0.position.y - f.cradle.y) < 26 })
-            if let b = near, hypot(b.velocity.dx, b.velocity.dy) < 60 {
+            if let b = near, hypot(b.velocity.dx, b.velocity.dy) < LabOverrides.cg("Lab.cradleStill", f.cradleStillSpeed) {
                 let s = steadySince ?? now
                 if now - s >= 0.3 {
                     catches += 1

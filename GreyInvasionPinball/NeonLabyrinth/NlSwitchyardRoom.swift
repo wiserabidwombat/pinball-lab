@@ -415,14 +415,20 @@ final class NlSwitchyardRoom: NlRoom {
     // of each 120 Hz cradle window, shotlab-neon-2026-11-25T21-20-37Z (FAST=8, the V cradle). Inlane bands:
     // shotlab-neon-inlane-2026-11-25T21-25-03Z, 4 pt bins of the ball's distance from the pivot at the flip, the bins
     // where that shot wins (the feed reaches the flipper ~0.9-1.3 s after the release now).
-    let leftShots: [(name: String, delay: Double)] = [("switchLeft", 0.384), ("ramp", 0.621),
-                                                       ("switchRight", 0.728), ("rails", 0.789)]
-    let rightShots: [(name: String, delay: Double)] = [("switchRight", 0.386), ("ramp", 0.621),
-                                                        ("switchLeft", 0.730)]
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("switchLeft", 32, 35), ("ramp", 40, 43),
-                                                                   ("switchRight", 52, 59), ("rails", 64, 67)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("switchRight", 32, 35), ("ramp", 40, 43),
-                                                                    ("switchLeft", 52, 59)]
+    // T8 M6 v4: re-measured on B1 after 844dba1 moved the lane guides (shotlab-neon-2026-11-29T22-39-18Z and
+    // -inlane-…T22-43-43Z). The old cross shots (0.728 / 0.789 / 0.730) had fallen just outside their windows:
+    // left switchLeft 0.303–0.431, ramp 0.563–0.664, switchRight 0.685–0.719, rails 0.743–0.781; right switchRight
+    // 0.304–0.414, ramp 0.559–0.664, switchLeft 0.685–0.722.
+    let leftShots: [(name: String, delay: Double)] = [("switchLeft", 0.367), ("ramp", 0.613),
+                                                       ("switchRight", 0.702), ("rails", 0.762)]
+    let rightShots: [(name: String, delay: Double)] = [("switchRight", 0.359), ("ramp", 0.612),
+                                                        ("switchLeft", 0.704)]
+    // Inlane: the same-side SWITCH window is only 35–36 pt, narrower than the robot's timing noise (±9 pt at
+    // 450 pt/s), so it isn't live-flipped (Play Lab 2026-11-29: 2 of 34 made); that feed is caught and shot from the
+    // cradle instead.
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("ramp", 40, 44), ("switchRight", 49, 57),
+                                                                   ("rails", 61, 66)]
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("ramp", 40, 44), ("switchLeft", 49, 57)]
 
     /// The route first: the ramp when it's open, else the target that lines it up soonest; then the targets the cell
     /// still needs for the outlane save; then the ramp and the rest.

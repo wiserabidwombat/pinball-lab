@@ -13,6 +13,8 @@ struct NtaTableView: View {
     @State private var game: NlGameState
     @State private var settings: GameSettings
     @State private var scene: NlTableScene
+    /// T10 M3 v1: the horde (its rules live in NtaHorde; the meter below reads it).
+    @State private var horde: NtaHorde
     @State private var screen: Screen = .menu
     @State private var isPaused = false
     @Environment(\.scenePhase) private var scenePhase
@@ -25,11 +27,13 @@ struct NtaTableView: View {
         self.onExit = onExit
         let game = NlGameState(highScoreKey: "alive.highScore")   // T10 M1 v2: its own high score, not Neon's
         let settings = GameSettings()
-        let scene = NlTableScene(game: game, settings: settings, column: NtaColumn.test())
+        let horde = NtaHorde(floorCount: NtaColumn.floorCount)
+        let scene = NlTableScene(game: game, settings: settings, column: NtaColumn.test(horde: horde))
         scene.isAttractMode = true
         _game = State(initialValue: game)
         _settings = State(initialValue: settings)
         _scene = State(initialValue: scene)
+        _horde = State(initialValue: horde)
     }
 
     var body: some View {
@@ -198,6 +202,7 @@ struct NtaTableView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 17)
+            NtaHordeMeter(horde: horde, accent: Self.accent)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -237,7 +242,7 @@ struct NtaTableView: View {
 
                 overlayButton("Play", prominent: true, action: startGame)
 
-                Text("Touch left or right to flip · a drain drops you a floor; on the Lobby it costs a ball")
+                Text("Touch left or right to flip · climb before the horde catches up: a drain drops you a floor, but on the Lobby or onto the horde it costs a ball")
                     .font(.system(.footnote))
                     .foregroundStyle(.white.opacity(0.55))
                     .padding(.top, 8)
@@ -337,5 +342,64 @@ struct NtaTableView: View {
                             in: Capsule())
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// T10 M3 v1: its own view, so only the meter redraws as the horde climbs (not the whole table screen).
+struct NtaHordeMeter: View {
+    let horde: NtaHorde
+    let accent: Color
+
+    /// T10 M3 v1: the horde meter (Notion: 8 floor pips, the horde and the ball, a bar to the next floor). Green = floors
+    /// the horde holds; the bar under the next pip = how far up the stairs it is; the white ring = the ball's floor.
+    /// It glows red when the horde is right under the ball (a drain costs a ball).
+    /// T10 M3 v4: while a barricade holds, the pip the horde is climbing toward is boarded up (two brown planks) and
+    /// shows the seconds left instead of its name.
+    var body: some View {
+        let danger = Color(red: 0.95, green: 0.33, blue: 0.30)
+        let plank = Color(red: 0.62, green: 0.42, blue: 0.22)
+        return HStack(spacing: 3) {
+            ForEach(0..<horde.floorCount, id: \.self) { i in
+                let held = i <= horde.level
+                let climbing = i == horde.level + 1
+                let isBall = i == horde.ballFloor
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(held ? accent.opacity(0.85) : Color.white.opacity(0.10))
+                    if climbing {
+                        GeometryReader { g in
+                            Rectangle()
+                                .fill(horde.isStalled ? plank : isBall && i > 0 ? danger : accent)
+                                .frame(width: g.size.width * min(max(horde.progress, 0), 1), height: 3)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                    if climbing && horde.isStalled {
+                        VStack(spacing: 3) {
+                            ForEach(0..<2, id: \.self) { k in
+                                Capsule()
+                                    .fill(plank)
+                                    .frame(height: 3)
+                                    .rotationEffect(.degrees(k == 0 ? -10 : 8))
+                            }
+                        }
+                        .padding(.horizontal, 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    Text(climbing && horde.isStalled ? "\(Int(horde.stallLeft.rounded(.up)))" : horde.name(i))
+                        .font(.orbitron(8, .bold))
+                        .foregroundStyle(held ? Color.black : Color.white.opacity(0.75))
+                        .shadow(color: .black, radius: climbing && horde.isStalled ? 1.5 : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3)
+                    .stroke(isBall ? (horde.isAtTheDoor && i > 0 ? danger : Color.white) : Color.clear,
+                            lineWidth: 1.5))
+            }
+        }
+        .frame(height: 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(horde.level < 0 ? "Horde in the basement" : "Horde on floor \(horde.name(horde.level))")
     }
 }

@@ -78,11 +78,11 @@ enum NlCellLayout {
     ]
     /// Left lane guide: top post → straight → corner → 20° slant to the pivot (T11 M1 r2 angled feed).
     static let laneGuideLeft: [CGPoint] = [
-        CGPoint(x: 75.0, y: 470.0), CGPoint(x: 75.0, y: 259.5), CGPoint(x: 207.5, y: 211.3),
+        CGPoint(x: 75.0, y: 470.0), CGPoint(x: 75.0, y: 260.3), CGPoint(x: 202.5, y: 213.9),
     ]
     /// Left outlane channel wall, carried straight down from the bend.
     static let outlaneWallLeft: [CGPoint] = [
-        CGPoint(x: 75.0, y: 259.5), CGPoint(x: 75.0, y: 256.0),
+        CGPoint(x: 75.0, y: 260.3), CGPoint(x: 75.0, y: 256.0),
     ]
     /// Left outlane post rail (guide post → outlane post).
     static let outlanePostRailLeft: [CGPoint] = [
@@ -116,11 +116,11 @@ enum NlCellLayout {
     ]
     /// Right lane guide: top post → straight → corner → 20° slant to the pivot (T11 M1 r2 angled feed).
     static let laneGuideRight: [CGPoint] = [
-        CGPoint(x: 525.0, y: 470.0), CGPoint(x: 525.0, y: 259.5), CGPoint(x: 392.5, y: 211.3),
+        CGPoint(x: 525.0, y: 470.0), CGPoint(x: 525.0, y: 260.3), CGPoint(x: 397.5, y: 213.9),
     ]
     /// Right outlane channel wall, carried straight down from the bend.
     static let outlaneWallRight: [CGPoint] = [
-        CGPoint(x: 525.0, y: 259.5), CGPoint(x: 525.0, y: 256.0),
+        CGPoint(x: 525.0, y: 260.3), CGPoint(x: 525.0, y: 256.0),
     ]
     /// Right outlane post rail (guide post → outlane post).
     static let outlanePostRailRight: [CGPoint] = [
@@ -152,7 +152,7 @@ enum NlCellLayout {
     static let topLaneWallRight: [CGPoint] = [
         CGPoint(x: 330.0, y: 975.0), CGPoint(x: 330.0, y: 1040.4),
     ]
-    static let guideBendLeft = CGPoint(x: 75.0, y: 259.5)      // the guide's corner (a sharp, angled feed since T11 M1 r2)
+    static let guideBendLeft = CGPoint(x: 75.0, y: 260.3)      // the guide's corner (a sharp, angled feed since T11 M1 r2)
     static let laneGuidePostLeft = CGPoint(x: 75.0, y: 470.0)
     static let laneGuidePostRight = CGPoint(x: 525.0, y: 470.0)
     static let outlanePostLeft = CGPoint(x: 72.0, y: 482.0)

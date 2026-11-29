@@ -58,7 +58,13 @@ GUIDE_POST_R = 5.0
 GUIDE_X = WALL_L + OUTLANE_W + GUIDE_POST_R        # 75: the lane guide's straight part
 GUIDE_TOP_Y = 470.0
 # The guide ends just above the top edge of the pivot at rest: pivot + (r + 1) along the top edge's normal.
-GUIDE_END_L = (PIVOT_L[0] + (FLIP_RP + 1) * math.sin(FLIP_REST), PIVOT_L[1] + (FLIP_RP + 1) * math.cos(FLIP_REST))
+# T10 M3 v3 (Aaron 2026-11-25: "twice I have seen the ball fall through around where the rail meets the flipper"):
+# the end used to sit on the REST flipper's top-edge normal (60 deg round the pivot, r + 1), which is 3.1 pt INSIDE the
+# raised flipper: a static edge end buried in the flipper body. At 84 deg round the pivot, r + 2 out, it clears the
+# flipper by >= 0.95 pt at every angle of the swing (2.0 at rest, closed to the ball), and it is just right of the
+# pivot's top, so a ball left there rolls onto the flipper (at 105 deg a dropped cradle balanced on the pivot ~0.8 s).
+GUIDE_END_ANGLE = math.radians(84)
+GUIDE_END_L = (PIVOT_L[0] + (FLIP_RP + 2) * math.cos(GUIDE_END_ANGLE), PIVOT_L[1] + (FLIP_RP + 2) * math.sin(GUIDE_END_ANGLE))
 # T11 M1 r2 port (Aaron 2026-11-24): traditional angled inlane feeds. Straight guide, sharp corner, straight
 # 20 deg slant to just above the pivot (was 32 deg with an r 120 bend, which let inlane balls reach a held
 # flipper at ~620 pt/s; now ~340). Sling corner 352 -> 300, tip recomputed along the new slant.

@@ -7,7 +7,7 @@
 //     opening the stairs. A ball that reaches the lane's end rides the kit's left return wire down to the left inlane.
 //   STAIRS — the ramp up the middle, the floor's only exit. Shut, a shot in rolls back out ("STAIRS LOCKED"); open,
 //     the ball rides up the stairs and out the top, and comes up from below on the floor above.
-//   RECEPTION DESK — targets B · A · R. All three: "BARRICADE!" (it will stall the horde once there is a horde).
+//   RECEPTION DESK — targets B · A · R. All three: "BARRICADE!" — T10 M3 v4: it stalls the horde (NtaHorde.barricade).
 //   ZOMBIES (T10 M2 v2) — GARY under the revolving door's block and PAM on the right wall below the desk, where the
 //     Lobby's Shot Lab found steep cross shots that hit nothing. A hit bonks the zombie: points, a groan, a wobble.
 //     (The horde rules will have them block a lane until they're bonked.)
@@ -27,6 +27,9 @@ enum NtaPoints {
 @MainActor
 final class NtaLobbyRoom: NlRoom {
     typealias Y = NtaLobbyLayout
+
+    /// T10 M3 v1: the run's horde (shared by every floor; NtaColumn sets it). Its debug note joins the build tag.
+    weak var horde: NtaHorde?
 
     // MARK: Tuning (T10 M1 v1)
     /// Spins of the revolving door that open the stairs (proposal: ~15–25 spins per good door shot, so 2–3 shots).
@@ -84,6 +87,7 @@ final class NtaLobbyRoom: NlRoom {
     }
 
     func newGame() {
+        horde?.reset()                  // T10 M3 v1: every floor's room calls it; resetting twice is harmless
         spins = 0
         stairsOpen = false
         deskHit = []
@@ -147,7 +151,8 @@ final class NtaLobbyRoom: NlRoom {
             cell?.haptic(0.9)
             cell?.labEvent("barricade")
             refreshLook()
-            return "BARRICADE!"
+            if cell?.isTilted ?? true { return "BARRICADE!" }  // a tilted table builds nothing that counts
+            return horde?.barricade() ?? "BARRICADE!"          // T10 M3 v4: the horde stops climbing for a while
         }
         refreshLook()
         return Y.deskTargets.map { deskHit.contains($0.name) ? $0.name : "_" }.joined(separator: " · ")
@@ -166,7 +171,7 @@ final class NtaLobbyRoom: NlRoom {
         cell.haptic(1)
     }
 
-    var tagText: String { "T10 M2 v2 · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)" }
+    var tagText: String { "T10 M3 v4 · \(horde?.tagText ?? "no horde") · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)" }
 
     var status: String? {
         stairsOpen ? "STAIRS OPEN ▲  ·  GO UP!" : "REVOLVING DOOR \(min(spins, Self.spinsToOpen))/\(Self.spinsToOpen)"
@@ -408,16 +413,16 @@ final class NtaLobbyRoom: NlRoom {
          "zombiePam"]
     }
 
-    // T10 M2 v1: the Lobby's own Shot Lab (120 Hz, FAST=8). Cradle: shotlab-alive-2026-11-23T14-00-48Z, the middle of each
-    // window (single-trial flukes left out). Inlane: shotlab-alive-inlane-2026-11-23T14-04-16Z, 4 pt bins of the ball's
-    // distance from the pivot at the flip, 3+ hits.
-    // The zombies (T10 M2 v2): the cradle delays whose measured launches the layout sims send into each zombie (PAM
-    // 61–64°, GARY 111–116°), until the next Shot Lab run measures them.
-    let leftShots: [(name: String, delay: Double)] = [("door", 0.221), ("stairs", 0.467), ("deskB", 0.562),
-                                                       ("deskA", 0.583), ("deskR", 0.600), ("zombiePam", 0.620)]
-    let rightShots: [(name: String, delay: Double)] = [("stairs", 0.468), ("door", 0.557), ("zombieGary", 0.600)]
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 28, 31), ("deskB", 68, 71)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 28, 31), ("door", 36, 39)]
+    // T10 M3 v3: re-measured after the guide's end moved off the raised flipper (nl_kit GUIDE_END_ANGLE 84°, r + 2).
+    // 120 Hz, FAST=8. Cradle: shotlab-alive-2026-11-25T21-46-18Z (402 trials).
+    // Inlane: shotlab-alive-inlane-2026-11-25T21-50-52Z, 4 pt bins of the ball's distance from the pivot at the flip.
+    // (M3 v2, the first angled-feed run: cradle door 0.362, stairs 0.622, desk 0.734/0.752/0.769; right stairs 0.620,
+    // door 0.726; inlane stairs 40–43, deskB 52–55, deskA 56–59, door 52–55.)
+    let leftShots: [(name: String, delay: Double)] = [("door", 0.315), ("stairs", 0.613), ("deskB", 0.710),
+                                                       ("deskA", 0.725), ("deskR", 0.744), ("zombiePam", 0.772)]
+    let rightShots: [(name: String, delay: Double)] = [("stairs", 0.613), ("door", 0.699), ("zombieGary", 0.746)]
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 40, 43), ("deskB", 52, 55)]
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 40, 43), ("door", 52, 55)]
 
     /// The door until the stairs open, then the stairs; then the desk targets still needed for the outlane save.
     func robotWanted(saveNeeds: [String]) -> [String] {

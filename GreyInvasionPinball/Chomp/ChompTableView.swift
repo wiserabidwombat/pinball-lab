@@ -46,6 +46,8 @@ struct ChompTableView: View {
                 menuOverlay
             case .playing where game.multiballChoice:        // M5 v11: Rescue or Search
                 choiceOverlay
+            case .playing where game.wizardChoice:           // M5 v16: start the wizard or keep chumming
+                wizardChoiceOverlay
             case .playing where isPaused:
                 pauseOverlay
             case .playing where game.isGameOver:
@@ -121,13 +123,13 @@ struct ChompTableView: View {
         case .menu:
             startGame()
         case .playing:
-            guard !game.multiballChoice else { return }          // v11b: the choice card answers with its buttons
+            guard !game.multiballChoice, !game.wizardChoice else { return }   // v11b / v16: the cards answer with their buttons
             if isPaused { setPaused(false) } else if game.isGameOver { startGame() }
         }
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver, !game.multiballChoice else { return }   // v11: not over the choice
+        guard screen == .playing, !game.isGameOver, !game.multiballChoice, !game.wizardChoice else { return }   // v11 / v16
         setPaused(!isPaused)
     }
 
@@ -347,6 +349,24 @@ struct ChompTableView: View {
     }
 
     /// M5 v11: all five beaches closed — pick the multiball (the real table's Rescue / Search choice).
+    /// M5 v16: the lit center ramp — play the final wizard mode now, or keep chumming (it relights on the next full
+    /// stink line), as on the real table.
+    private var wizardChoiceOverlay: some View {
+        overlayCard {
+            Text("Say Cheese, Kevin!")
+                .font(.orbitron(24, .black))
+            Text("The final showdown is ready")
+                .font(.orbitron(15))
+                .foregroundStyle(.white.opacity(0.75))
+            overlayButton("Start It", prominent: true) { scene.chooseWizard(start: true); setPaused(false) }
+                .padding(.top, 8)
+            overlayButton("Keep Chumming") { scene.chooseWizard(start: false); setPaused(false) }
+            Text("Keep playing; a full stink line lights it again")
+                .font(.orbitron(12))
+                .foregroundStyle(.white.opacity(0.6))
+        }
+    }
+
     private var choiceOverlay: some View {
         overlayCard {
             Text("Beaches Closed")

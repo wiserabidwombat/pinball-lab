@@ -69,6 +69,14 @@ final class ChompWizard {
         return [.score(0, "\(Self.title) RELIT · CENTER RAMP")]
     }
 
+    /// M5 v16: the player chose "keep chumming" at the lit center ramp (the real table's option): it goes out and
+    /// relights the next time the chum line is completed.
+    func keepChumming() -> [Effect] {
+        guard lit, !active else { return [] }
+        lit = false; failed = true
+        return [.score(0, "KEEP CHUMMING · THE STINK LINE RELIGHTS IT")]
+    }
+
     /// The fin is wanted up in phase 3 when it's the fin's turn; nil otherwise.
     /// v13b: held down on the tower target's turn.
     var finWanted: Bool? {

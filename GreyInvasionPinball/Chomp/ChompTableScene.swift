@@ -116,7 +116,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     private var rulesLab: RulesLabRun?                  // M5 v14: the Rules Lab
     private var rulesHold = false                       // it holds both flippers up (the parked balls' cradles)
-    private var rulesLogLines: [String] = []            // banners and switches (kept outside the run's copy)
+    private var rulesLogLines: [String] = []
+    private var rulesKeepChumming = false               // M5 v16: the next lit center ramp answers KEEP CHUMMING            // banners and switches (kept outside the run's copy)
     #endif
     private var lastSpinSound: TimeInterval = 0
     private var quickshotLanes: [ChompRollover] = []
@@ -250,7 +251,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M5 v15"
+    static let buildTagText = "T7 M5 v16"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -895,6 +896,14 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if s { searchPending = true } else { rescuePending = true }
     }
 
+    /// M5 v16: the wizard choice card's buttons.
+    func chooseWizard(start: Bool) {
+        guard game.wizardChoice else { return }
+        game.wizardChoice = false
+        isGamePaused = false
+        if start { applyWizard(wizard.shot(.centerRamp, canStart: true)) } else { applyWizard(wizard.keepChumming()) }
+    }
+
     /// The choice card's buttons.
     func chooseMultiball(search s: Bool) {
         guard game.multiballChoice else { return }
@@ -1124,6 +1133,20 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         // M5 v13: SAY CHEESE, KEVIN! — while it runs its shots are its own; lit, the center ramp starts it.
         if wizard.active { applyWizard(wizard.shot(shot, canStart: false)); return }
         if wizard.lit, shot == .centerRamp, canStartWizard {
+            // M5 v16: as on the real table, the player chooses — start it now or keep chumming. Robots (and the
+            // Rules Lab, unless told otherwise) start it.
+            var ask = !game.isRobot
+            #if DEBUG
+            if rulesLab != nil {
+                ask = false
+                if rulesKeepChumming { rulesKeepChumming = false; applyWizard(wizard.keepChumming()); return }
+            }
+            #endif
+            if ask {
+                game.wizardChoice = true
+                isGamePaused = true
+                return
+            }
             applyWizard(wizard.shot(shot, canStart: true))
             if wizard.active { return }
         }
@@ -3353,6 +3376,13 @@ extension ChompTableScene {
         }
         w += [.wait(0.5), .shot("fin"), .expect("FINISH HIM"), .shot("boat"), .expect("KEVIN SAID CHEESE")]
         s["wizard"] = w
+        // M5 v16: KEEP CHUMMING at the lit center ramp, then a full stink line relights it (KMB 1's line: the first
+        // bucket hit starts it, three more fill it).
+        s["chumming"] = [.act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .act("keepChumming"),
+                         .shot("centerRamp"), .expect("KEEP CHUMMING"),
+                         .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                         .expect("SAY CHEESE, KEVIN! RELIT"),
+                         .shot("centerRamp"), .expect("SAY CHEESE, KEVIN! · SALTY")]
         return s
     }()
 
@@ -3444,6 +3474,7 @@ extension ChompTableScene {
             case "victory": debugStartVictory()
             case "allBeaches": debugAllBeachesClosed()
             case "kmb1", "kmb2", "kmb3": debugReadyKMB(Int(String(a.last!))!)
+            case "keepChumming": rulesKeepChumming = true                       // M5 v16
             default: print("RULES unknown act \(a)")
             }
             run.index += 1

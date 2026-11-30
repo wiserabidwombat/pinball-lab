@@ -175,6 +175,8 @@ struct PlayRobotView {
     /// Round 7b: the plunger power (0–1) that puts the ball through the table's ringed skill-shot lane right now, or
     /// nil when no ring is lit or that lane can't be reached from the plunger. From the table's plunge sweep.
     var skillPlunge: CGFloat? = nil
+    /// 2026-11-29: the shots lit right now (PlayLabHost.playLabLit), filled in by the lab — hosts don't set it.
+    var lit: Set<String>? = nil
 }
 
 /// One flipper as the robot knows it.
@@ -252,6 +254,9 @@ struct PlayRobotCommand {
     var skillPlunge = false
     /// Round 8b: shove the table this way (the host applies it through its own nudge, tilt rule included).
     var nudge: Nudge.Direction? = nil
+    /// 2026-11-29: this aimed flip is a feeder — shot because it brings the ball back to the OTHER flipper, which has
+    /// the lit shot.
+    var feeder = false
 }
 
 final class PlayRobot {
@@ -260,6 +265,12 @@ final class PlayRobot {
     private let flippers: [PlayRobotFlipper]
     private let ballRadius: CGFloat
     private var rng = SystemRandomNumberGenerator()
+    /// 2026-11-29, feeders: where each cradle shot of each lower flipper brings the ball back on this table
+    /// (PlayLabReturns, measured by tools/playlab_returns.py), what is lit this frame, and whether the shot picked for
+    /// the cradle in hand is a feeder.
+    private let returns: [String: [String: PlayReturn]]
+    private var lit: Set<String>?
+    private var pickedFeeder = false
 
     private enum Mode {
         case free
@@ -319,7 +330,9 @@ final class PlayRobot {
     private var nudgeCooldownUntil: TimeInterval = -1
     private(set) var lastNudgeAt: TimeInterval = -.infinity
 
-    init(skill: PlaySkill, pass: PlayPass, flippers: [PlayRobotFlipper], ballRadius: CGFloat) {
+    init(skill: PlaySkill, pass: PlayPass, flippers: [PlayRobotFlipper], ballRadius: CGFloat,
+         returns: [String: [String: PlayReturn]] = [:]) {
+        self.returns = returns
         self.skill = skill
         self.pass = pass
         self.flippers = flippers
@@ -425,6 +438,7 @@ final class PlayRobot {
     func step(_ view: PlayRobotView) -> PlayRobotCommand {
         var cmd = PlayRobotCommand()
         let now = view.now
+        lit = view.lit
         var pressed = Array(repeating: false, count: flippers.count)
 
         // The plunger: pull after a moment, with this player's habit.
@@ -521,7 +535,18 @@ final class PlayRobot {
                     if let j = flippers.indices.first(where: { $0 != i && !flippers[$0].upper }) {
                         pendingPass = (j, now + 3, target)
                     }
-                } else if target != "none" { cmd.aimedAt = target; cmd.aimedFrom = i }   // a flipper with no shots just flips
+                } else if target != "none" {                    // a flipper with no shots just flips
+                    cmd.aimedAt = target; cmd.aimedFrom = i
+                    if pickedFeeder {
+                        // A feeder: also scored by the robot itself, like a pass — did the other flipper get the ball?
+                        cmd.feeder = true
+                        passResults["feed>" + target, default: [0, 0]][0] += 1
+                        if let j = flippers.indices.first(where: { $0 != i && !flippers[$0].upper && flippers[$0].name != "upper" }) {
+                            pendingPass = (j, now + 8, "feed>" + target)
+                        }
+                    }
+                }
+                pickedFeeder = false
                 mode = .shooting(flipper: i, until: now + 0.35)
             }
         case .shooting(let i, let until):
@@ -534,7 +559,8 @@ final class PlayRobot {
             var caught = false
             if case .catching(let k, _, _) = mode, k == pp.flipper { caught = true }
             if case .cradled(let k, _, _, _) = mode, k == pp.flipper { caught = true }
-            if caught || lowerFree.contains(where: { inZone($0, f, height: 60) && hypot($0.velocity.dx, $0.velocity.dy) < 160 }) {
+            let slowEnough: CGFloat = pp.target.hasPrefix("feed>") ? .infinity : 160    // a feeder only has to arrive
+            if caught || lowerFree.contains(where: { inZone($0, f, height: 60) && hypot($0.velocity.dx, $0.velocity.dy) < slowEnough }) {
                 passResults[pp.target, default: [0, 0]][1] += 1
                 pendingPass = nil
             } else if now > pp.until {
@@ -794,7 +820,25 @@ final class PlayRobot {
     /// The shot to try from a cradle: the most wanted one this flipper has (if they aim), else one at random.
     private func pickShot(_ f: PlayRobotFlipper, wanted: [String]) -> (String, Double) {
         let shots = f.shots(for: pass)
+        pickedFeeder = false
         if skill.aims {
+            // 2026-11-29, the feeder. Something is lit, none of it from this flipper, and the other lower flipper has a
+            // lit shot: shoot whichever of this flipper's shots most often brings the ball back to THAT flipper (the
+            // table's measured returns: at least half the time, from at least 20 flips), instead of a lesser shot that
+            // returns here. `-override "Lab.feeder=0"` turns it off.
+            if LabOverrides.on("Lab.feeder"), f.name == "left" || f.name == "right", let lit, !lit.isEmpty,
+               !shots.contains(where: { lit.contains($0.name) }),
+               let other = flippers.first(where: { $0.name != f.name && ($0.name == "left" || $0.name == "right") }),
+               other.shots(for: pass).contains(where: { lit.contains($0.name) }) {
+                let feeders = shots.compactMap { s -> (name: String, delay: Double, worth: Double)? in
+                    guard let r = returns[f.name]?[s.name], r.n >= 20, r.other >= 0.5 else { return nil }
+                    return (s.name, s.delay, r.other - r.drain)
+                }
+                if let best = feeders.max(by: { $0.worth < $1.worth }) {
+                    pickedFeeder = true
+                    return (best.name, best.delay)
+                }
+            }
             // Round 10: the post pass. The expert, holding the ball on the wrong flipper (the MOST wanted shot is the
             // other lower flipper's and not this one's), flips late to loft the ball across instead of settling for a
             // lesser shot from here. Checked before the wanted loop (10′): the loop always finds a fallback.
@@ -913,7 +957,8 @@ nonisolated struct PlayGame: Codable {
     var objectiveCounts: [String: Int] = [:]
     var extras: [String: Int] = [:]     // the host's own counters (requests, waves, regions…)
     /// 2026-11-28, playing with intent (hosts that give `playLabLit`). `intent`: every aimed flip sorted by what was
-    /// lit at the flip — "lit" (went at a lit shot), "wrongFlipper" (something was lit but not from this flipper),
+    /// lit at the flip — "lit" (went at a lit shot), "feeder" (shot to bring the ball to the other flipper),
+    /// "upperFlipper" (an upper / loft flipper's flip at an unlit shot), "wrongFlipper" (something was lit but not from this flipper),
     /// "ignored" (this flipper had a lit shot and the flip went elsewhere), "nothingLit". `litGoals`: per shot
     /// [times it became lit, times made while lit, seconds from lit to made (summed), seconds lit (summed)].
     var intent: [String: Int] = [:]
@@ -1238,7 +1283,8 @@ final class PlayLab {
         let p = plan[index]
         let label = host.playLabStartGame(variant: p.variant)
         robot = config.recording ? nil
-            : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius)
+            : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius,
+                        returns: PlayLabReturns.tables[host.playLabTableName] ?? [:])
         current = PlayGame(skill: config.recording ? "you" : p.skill.rawValue, pass: p.pass.rawValue,
                            physicsStepMs: p.pass.stepMs, variant: label)
         humanCatches = 0
@@ -1310,7 +1356,9 @@ final class PlayLab {
             robot.sweepPower = config.plungePowers[(plungeIndex / config.plungeRepeats) % config.plungePowers.count]
             watchPlunge(view)
         }
-        let cmd = robot.step(view)
+        var seen = view
+        seen.lit = host.playLabLit
+        let cmd = robot.step(seen)
         lastButtons = (cmd.left ? 1 : 0) + (cmd.right ? 2 : 0)
         if let power = cmd.plunge {
             lastPlunge = (view.now, power)
@@ -1338,6 +1386,10 @@ final class PlayLab {
                 let mine: Set<String> = i < fl.count
                     ? Set(fl[i].shots(for: pass).map(\.name) + fl[i].inlane(for: pass).map(\.name)) : []
                 let key = lit.isEmpty ? "nothingLit" : lit.contains(target) ? "lit"
+                    : cmd.feeder ? "feeder"
+                    // An upper / loft flipper has its own one or two shots and can't send the ball to a lit one: its
+                    // flips are counted apart (they were 28–43% of all aimed flips and swelled "wrong flipper").
+                    : i < fl.count && fl[i].name != "left" && fl[i].name != "right" ? "upperFlipper"
                     : mine.isDisjoint(with: lit) ? "wrongFlipper" : "ignored"
                 current?.intent[key, default: 0] += 1
             }

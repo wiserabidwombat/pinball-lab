@@ -89,7 +89,7 @@ def intent_rows(by, passes):
             made = sum(v[1] for v in lit_goals.values())
             to_made = sum(v[2] for v in lit_goals.values())
             mins = sum(g.get("seconds", 0) for g in gs) / 60
-            rows.append(dict(pass_=p, skill=sk, games=len(gs), aims=aims, lit=n["lit"], wrong=n["wrongFlipper"],
+            rows.append(dict(pass_=p, skill=sk, games=len(gs), aims=aims, lit=n["lit"], wrong=n["wrongFlipper"], feeder=n["feeder"], upper=n["upperFlipper"],
                              ignored=n["ignored"], nothing=n["nothingLit"],
                              lit_share=n["lit"] / with_lit if with_lit else None,
                              lightings=lightings, made=made, made_share=made / lightings if lightings else None,
@@ -631,10 +631,10 @@ def print_text(d, a, report_path, checks):
     if irows:
         pc = lambda x: "  -" if x is None else f"{100 * x:3.0f}%"
         print("\nPlaying with intent (aimed flips by what the table had lit · lit shots made while lit):")
-        print(f"  {'pass':7}{'skill':13}{'aims':>6}{'at lit':>8}{'wrong fl':>9}{'ignored':>8}{'none lit':>9}"
+        print(f"  {'pass':7}{'skill':13}{'aims':>6}{'at lit':>8}{'feeder':>8}{'upper fl':>9}{'wrong fl':>9}{'ignored':>8}{'none lit':>9}"
               f"{'  lit share':>11}{'  lightings':>11}{'made':>6}{'share':>7}{'s to made':>10}{'made/min':>9}")
         for r in irows:
-            print(f"  {r['pass_']:7}{r['skill']:13}{r['aims']:>6}{r['lit']:>8}{r['wrong']:>9}{r['ignored']:>8}{r['nothing']:>9}"
+            print(f"  {r['pass_']:7}{r['skill']:13}{r['aims']:>6}{r['lit']:>8}{r['feeder']:>8}{r['upper']:>9}{r['wrong']:>9}{r['ignored']:>8}{r['nothing']:>9}"
                   f"{pc(r['lit_share']):>11}{r['lightings']:>11.0f}{r['made']:>6.0f}{pc(r['made_share']):>7}"
                   f"{(format(r['to_made'], '.0f') if r['to_made'] is not None else '-'):>10}{r['made_per_min']:>9.2f}")
         print("  per lit shot (made while lit / times lit · mean seconds from lit to made):")
@@ -916,15 +916,18 @@ def write_html(d, a, report_path, out_path, checks, map_file=None, map_rect=(-40
     if irows:
         pc = lambda x: "–" if x is None else f"{100 * x:.0f}%"
         h.append("<h2>Playing with intent</h2><div class='panel small'>Every aimed flip, sorted by what the table had lit at "
-                 "that moment: <b>at lit</b> went at a lit shot; <b>wrong flipper</b> something was lit, but not from the flipper "
+                 "that moment: <b>at lit</b> went at a lit shot; <b>feeder</b> nothing lit from this flipper, so the robot shot the shot that "
+                 "most often brings the ball back to the other one (feed&gt;shot under Aims counts how often it arrived); "
+                 "<b>upper flipper</b> an upper or loft flipper's flip at an unlit shot (it has only its own shot or two); "
+                 "<b>wrong flipper</b> something was lit, but not from the lower flipper "
                  "holding the ball; <b>ignored</b> that flipper had a lit shot and the flip went elsewhere; <b>none lit</b> "
                  "nothing was lit. Then the table's lit shots themselves: how often a shot that became lit was made while "
                  "still lit (by any flip or bounce), and how long that took.</div>"
-                 "<div class='panel'><table><tr><th>pass</th><th>skill</th><th>aimed flips</th><th>at lit</th>"
+                 "<div class='panel'><table><tr><th>pass</th><th>skill</th><th>aimed flips</th><th>at lit</th><th>feeder</th><th>upper flipper</th>"
                  "<th>wrong flipper</th><th>ignored</th><th>none lit</th><th>lit share</th><th>times lit</th>"
                  "<th>made while lit</th><th>share</th><th>seconds to made</th><th>made / min</th></tr>")
         for r in irows:
-            h.append(f"<tr><td>{e(r['pass_'])}</td><td>{e(r['skill'])}</td><td>{r['aims']}</td><td>{r['lit']}</td>"
+            h.append(f"<tr><td>{e(r['pass_'])}</td><td>{e(r['skill'])}</td><td>{r['aims']}</td><td>{r['lit']}</td><td>{r['feeder']}</td><td>{r['upper']}</td>"
                      f"<td>{r['wrong']}</td><td>{r['ignored']}</td><td>{r['nothing']}</td><td>{pc(r['lit_share'])}</td>"
                      f"<td>{r['lightings']:.0f}</td><td>{r['made']:.0f}</td><td>{pc(r['made_share'])}</td>"
                      f"<td>{(format(r['to_made'], '.0f') + ' s') if r['to_made'] is not None else '–'}</td>"

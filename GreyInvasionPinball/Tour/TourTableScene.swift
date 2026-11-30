@@ -3393,6 +3393,29 @@ extension TourTableScene: PlayLabHost {
 
     /// The shots the table wants, most wanted first (no arrows until the rules): unlit R-O-C-K-E-T letters, the two
     /// ramps, the rocket (the countdown / Mission Control), then the orbits.
+    /// 2026-11-30 (Play Lab, playing with intent, step 2 — lab only): what the table is asking for, most important
+    /// first (PlayLabHost.playLabGoals). A running stop's (or multiball's) lit shots; with no stop
+    /// running, the rocket — the countdown, lift-off and Mission Control are how the next stop starts; then the
+    /// R-O-C-K-E-T standups still dark.
+    var playLabGoals: [PlayGoal]? {
+        var g: [PlayGoal] = []
+        if modes.active != nil || anyMultiball {
+            var s = TourModes.arrowShots.filter { modes.isLit($0) }
+            if case .venus? = modes.active?.kind, modes.lit.isEmpty { s += ["roc", "ketK", "ketE", "ketT"] }
+            if modes.wantsOrbits { s += ["leftOrbit", "rightOrbit"] }
+            if !s.isEmpty { g.append(PlayGoal(name: "stop." + (modes.active.map { "\($0.planet)" } ?? "multiball"), shots: s)) }
+        } else {
+            g.append(PlayGoal(name: "liftoff", shots: ["rocket"]))
+        }
+        let lit = rocketStandups.map { $0.isLit }
+        if lit.count >= 6 {
+            var s: [String] = lit[0..<3].contains(false) ? ["roc"] : []
+            for (i, name) in ["ketK", "ketE", "ketT"].enumerated() where !lit[3 + i] { s.append(name) }
+            if !s.isEmpty { g.append(PlayGoal(name: "rocketWord", shots: s)) }
+        }
+        return g
+    }
+
     private func robotWanted() -> [String] {
         var w: [String] = []
         // M8 v2: a running stop's lit shots come first; Venus with nothing revealed wants the R-O-C-K-E-T standups.

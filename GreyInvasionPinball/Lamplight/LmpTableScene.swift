@@ -2807,6 +2807,23 @@ extension LmpTableScene: PlayLabHost {
         }
     }
 
+    /// 2026-11-30 (Play Lab, playing with intent, step 2 — lab only): what the table is asking for, most important
+    /// first (PlayLabHost.playLabGoals). The Lamplight asks for one thing at a time: the guest's
+    /// request and its next step.
+    var playLabGoals: [PlayGoal]? {
+        guard let step = request?.step else { return [] }
+        let shots: [String]
+        switch step {
+        case .bookshelf: shots = ["bookTarget"]
+        case .loop: shots = ["leftLoop", "rightLoop"]
+        case .ramp: shots = ["ramp"]
+        case .kettle: shots = ["kettle"]
+        case .mail: shots = ["mail"]
+        case .loft: shots = dumbwaiterLit ? ["ramp", "kettle"] : ["ramp"]
+        }
+        return [PlayGoal(name: "request." + String(describing: step), shots: shots)]
+    }
+
     /// The shots the table wants, most wanted first: the request's next step, then what the lamps say (a
     /// fast-blinking arrow before a blinking one), then the shots worth taking anyway.
     private func robotWanted() -> [String] {

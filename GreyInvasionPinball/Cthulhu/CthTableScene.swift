@@ -2383,6 +2383,39 @@ extension CthTableScene: PlayLabHost {
 
     /// The shots the table wants, most wanted first: Cthulhu while he's up, then what the arrows say (fast-blink
     /// before blink), then the shots worth taking anyway.
+    /// 2026-11-30 (Play Lab, playing with intent, step 2 — lab only): what the table is asking for, most important
+    /// first (PlayLabHost.playLabGoals). The finale, the Ritual's unlit candles, a running tome's own shots, the
+    /// Library when it is lit, else the shots that earn clues; the kickback relight only outside all of those.
+    var playLabGoals: [PlayGoal]? {
+        var g: [PlayGoal] = []
+        var busy = true
+        if campaign.phase == .awakening {
+            if campaign.tentaclesLeft == 0 {
+                g.append(PlayGoal(name: "eye", shots: ["cthulhu", "lagoon"]))
+            } else {
+                g.append(PlayGoal(name: "tentacles",
+                                  shots: (cthulhu?.isAwake == true ? ["cthulhu"] : []) + ["rightRamp", "orbit", "lagoon"]))
+            }
+        } else if campaign.phase == .ritual {
+            g.append(PlayGoal(name: "ritual",
+                              shots: CthCampaign.ritualShots.filter { !campaign.candles.contains($0) }.map(\.rawValue)))
+        } else if let tome = campaign.runningTome {
+            switch tome {
+            case 0: g.append(PlayGoal(name: "tome1Pages", shots: ["orbit", "rightRamp"]))
+            case 1: g.append(PlayGoal(name: "tome2Glyphs", shots: campaign.litShots.map(\.rawValue)))
+            default: g.append(PlayGoal(name: "tome3Seals", shots: [campaign.sealsBroken ? "rightRamp" : "sigil"]))
+            }
+        } else if campaign.phase == .libraryLit {
+            g.append(PlayGoal(name: "openTome", shots: ["library"])); busy = false
+        } else if campaign.phase == .ritualLit {
+            g.append(PlayGoal(name: "startRitual", shots: ["library"])); busy = false
+        } else {
+            g.append(PlayGoal(name: "clues", shots: ["rightRamp", "orbit", "lagoon", "sigil"])); busy = false
+        }
+        if !busy, !kickbackLit { g.append(PlayGoal(name: "kickback", shots: ["sigil"])) }
+        return g.filter { !$0.shots.isEmpty }
+    }
+
     private func robotWanted() -> [String] {
         let arrows = ["rightRamp", "orbit", "library", "lagoon", "sigil"]
         var w: [String] = []

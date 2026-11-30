@@ -169,8 +169,8 @@ struct PlayRobotView {
     }
     let now: TimeInterval
     let balls: [Ball]
-    /// The shots the table wants, most wanted first.
-    let wanted: [String]
+    /// The shots the table wants, most wanted first. (var: the lab puts the table's goals in front — step 2.)
+    var wanted: [String]
     var lanes: Lanes? = nil
     /// Round 7b: the plunger power (0–1) that puts the ball through the table's ringed skill-shot lane right now, or
     /// nil when no ring is lit or that lane can't be reached from the plunger. From the table's plunge sweep.
@@ -963,6 +963,9 @@ nonisolated struct PlayGame: Codable {
     /// [times it became lit, times made while lit, seconds from lit to made (summed), seconds lit (summed)].
     var intent: [String: Int] = [:]
     var litGoals: [String: [Double]] = [:]
+    /// 2026-11-30 (hosts that give `playLabGoals`): per goal [times it became the first goal, seconds it was first].
+    /// An aimed flip at a first-goal shot is counted as "goal" in `intent`.
+    var goalTime: [String: [Double]] = [:]
     var incidents: [PlayIncident] = []
     var tracks: [PlayTrack] = []
     var captures: [PlayCapture] = []
@@ -987,6 +990,13 @@ nonisolated struct PlayPlunge: Codable {
 
 // MARK: - Host
 
+/// 2026-11-30, playing with intent, step 2: something the table is asking for — a wave's targets, the shot that starts
+/// a mode, a jackpot — and the shots that advance it. A host lists its goals most important first (`playLabGoals`).
+struct PlayGoal {
+    let name: String
+    let shots: [String]
+}
+
 /// What a table scene gives the lab.
 protocol PlayLabHost: AnyObject {
     /// For the file name and the report ("The Lamplight").
@@ -1010,10 +1020,15 @@ protocol PlayLabHost: AnyObject {
     /// 2026-11-28: the shots the table is asking for right now — lit arrows, the running mode's shots, wanted targets —
     /// WITHOUT the filler `wanted` ends with. Empty = nothing is lit; nil (the default) = this table doesn't say.
     var playLabLit: Set<String>? { get }
+    /// 2026-11-30: the table's goals right now, most important first (nil, the default = this table doesn't say).
+    /// The aiming robots then go for the first goal's shots before anything else that is lit, and use a feeder when
+    /// the first goal's shots all belong to the other flipper. `-override "Lab.goals=0"` plays without them.
+    var playLabGoals: [PlayGoal]? { get }
 }
 
 extension PlayLabHost {
     var playLabLit: Set<String>? { nil }
+    var playLabGoals: [PlayGoal]? { nil }
 }
 
 extension PlayLabHost where Self: SKScene {
@@ -1215,6 +1230,17 @@ final class PlayLab {
     private var lastReplayAt: TimeInterval = -1
     /// 2026-11-28, playing with intent: the shots lit right now (host.playLabLit) and when each became lit.
     private var litNow: [String: TimeInterval] = [:]
+    /// Step 2: the table's first goal this frame (its shots), which goal that is and since when.
+    private var topGoalShots: Set<String> = []
+    private var topGoal: (name: String, since: TimeInterval)?
+
+    private func trackGoal(_ goal: PlayGoal?, now: TimeInterval) {
+        topGoalShots = Set(goal?.shots ?? [])
+        guard goal?.name != topGoal?.name else { return }
+        if let g = topGoal { current?.goalTime[g.name, default: [0, 0]][1] += ((now - g.since) * 10).rounded() / 10 }
+        topGoal = goal.map { ($0.name, now) }
+        if let g = goal { current?.goalTime[g.name, default: [0, 0]][0] += 1 }
+    }
 
     /// Follows what the table has lit: a shot that becomes lit starts a "lighting"; one that goes dark unmade ends it.
     private func trackLit(now: TimeInterval) {
@@ -1301,6 +1327,8 @@ final class PlayLab {
         replayFrames.removeAll()
         lastReplayAt = -1
         litNow.removeAll()
+        topGoal = nil
+        topGoalShots = []
         recentShots.removeAll()
         captureQueue.removeAll()
         capturesThisGame = 0
@@ -1358,6 +1386,16 @@ final class PlayLab {
         }
         var seen = view
         seen.lit = host.playLabLit
+        // Step 2: the table's goals come first — their shots in order ahead of the host's own wanted list — and the
+        // first goal's shots are what the feeder tries to reach.
+        let goals = host.playLabGoals
+        trackGoal(goals?.first, now: view.now)
+        if let goals, !goals.isEmpty, LabOverrides.on("Lab.goals") {
+            var wanted: [String] = []
+            for s in goals.flatMap(\.shots) + view.wanted where !wanted.contains(s) { wanted.append(s) }
+            seen.wanted = wanted
+            seen.lit = topGoalShots
+        }
         let cmd = robot.step(seen)
         lastButtons = (cmd.left ? 1 : 0) + (cmd.right ? 2 : 0)
         if let power = cmd.plunge {
@@ -1385,7 +1423,7 @@ final class PlayLab {
                 let pass = plan[index].pass
                 let mine: Set<String> = i < fl.count
                     ? Set(fl[i].shots(for: pass).map(\.name) + fl[i].inlane(for: pass).map(\.name)) : []
-                let key = lit.isEmpty ? "nothingLit" : lit.contains(target) ? "lit"
+                let key = topGoalShots.contains(target) ? "goal" : lit.isEmpty ? "nothingLit" : lit.contains(target) ? "lit"
                     : cmd.feeder ? "feeder"
                     // An upper / loft flipper has its own one or two shots and can't send the ball to a lit one: its
                     // flips are counted apart (they were 28–43% of all aimed flips and swelled "wrong flipper").
@@ -1619,6 +1657,7 @@ final class PlayLab {
         takeQueuedCaptures()
         for (s, since) in litNow { current?.litGoals[s, default: [0, 0, 0, 0]][3] += ((now - since) * 10).rounded() / 10 }
         litNow.removeAll()
+        trackGoal(nil, now: now)
         guard var g = current else { return }
         g.score = score
         g.seconds = (now - gameStart).rounded()

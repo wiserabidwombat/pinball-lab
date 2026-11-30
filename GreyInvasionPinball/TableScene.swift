@@ -2052,6 +2052,33 @@ extension TableScene: PlayLabHost {
 
     /// The shots the table wants, most wanted first: what the arrows say (fast-blink before blink), then the
     /// shots worth taking anyway.
+    /// 2026-11-30 (Play Lab, playing with intent, step 2 — lab only): what the table is asking for, most important
+    /// first. A running wave's targets; else the Hangar when it is lit (Extra Ball, start the wave) or the ramps that
+    /// light it; then the lock and the kickback relight, which only blink between waves.
+    var playLabGoals: [PlayGoal]? {
+        var g: [PlayGoal] = []
+        if abductionMultiball { g.append(PlayGoal(name: "jackpot", shots: ["rightRamp"])) }
+        if campaign.phase == .running {
+            if campaign.wantsFighterBank { g.append(PlayGoal(name: "wave2Fighters", shots: ["fighter"])) }
+            let lit = Shot.allCases.filter { campaign.litShots.contains($0) }.map(\.rawValue)
+            if !lit.isEmpty {
+                let name = campaign.mothershipActive ? (campaign.coreOpen ? "mothershipCore" : "mothershipShields")
+                    : "wave\(campaign.wave)"
+                g.append(PlayGoal(name: name, shots: lit))
+            }
+        } else {
+            if campaign.extraBallLit { g.append(PlayGoal(name: "extraBall", shots: ["hangar"])) }
+            if campaign.phase == .ready {
+                g.append(PlayGoal(name: "startWave", shots: ["hangar"]))
+            } else {
+                g.append(PlayGoal(name: "lightHangar", shots: ["rightRamp", "leftRamp"]))
+            }
+            if !multiballActive { g.append(PlayGoal(name: "lock", shots: ["abduction"])) }
+            if !kickbackLit { g.append(PlayGoal(name: "kickback", shots: ["fighter"])) }
+        }
+        return g
+    }
+
     private func robotWanted() -> [String] {
         let arrows: [(lamp: String, shot: String)] = [("arrow.hangar", "hangar"), ("arrow.rightRamp", "rightRamp"),
                                                       ("arrow.leftRamp", "leftRamp"), ("arrow.orbit", "orbit"),

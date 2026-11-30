@@ -162,7 +162,11 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     let wizard = ChompWizard()
     private var wizardSaveUntil: TimeInterval = -1
     private var wizardQualifies = false
-    private var exclusive: Bool { modeMB || wizard.active }
+    private var exclusive: Bool { modeMB || wizard.active || celebration.active || celebrationEndsGameAt != nil }   // v17 / v17b
+    /// M5 v17: SUPER CELEBRATION, the 6-ball finale after the wizard (its perks from the beach multiballs played).
+    let celebration = ChompCelebration()
+    private var rescuePlayed = false, searchPlayed = false
+    static let celebrationGreen = SKColor(red: 0.25, green: 0.95, blue: 0.35, alpha: 1)
     private var canStartWizard: Bool {
         !anyMultiball && !cameos.isRunning && beaches.meltdownShot == nil && !victory.active
             && !choicePending && !rescuePending && !searchPending          // v13b
@@ -171,7 +175,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private var debugVictoryEveryBall = false       // `defaults write … chomp-victory -bool YES` (labs)
     #endif
     private var modeMB: Bool { rescue.active || search.active }
-    private var anyMultiball: Bool { kevin.multiballActive || rescue.active || search.active }
+    private var anyMultiball: Bool { kevin.multiballActive || rescue.active || search.active || celebration.active }
     private var mbLaunchesPending = 0
     private var mbNextLaunchAt: TimeInterval = 0
     private var mbSaveUntil: TimeInterval = -1
@@ -251,7 +255,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M5 v16"
+    static let buildTagText = "T7 M5 v17b"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -846,9 +850,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 sfx(.skillShot)
                 bigHaptic.impactOccurred()
             case .completed:
-                sfx(.skillShot)                            // M5 v14: the 6-ball Super Celebration starts here
+                sfx(.skillShot)
                 bigHaptic.impactOccurred()
                 cameraRig.shake(strength: 6, duration: 0.5)
+                applyCelebration(celebration.start(rescuePlayed: rescuePlayed, searchPlayed: searchPlayed))   // M5 v17
             }
         }
         if !effects.isEmpty, !wizard.active {                // v13b: the Photo Op's blink back to the real state
@@ -856,7 +861,52 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
     }
 
+    /// M5 v17: SUPER CELEBRATION's effects; its end ends the game (the end-of-ball bonus one last time).
+    private func applyCelebration(_ effects: [ChompCelebration.Effect]) {
+        for e in effects {
+            switch e {
+            case .score(let points, let banner):
+                if points > 0 { game.add(points) }
+                if let banner { showBanner(banner, hold: true) }
+            case .note(let text):
+                showBanner(text)
+            case .startMultiball(let n):
+                mbLaunchesPending += max(0, n - balls.count)
+                mbNextLaunchAt = gameTime + 0.5
+                mbSaveUntil = gameTime + ChompCelebration.saveSeconds
+                sfx(.skillShot)
+                bigHaptic.impactOccurred()
+            case .multiballOver:
+                mbLaunchesPending = 0
+                mbSaveUntil = -1
+                celebrationEndsGameAt = gameTime + 2.5           // the banner first, then the game ends
+            }
+        }
+    }
+    private var celebrationEndsGameAt: TimeInterval?
+    private var celebrationBallsPlayed: Int?
+
+    /// M5 v17: the crew heads home — the last ball's bonus, then game over.
+    private func endGameAfterCelebration(_ now: TimeInterval) {
+        celebrationEndsGameAt = nil
+        guard !game.isGameOver else { return }
+        celebrationBallsPlayed = ChompGameState.ballsPerGame + game.extraBallsEarned - game.ballsLeft + 1   // v17b: the lab's count
+        awardEndOfBallBonus(now)
+        removeAllBalls()
+        nextBallAt = nil
+        mbLaunchesPending = 0
+        mbSaveUntil = -1
+        game.ballsLeft = 1
+        game.ballDrained()
+    }
+
     #if DEBUG
+    /// M5 v17: the pause card's CELEBRATE button — start SUPER CELEBRATION now (perks from this game's multiballs).
+    func debugStartCelebration() {
+        guard !game.isGameOver, !anyMultiball, !wizard.active else { return }       // v17b: not over the wizard
+        applyCelebration(celebration.start(rescuePlayed: rescuePlayed, searchPlayed: searchPlayed))
+    }
+
     /// M5 v13: the pause card's WIZARD button — light SAY CHEESE, KEVIN! at the center ramp now.
     func debugLightWizard() {
         guard !game.isGameOver else { return }
@@ -967,6 +1017,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     func debugStartRescue() {
         guard !game.isGameOver, !rescue.active else { return }
         rescuePending = true
+        lastChoseSearch = false
         showBanner("DEBUG · \(ChompRescue.title)", hold: true)
     }
     #endif
@@ -1002,19 +1053,21 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 applyVictory(victory.start(untilBallEnd: true))     // M5 v12: lab testing, every ball
             }
             #endif
-            if choicePending, !anyMultiball, !wizard.active, !skillShotLive, !nudge.tilted, !game.isGameOver,   // v11b
+            if choicePending, !anyMultiball, !wizard.active, celebrationEndsGameAt == nil, !skillShotLive, !nudge.tilted, !game.isGameOver,   // v11b
                let t = launchedAt, now - t > 1.5 {
                 choicePending = false
                 game.multiballChoice = true
                 isGamePaused = true
             }
-            if rescuePending || searchPending, !anyMultiball, !wizard.active, !skillShotLive, !nudge.tilted,      // v10b: after the plunge settles
+            if rescuePending || searchPending, !anyMultiball, !wizard.active, celebrationEndsGameAt == nil, !skillShotLive, !nudge.tilted,      // v10b: after the plunge settles
                let t = launchedAt, now - t > 1.5 {
                 if rescuePending {
                     rescuePending = false
+                    rescuePlayed = true                                  // M5 v17: the celebration's bumper perk
                     applyRescue(rescue.start())
                 } else {
                     searchPending = false
+                    searchPlayed = true                                  // M5 v17: jackpots stay lit
                     applySearch(search.start())
                 }
             }
@@ -1030,6 +1083,13 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             var c = (kevin.multiballActive ? kevinLamp ?? cameoLamp : cameoLamp ?? kevinLamp) ?? Self.shotLampOff
             if modeMB {                                          // M5 v10 / v11 (v10b: no Kevin lamps)
                 c = lampColor(rescue.active ? rescue.lamp(shot) : search.lamp(shot), now) ?? cameoLamp ?? Self.shotLampOff
+            }
+            if celebration.active {                              // M5 v17: green jackpots, the boat gold for the super
+                switch celebration.lamp(shot) {
+                case .green: c = Int(now * 4) % 2 == 0 ? Self.celebrationGreen : .white
+                case .superJackpot: c = lampColor(.jackpot, now) ?? Self.shotLampOff
+                case .off: c = Self.shotLampOff
+                }
             }
             if wizard.active || (wizard.lit && canStartWizard) {   // M5 v13 (v13b: lit shows only when it can start)
                 if let w = lampColor(wizard.lamp(shot), now) { c = w } else if wizard.active { c = Self.shotLampOff }
@@ -1056,9 +1116,14 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if !skillShotLive {
             let kmb = flipLocked ? "FLIP-LOCK · \(Int((flipLockUntil - now).rounded(.up)))s · ACTION TO LET GO"
                 : kevin.multiballActive ? kevin.statusText() : nil
-            game.status = (flipLocked ? kmb : nil) ?? (wizard.active ? wizard.statusText() : nil)   // v13
-                ?? beaches.statusText() ?? kmb ?? victory.statusText(now: now)   // v12b
-                ?? rescue.statusText() ?? search.statusText() ?? cameos.statusText(now: now) ?? wizard.statusText() ?? kevin.statusText()
+            // v17: split into steps (one long ?? chain is too slow for the type checker)
+            let flip: String? = flipLocked ? kmb : nil
+            let wiz: String? = wizard.active ? wizard.statusText() : nil
+            let first: String? = flip ?? celebration.statusText() ?? wiz               // v13 / v17
+            let middle: String? = beaches.statusText() ?? kmb ?? victory.statusText(now: now)   // v12b
+            let modes: String? = rescue.statusText() ?? search.statusText() ?? cameos.statusText(now: now)
+            let last: String? = wizard.statusText() ?? kevin.statusText()
+            game.status = first ?? middle ?? modes ?? last
         }
     }
 
@@ -1120,10 +1185,12 @@ final class ChompTableScene: SKScene, RendererHostedScene {
 
     /// A switch, for the cameos (from labEvent).
     private func cameoEvent(_ name: String) {
+        if celebrationEndsGameAt != nil { return }                 // v17b: the game is ending — nothing else scores
         applyKevin(kevin.switchHit())                                                       // M5 v6: The Chase counts switches
         if name == "sharkTower" { cameos.sharkTowerHit(); return }
+        if name == "bumper", celebration.active { applyCelebration(celebration.bumperHit()) }   // M5 v17: Rescue's perk
         if name == "chumBucket" {                                                           // M5 v4
-            if wizard.active { return }                                                     // v13: the wizard plays alone
+            if wizard.active || celebration.active { return }                                                     // v13: the wizard plays alone
             if rescue.active { applyRescue(rescue.bucketHit()) }                                 // v10
             else if search.active { applySearch(search.bucketHit()) }                         // v11: lights the fin
             else { applyKevin(kevin.bucketHit(now: gameTime)) }
@@ -1131,6 +1198,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         guard let shot = ChompShot(rawValue: name) else { return }
         // M5 v13: SAY CHEESE, KEVIN! — while it runs its shots are its own; lit, the center ramp starts it.
+        if celebration.active { applyCelebration(celebration.shot(shot)); return }        // M5 v17
         if wizard.active { applyWizard(wizard.shot(shot, canStart: false)); return }
         if wizard.lit, shot == .centerRamp, canStartWizard {
             // M5 v16: as on the real table, the player chooses — start it now or keep chumming. Robots (and the
@@ -1313,7 +1381,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         guard let r = reel, r.isSpinning else { return }
         let turns = r.update(dt: dt)
         guard turns > 0 else { return }
-        game.add(ChompPoints.reelTurn * turns)
+        game.add((celebration.active ? ChompCelebration.reelSpin : ChompPoints.reelTurn) * turns)   // v17: 250K a spin
         if now - lastSpinSound >= 0.05 {
             lastSpinSound = now
             sfx(.spinner)
@@ -1929,6 +1997,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         search.newGame()                           // M5 v11
         victory.newGame()                          // M5 v12
         wizard.newGame()                           // M5 v13
+        celebration.newGame()                      // M5 v17
+        rescuePlayed = false; searchPlayed = false
+        celebrationEndsGameAt = nil
+        celebrationBallsPlayed = nil
         wizardSaveUntil = -1
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "chomp-wizard") { applyWizard(wizard.qualify()) }   // labs: lit every game
@@ -2252,6 +2324,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             bannerClearAt = nil
             game.banner = nil
         }
+        if let t = celebrationEndsGameAt, now >= t { endGameAfterCelebration(now) }   // M5 v17
         // M5 v9: the bonus count, a line every 0.7 s, cleared 0.7 s after the last.
         if !bonusSteps.isEmpty, now >= bonusStepAt {
             game.bonusText = bonusSteps.removeFirst()
@@ -2282,7 +2355,12 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbNextLaunchAt = max(mbNextLaunchAt, now + 0.5)
                 showBanner("BALL SAVED"); sfx(.ballSave)
             }
-            if balls.isEmpty, nextBallAt == nil, !mbSaved, mbLaunchesPending == 0 {   // v4b: not while a saved ball is owed
+            // v17b: SUPER CELEBRATION ending (or its last balls gone at once): no save, no new ball — the game ends now.
+            if balls.isEmpty, !mbSaved, mbLaunchesPending == 0, celebration.active || celebrationEndsGameAt != nil {
+                if celebration.active { applyCelebration(celebration.multiballEnded()) }
+                endGameAfterCelebration(now)
+            }
+            if balls.isEmpty, nextBallAt == nil, !mbSaved, mbLaunchesPending == 0, !game.isGameOver {   // v4b: not while a saved ball is owed
                 if ballSaveNow, !nudge.tilted {
                     if gameTime >= wizardSaveUntil { ballSaveUsed = true }   // v13b: the wizard's window doesn't use it up
                     game.ballSaved()
@@ -2323,7 +2401,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             }
             // v4b: an owed (saved) ball with none in play is served first; the end comes once it's out.
             if balls.count + mbLaunchesPending <= 1, !(balls.isEmpty && mbLaunchesPending > 0) {
-                if rescue.active { applyRescue(rescue.multiballEnded()) }
+                if celebration.active { applyCelebration(celebration.multiballEnded()) }   // M5 v17: the game ends
+                else if rescue.active { applyRescue(rescue.multiballEnded()) }
                 else if search.active { applySearch(search.multiballEnded()) }       // M5 v11
                 else {
                     wizardQualifies = kevin.level == 3                        // M5 v13: KMB 3 played → the wizard lit
@@ -3060,6 +3139,7 @@ extension ChompTableScene: PlayLabHost {
             removeAllBalls()
             nextBallAt = nil
         }
+        mbLaunchesPending = 0; mbSaveUntil = -1; celebrationEndsGameAt = nil   // v17b: no multiball serving between games
         return ["fishPhoneDown": bankDown.filter { $0 }.count, "sharkDown": sharkDown.filter { $0 }.count]
     }
 
@@ -3305,7 +3385,8 @@ extension ChompTableScene: PlayLabHost {
         }
         guard lab.current != nil, game.isGameOver || lab.isTimeUp(now: now) else { return }
         let over = game.isGameOver
-        lab.endGame(score: game.score, ballsPlayed: ChompGameState.ballsPerGame + game.extraBallsEarned - game.ballsLeft + (over ? 0 : 1),
+        lab.endGame(score: game.score, ballsPlayed: celebrationBallsPlayed   // v17b: a celebration ended it early
+                        ?? ChompGameState.ballsPerGame + game.extraBallsEarned - game.ballsLeft + (over ? 0 : 1),
                     endedBy: over ? "gameOver" : "time", now: now)
         physicsWorld.speed = lab.physicsSpeed
         playLabNextAt = now + 2
@@ -3378,6 +3459,14 @@ extension ChompTableScene {
         s["wizard"] = w
         // M5 v16: KEEP CHUMMING at the lit center ramp, then a full stink line relights it (KMB 1's line: the first
         // bucket hit starts it, three more fill it).
+        // M5 v17: SUPER CELEBRATION — jackpots 250K + 75K each, the super at the boat once two are out, Rescue's bumper perk.
+        s["celebration"] = [.act("rescuePlayed"), .act("celebration"), .expect("SUPER CELEBRATION · BUMPERS 10M"),
+                            .wait(6),                                    // the five extra balls served and frozen first
+                            .shot("waveRamp"), .expect("CELEBRATION JACKPOT · 250K"),
+                            .shot("centerRamp"), .expect("CELEBRATION JACKPOT · 325K"),
+                            .shot("boat"), .expect("SUPER JACKPOT · 1.2M"),
+                            .shot("bumper"), .expect("event:bumper"),
+                            .shot("leftLoop"), .expect("CELEBRATION JACKPOT")]   // its value depends on strays
         s["chumming"] = [.act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .act("keepChumming"),
                          .shot("centerRamp"), .expect("KEEP CHUMMING"),
                          .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
@@ -3439,8 +3528,16 @@ extension ChompTableScene {
     /// The parked spots: the right cradle (right held), the left cradle (left held), the pier flipper.
     private func rulesPark() {
         let spots = [CGPoint(x: 382, y: 252), CGPoint(x: 186, y: 252), CGPoint(x: 490, y: 562)]
-        for (i, b) in balls.enumerated() where i < spots.count && !isOnPlunger(b) {
-            rulesPlaceBall(replacing: b, at: spots[i], velocity: .zero)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            if i < spots.count {
+                rulesPlaceBall(replacing: b, at: spots[i], velocity: .zero)
+            } else if b.physicsBody?.isDynamic == true {
+                // M5 v17: more balls than cradles (SUPER CELEBRATION's six): frozen above the table so they still count
+                // as balls in play but can't cross the cannon's lines.
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: ChompTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
         }
     }
 
@@ -3459,8 +3556,10 @@ extension ChompTableScene {
             } else if now - run.doneAt! > 1 { exit(run.fail == 0 ? 0 : 2) }
             return
         }
-        if now < run.waitUntil { return }
         let step = run.steps[run.index]
+        var expectMet = false                                  // v17b: a met check runs (and parks) at once
+        if case .expect(let t) = step { expectMet = rulesLogLines[run.logStart...].contains { $0.contains(t) } }
+        if now < run.waitUntil && !expectMet { return }
         switch step {
         case .wait(let t):
             run.waitUntil = now + t
@@ -3475,6 +3574,9 @@ extension ChompTableScene {
             case "allBeaches": debugAllBeachesClosed()
             case "kmb1", "kmb2", "kmb3": debugReadyKMB(Int(String(a.last!))!)
             case "keepChumming": rulesKeepChumming = true                       // M5 v16
+            case "celebration": debugStartCelebration()                         // M5 v17
+            case "searchPlayed": searchPlayed = true                            // M5 v17: the perk, for a script
+            case "rescuePlayed": rescuePlayed = true
             default: print("RULES unknown act \(a)")
             }
             run.index += 1
@@ -3491,6 +3593,7 @@ extension ChompTableScene {
             }
             run.expectStart = nil
             guard let cannon = rulesCannon(name) else { print("RULES FAIL step \(run.index): no cannon for \(name)"); run.fail += 1; run.index += 1; return }
+            if balls.count > 3 { rulesPark() }                 // v17: freeze the extras before every shot in a big multiball
             let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
             guard ball != nil else { return }                   // wait for a ball to be served
             rulesPlaceBall(replacing: ball, at: cannon.0, velocity: cannon.1)

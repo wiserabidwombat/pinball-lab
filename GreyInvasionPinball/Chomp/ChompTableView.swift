@@ -344,6 +344,7 @@ struct ChompTableView: View {
                 overlayButton("VICTORY") { scene.debugStartVictory(); setPaused(false) }
                 overlayButton("WIZARD") { scene.debugLightWizard(); setPaused(false) }
             }
+            overlayButton("CELEBRATE") { scene.debugStartCelebration(); setPaused(false) }   // M5 v17
             #endif
         }
     }

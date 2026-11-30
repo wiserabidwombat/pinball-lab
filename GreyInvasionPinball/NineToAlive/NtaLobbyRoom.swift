@@ -10,7 +10,12 @@
 //   RECEPTION DESK — targets B · A · R. All three: "BARRICADE!" — T10 M3 v4: it stalls the horde (NtaHorde.barricade).
 //   ZOMBIES (T10 M2 v2) — GARY under the revolving door's block and PAM on the right wall below the desk, where the
 //     Lobby's Shot Lab found steep cross shots that hit nothing. A hit bonks the zombie: points, a groan, a wobble.
-//     (The horde rules will have them block a lane until they're bonked.)
+//     T10 M3 v5: they shamble out and block a lane until bonked, but only while the horde is right below the ball's
+//     floor (never on the Lobby; Aaron 11-29). GARY lurches across the door lane after 20 s of that; PAM steps to the
+//     middle of the table, then in front of the stairs (30 s, then 3 s), angled so a bonk sends the ball down the left,
+//     not the middle. One zombie out at a time. A bonk
+//     knocks a zombie home and its wait starts again. They step between checked spots (tools/nta_zombie_walk.py: every
+//     gap closed or a passage), never onto a ball, and only while the ball is on their floor.
 import SpriteKit
 import CoreGraphics
 
@@ -22,6 +27,8 @@ enum NtaPoints {
     static let upstairs = 5000
     static let barricade = 10000
     static let zombie = 2500
+    /// T10 M3 v5: a bonk that clears a blocked lane.
+    static let zombieClear = 5000
 }
 
 @MainActor
@@ -55,6 +62,39 @@ final class NtaLobbyRoom: NlRoom {
     /// Each zombie's drawn head, and when its wobble (after a bonk) ends.
     private var zombieHeads: [String: SKNode] = [:]
     private var wobbleLeft: [String: CGFloat] = [:]
+
+    // MARK: T10 M3 v5: zombies that block a lane
+    /// Where a zombie stands: its face's centre, and the angle its face looks (toward the flippers).
+    private struct ZombieSpot { let center: CGPoint; let angle: CGFloat }
+    private final class Zombie {
+        let name: String
+        let lane: String                  // what it blocks, for the banners
+        let spots: [ZombieSpot]           // home first, the blocking spot last (tools/nta_zombie_walk.py)
+        let wait: CGFloat                 // seconds on the ball's floor before it sets out
+        let step: CGFloat                 // seconds between steps once it's out
+        var spot = 0
+        var timer: CGFloat = 0
+        var face: SKShapeNode?
+        var label: SKNode?
+        var headFrom: CGPoint?
+        var headTween: CGFloat = 0
+        init(_ name: String, lane: String, spots: [ZombieSpot], wait: CGFloat, step: CGFloat) {
+            self.name = name; self.lane = lane; self.spots = spots; self.wait = wait; self.step = step
+        }
+        var isBlocking: Bool { spot == spots.count - 1 }
+    }
+    private static func deg(_ d: CGFloat) -> CGFloat { d * .pi / 180 }
+    private let zombieCrew: [Zombie] = [
+        Zombie("GARY", lane: "DOOR", spots: [ZombieSpot(center: CGPoint(x: 105.0, y: 705.0), angle: deg(-66.86)),
+                                             ZombieSpot(center: CGPoint(x: 152.2, y: 775.9), angle: deg(-65.00))],
+               wait: 20, step: 3),
+        Zombie("PAM", lane: "STAIRS", spots: [ZombieSpot(center: CGPoint(x: 529.6, y: 648.0), angle: deg(-119.00)),
+                                              ZombieSpot(center: CGPoint(x: 430.0, y: 610.0), angle: deg(-130.00)),
+                                              ZombieSpot(center: CGPoint(x: 300.0, y: 566.0), angle: deg(-115.00))],
+               wait: 30, step: 3),
+    ]
+    /// The head shambles after the face over this long (the face, label and body step at once).
+    static let zombieHeadTween: CGFloat = 0.35
     private var lockedBannerCooldown: CGFloat = 0
     // Drawn state
     private var stairDoor: SKShapeNode?
@@ -83,6 +123,7 @@ final class NtaLobbyRoom: NlRoom {
         for t in Y.deskTargets { cell.addTarget(name: t.name, face: t.face, normal: t.normal) }
         for z in Y.zombies { cell.addTarget(name: z.name, face: z.face, normal: z.normal) }
         addDrawnParts(cell)
+        makeZombiesMovable(cell)
         refreshLook()
     }
 
@@ -98,11 +139,13 @@ final class NtaLobbyRoom: NlRoom {
             wobbleLeft[name] = nil
         }
         lockedBannerCooldown = 0
+        for z in zombieCrew { place(z, at: 0, tween: false) }
         spinner?.stop()                            // a door still turning from the last game (or Shot Lab trial) stops
         refreshLook()
     }
 
     func update(_ dt: CGFloat) {
+        updateZombies(dt)
         lockedBannerCooldown = max(0, lockedBannerCooldown - dt)
         tickCooldown = max(0, tickCooldown - dt)
         for (name, left) in wobbleLeft {              // a bonked zombie wobbles, then stands back up
@@ -139,6 +182,15 @@ final class NtaLobbyRoom: NlRoom {
             bonks += 1
             if !(cell?.isTilted ?? true) { cell?.score(NtaPoints.zombie) }   // the cell plays the hit sound and haptic
             wobbleLeft[name] = Self.wobbleTime
+            if let z = zombieCrew.first(where: { $0.name == name }), z.spot > 0 {   // T10 M3 v5: knocked home
+                let wasBlocking = z.isBlocking
+                place(z, at: 0, tween: true)
+                if wasBlocking {
+                    if !(cell?.isTilted ?? true) { cell?.score(NtaPoints.zombieClear) }
+                    cell?.labEvent(name == "GARY" ? "garyCleared" : "pamCleared")
+                    return "BONK! \(z.lane) CLEAR"
+                }
+            }
             return "BONK! \(name)"
         }
         guard Y.deskTargets.contains(where: { $0.name == name }) else { return name }
@@ -171,10 +223,119 @@ final class NtaLobbyRoom: NlRoom {
         cell.haptic(1)
     }
 
-    var tagText: String { "T10 M3 v4 · \(horde?.tagText ?? "no horde") · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)" }
+    var tagText: String { "T10 M3 v5 · \(horde?.tagText ?? "no horde") · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)\(zombieCrew.map { $0.spot > 0 ? " · \($0.name) \($0.isBlocking ? "BLOCKS" : "out")" : "" }.joined())" }
 
     var status: String? {
         stairsOpen ? "STAIRS OPEN ▲  ·  GO UP!" : "REVOLVING DOOR \(min(spins, Self.spinsToOpen))/\(Self.spinsToOpen)"
+    }
+
+    // MARK: T10 M3 v5: the zombies' steps
+
+    /// The cell drew each zombie's face with absolute points; re-centre it on its home so it can be moved and turned.
+    private func makeZombiesMovable(_ cell: NlCellFloor) {
+        for z in zombieCrew {
+            guard let def = Y.zombies.first(where: { $0.name == z.name }),
+                  let node = cell.targets.first(where: { $0.name == z.name })?.face,
+                  let old = node.physicsBody else { continue }
+            let c = def.center
+            let a = CGPoint(x: def.face.0.x - c.x, y: def.face.0.y - c.y)
+            let b = CGPoint(x: def.face.1.x - c.x, y: def.face.1.y - c.y)
+            let path = CGMutablePath()
+            path.addLines(between: [a, b])
+            node.path = path
+            let body = SKPhysicsBody(edgeFrom: a, to: b)
+            body.restitution = old.restitution
+            body.friction = old.friction
+            body.categoryBitMask = old.categoryBitMask
+            body.collisionBitMask = old.collisionBitMask
+            body.contactTestBitMask = old.contactTestBitMask
+            node.physicsBody = body
+            node.position = c
+            z.face = node
+            z.label = cell.children.first(where: { ($0 as? SKLabelNode)?.text == z.name })
+            place(z, at: 0, tween: false)
+        }
+    }
+
+    private static func normal(_ s: ZombieSpot) -> CGVector { CGVector(dx: cos(s.angle), dy: sin(s.angle)) }
+
+    /// Puts zombie `z` on spot `i`: its face (and body) and label at once; its head at once or shambling after.
+    private func place(_ z: Zombie, at i: Int, tween: Bool) {
+        let s = z.spots[i], home = z.spots[0]
+        z.spot = i
+        z.timer = 0
+        z.face?.position = s.center
+        z.face?.zRotation = s.angle - home.angle
+        let n = Self.normal(s)
+        z.label?.position = CGPoint(x: s.center.x - n.dx * 24, y: s.center.y - n.dy * 24)
+        if tween, let head = zombieHeads[z.name] {
+            z.headFrom = head.position
+            z.headTween = Self.zombieHeadTween
+        } else {
+            z.headFrom = nil
+            z.headTween = 0
+            zombieHeads[z.name]?.position = CGPoint(x: s.center.x - n.dx * 42, y: s.center.y - n.dy * 42)
+        }
+    }
+
+    /// No ball within reach of the zombie's face on spot `i` (it never steps onto a ball).
+    private func spotIsClear(_ z: Zombie, _ i: Int) -> Bool {
+        guard let cell else { return false }
+        let s = z.spots[i], n = Self.normal(s)
+        let t = CGVector(dx: -n.dy, dy: n.dx)
+        let half: CGFloat = z.name == "GARY" ? 25 : 20
+        let a = CGPoint(x: s.center.x + t.dx * half, y: s.center.y + t.dy * half)
+        let b = CGPoint(x: s.center.x - t.dx * half, y: s.center.y - t.dy * half)
+        let reach = NlTableLayout.ballRadius + 8
+        for case let ball as NlBall in cell.children {
+            let p = ball.position
+            let ab = CGVector(dx: b.x - a.x, dy: b.y - a.y)
+            let k = max(0, min(1, ((p.x - a.x) * ab.dx + (p.y - a.y) * ab.dy) / (ab.dx * ab.dx + ab.dy * ab.dy)))
+            if hypot(p.x - (a.x + ab.dx * k), p.y - (a.y + ab.dy * k)) < reach { return false }
+            // Review (T10 M3 v5): a blocking spot never closes behind a ball. A ball up the lane past the spot would come
+            // back down onto the zombie's back and could rest there (the lane's other end only lets balls out going up).
+            if i == z.spots.count - 1 {
+                let up = (p.x - s.center.x) * -n.dx + (p.y - s.center.y) * -n.dy        // distance up the lane
+                let side = abs((p.x - s.center.x) * t.dx + (p.y - s.center.y) * t.dy)
+                if up > 0, up < 140, side < half + 20 { return false }
+            }
+        }
+        return true
+    }
+
+    private func updateZombies(_ dt: CGFloat) {
+        guard let cell else { return }
+        let ballHere = cell.children.contains { $0 is NlBall }
+        for z in zombieCrew {
+            if z.headTween > 0, let from = z.headFrom, let head = zombieHeads[z.name] {   // the head shambles after
+                z.headTween = max(0, z.headTween - dt)
+                let k = 1 - z.headTween / Self.zombieHeadTween
+                let e = k * k * (3 - 2 * k)
+                let s = z.spots[z.spot], n = Self.normal(s)
+                let to = CGPoint(x: s.center.x - n.dx * 42, y: s.center.y - n.dy * 42)
+                head.position = CGPoint(x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e + 10 * sin(.pi * e))
+            }
+            guard ballHere, !z.isBlocking else { continue }
+            // Aaron (11-29): zombies come out only while the horde is right below the ball's floor, never on the Lobby:
+            // they're the horde's warning sign. A zombie at home waits only while that holds (its wait starts over
+            // when the horde falls back); one already out keeps going until it's bonked.
+            let hordeClose = (horde?.ballFloor ?? 0) > 0 && (horde?.isAtTheDoor ?? false)
+            if z.spot == 0, !hordeClose { z.timer = 0; continue }
+            // Play Lab (playlab-alive-2026-11-29T14-08-07Z, waits 15/20 s, both out together): the door was blocked so
+            // often the stairs hardly opened (door shots 70 → 1 a run). One zombie out at a time, longer waits.
+            if z.spot == 0, zombieCrew.contains(where: { $0 !== z && $0.spot > 0 }) { continue }
+            z.timer += dt
+            guard z.timer >= (z.spot == 0 ? z.wait : z.step), spotIsClear(z, z.spot + 1) else { continue }
+            place(z, at: z.spot + 1, tween: true)
+            cell.sfx(.gate)
+            if z.isBlocking {
+                cell.showBanner("\(z.name) BLOCKS THE \(z.lane)! BONK \(z.name == "GARY" ? "HIM" : "HER")!")
+                cell.haptic(0.6)
+                cell.labEvent(z.name == "GARY" ? "garyBlocks" : "pamBlocks")
+            } else {
+                cell.showBanner("\(z.name) IS SHAMBLING TO THE \(z.lane)!")
+            }
+        }
     }
 
     // MARK: The revolving door
@@ -405,12 +566,16 @@ final class NtaLobbyRoom: NlRoom {
          PlayObjective(name: "deskR", text: "Hit R"),
          PlayObjective(name: "barricade", text: "B · A · R: a barricade"),
          PlayObjective(name: "zombieGary", text: "Bonk GARY (the right flipper's steep cross shot)"),
-         PlayObjective(name: "zombiePam", text: "Bonk PAM (the left flipper's steep cross shot)")]
+         PlayObjective(name: "zombiePam", text: "Bonk PAM (the left flipper's steep cross shot)"),
+         PlayObjective(name: "garyBlocks", text: "GARY blocks the door (T10 M3 v5)"),
+         PlayObjective(name: "garyCleared", text: "Bonk GARY out of the door lane"),
+         PlayObjective(name: "pamBlocks", text: "PAM blocks the stairs"),
+         PlayObjective(name: "pamCleared", text: "Bonk PAM away from the stairs")]
     }
 
     var playLabShotObjectives: Set<String> {
         ["door", "doorWire", "stairsOpen", "stairs", "exitTop", "deskB", "deskA", "deskR", "barricade", "zombieGary",
-         "zombiePam"]
+         "zombiePam", "garyCleared", "pamCleared"]
     }
 
     // T10 M3 v3: re-measured after the guide's end moved off the raised flipper (nl_kit GUIDE_END_ANGLE 84°, r + 2).

@@ -249,6 +249,12 @@ final class NlTableScene: SKScene, RendererHostedScene {
     private var newBallCell = 0
 
     #if DEBUG
+    /// T8 M6 v6: the robot's flip log (every press, release and nudge, with the ball), to find why its cradle shots
+    /// leave later in play than in the Shot Lab. ShotLab/nl-fliplog.jsonl, rewritten every 25 entries.
+    fileprivate var flipLog: [String] = []
+    /// The last robot release per side (time), and the next trace time: the ball is logged every 50 ms for 1 s after it.
+    fileprivate var flipTrace: [Int: (from: TimeInterval, next: TimeInterval)] = [:]
+
     /// M1 v2: the Shot Lab robot (shared ShotLab) and its own clock.
     fileprivate var shotLab: ShotLab?
     fileprivate var shotLabTime: TimeInterval = 0
@@ -311,7 +317,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M6 v5"
+    static let buildTagText = "T8 M6 v7"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -1412,7 +1418,11 @@ extension NlTableScene: ShotLabHost {
         // was still rocking at ~60 pt/s at the 1.2 s check, so every cradle trial was invalid.
         let along: CGFloat = 12, above: CGFloat = NlTableLayout.ballRadius + 11
         let l = NlCellLayout.pivotLeft
-        let left = CGPoint(x: l.x + along * cos(up) - above * sin(up), y: l.y + along * sin(up) + above * cos(up))
+        // T8 M6 v6: dropped there, the ball settled at (203.5, 230.2); a ball that rolls into the cradle in play rests 1 pt
+        // further out, at (204.5, 230.6) (the flip log, every robot drop), and after the drop it starts rolling 50 ms
+        // sooner. So the cradle shots were measured 50 ms late for play. The Shot Lab now drops it where play rests.
+        _ = CGPoint(x: l.x + along * cos(up) - above * sin(up), y: l.y + along * sin(up) + above * cos(up))
+        let left = CGPoint(x: 204.5, y: 230.6)
         let right = CGPoint(x: NlTableLayout.mirrorSum - left.x, y: left.y)
         let ix = (NlCellLayout.laneGuidePostLeft.x + NlCellLayout.slingLeft[0].x) / 2
         let iy = NlCellLayout.laneGuidePostLeft.y + 10
@@ -1425,6 +1435,13 @@ extension NlTableScene: ShotLabHost {
     }
 
     func shotLabSetFlipper(_ index: Int, pressed: Bool) {
+        let was = index == 0 ? leftFlipper.isPressed : rightFlipper.isPressed      // T8 M6 v6: the flip log
+        if was != pressed {
+            logFlip(pressed ? "slpress" : "slrelease", side: index, aim: nil, now: shotLabTime)
+            if !pressed, shotLabBall.map({ hypot($0.velocity.dx, $0.velocity.dy) < 40 }) == true {
+                flipTrace[index] = (shotLabTime, shotLabTime + 0.05)
+            }
+        }
         if index == 0 { leftFlipper.isPressed = pressed } else { rightFlipper.isPressed = pressed }
     }
 
@@ -1516,6 +1533,7 @@ extension NlTableScene: ShotLabHost {
         handBallsToSwingingFlippers()
         floor.slingshots.forEach { $0.settle() }
         governInlanes()
+        traceFlips(now)
         if lab.update(now: now) {
             game.banner = lab.progressText
         } else {
@@ -1650,12 +1668,51 @@ extension NlTableScene: PlayLabHost {
                                isHeld: !b.isOnFloor, onPlunger: false, id: ObjectIdentifier(b).hashValue)
         }, wanted: robotWanted())
         runWatchdog(now, lab)
+        traceFlips(now)
         guard let cmd = lab.frame(view) else { return }
-        if let direction = cmd.nudge { applyNudge(direction) }
+        if let direction = cmd.nudge {
+            logFlip("nudge", side: -1, aim: "\(direction)", now: now)
+            applyNudge(direction)
+        }
         if cmd.left != robotLeft || cmd.right != robotRight {
+            if cmd.left != robotLeft { logFlip(cmd.left ? "press" : "release", side: 0, aim: cmd.aimedFrom == 0 ? cmd.aimedAt : nil, now: now) }
+            if cmd.right != robotRight { logFlip(cmd.right ? "press" : "release", side: 1, aim: cmd.aimedFrom == 1 ? cmd.aimedAt : nil, now: now) }
+            if robotLeft, !cmd.left { flipTrace[0] = (now, now + 0.05) }
+            if robotRight, !cmd.right { flipTrace[1] = (now, now + 0.05) }
             robotLeft = cmd.left
             robotRight = cmd.right
             updateFlippers()
+        }
+    }
+
+    /// T8 M6 v6: the ball every 50 ms for 1 s after a release (play or Shot Lab).
+    fileprivate func traceFlips(_ now: TimeInterval) {
+        for (side, tr) in flipTrace {
+            if now - tr.from > 1.0 { flipTrace[side] = nil }
+            else if now >= tr.next {
+                logFlip("trace", side: side, aim: String(format: "%.3f", now - tr.from), now: now)
+                flipTrace[side] = (tr.from, tr.next + 0.05)
+            }
+        }
+    }
+
+    /// T8 M6 v6: one line of the flip log: the ball nearest that flipper's pivot (position, velocity, distance from
+    /// the pivot), the cell, and the shot aimed at (on an aimed press).
+    fileprivate func logFlip(_ kind: String, side: Int, aim: String?, now: TimeInterval) {
+        let pivot = side == 1 ? NlCellLayout.pivotRight : NlCellLayout.pivotLeft
+        let b = balls.filter { $0.isOnFloor && $0.parent === floor }
+            .min { hypot($0.position.x - pivot.x, $0.position.y - pivot.y) < hypot($1.position.x - pivot.x, $1.position.y - pivot.y) }
+        let p = b?.position ?? .zero, v = b?.physicsBody?.velocity ?? .zero
+        func r(_ x: CGFloat) -> String { String(format: "%.1f", x) }
+        flipLog.append("{\"t\":\(String(format: "%.4f", now)),\"k\":\"\(kind)\",\"s\":\(side),\"cell\":\(activeFloor),"
+            + "\"aim\":\"\(aim ?? "")\",\"x\":\(r(p.x)),\"y\":\(r(p.y)),\"vx\":\(r(v.dx)),\"vy\":\(r(v.dy)),"
+            + "\"along\":\(r(hypot(p.x - pivot.x, p.y - pivot.y))),\"ball\":\(b == nil ? 0 : 1),"
+            + "\"w\":\(r(b?.physicsBody?.angularVelocity ?? 0)),\"rot\":\(String(format: "%.4f", (side == 1 ? rightFlipper : leftFlipper).zRotation)),"
+            + "\"up\":\((side == 1 ? rightFlipper : leftFlipper).isPressed ? 1 : 0)}")
+        if flipLog.count % 25 == 0 {
+            try? FileManager.default.createDirectory(at: LabFiles.folder, withIntermediateDirectories: true)
+            try? flipLog.joined(separator: "\n").write(to: LabFiles.folder.appendingPathComponent("nl-fliplog.jsonl"),
+                                                       atomically: true, encoding: .utf8)
         }
     }
 

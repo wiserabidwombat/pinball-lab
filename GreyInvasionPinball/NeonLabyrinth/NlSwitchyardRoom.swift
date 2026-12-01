@@ -419,10 +419,15 @@ final class NlSwitchyardRoom: NlRoom {
     // -inlane-…T22-43-43Z). The old cross shots (0.728 / 0.789 / 0.730) had fallen just outside their windows:
     // left switchLeft 0.303–0.431, ramp 0.563–0.664, switchRight 0.685–0.719, rails 0.743–0.781; right switchRight
     // 0.304–0.414, ramp 0.559–0.664, switchLeft 0.685–0.722.
-    let leftShots: [(name: String, delay: Double)] = [("switchLeft", 0.367), ("ramp", 0.613),
-                                                       ("switchRight", 0.702), ("rails", 0.762)]
-    let rightShots: [(name: String, delay: Double)] = [("switchRight", 0.359), ("ramp", 0.612),
-                                                        ("switchLeft", 0.704)]
+    // T8 M6 v7: re-measured with the Shot Lab's ball dropped where play balls rest (shotlab-neon-2026-12-01T01-02-45Z):
+    // ~40 ms earlier than above. Left switchLeft 0.259–0.390, ramp 0.522–0.621, switchRight 0.645–0.680, rails
+    // 0.701–0.741; right switchRight 0.259–0.390, ramp 0.517–0.625, switchLeft 0.645–0.678.
+    // The cross SWITCH shots aim at the early part of their 0.645–0.68 window: in play (playlab-neon-2026-12-01T01-18-35Z)
+    // flips that started 54–56 pt along hit 8 of 10 and 57+ missed nearly all, and the play ball runs 1–2 pt ahead.
+    let leftShots: [(name: String, delay: Double)] = [("switchLeft", 0.325), ("ramp", 0.572),
+                                                       ("switchRight", 0.650), ("rails", 0.721)]
+    let rightShots: [(name: String, delay: Double)] = [("switchRight", 0.325), ("ramp", 0.571),
+                                                        ("switchLeft", 0.650)]
     // Inlane: the same-side SWITCH window is only 35–36 pt, narrower than the robot's timing noise (±9 pt at
     // 450 pt/s), so it isn't live-flipped (Play Lab 2026-11-29: 2 of 34 made); that feed is caught and shot from the
     // cradle instead.

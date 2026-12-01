@@ -101,8 +101,7 @@ enum QfTableLayout {
     }
     /// The Forest Gate: a ball made up the Old Road while the exit is lit rides into it at this speed.
     static let gateRideSpeed: CGFloat = 500
-    /// Monsters to defeat before the exit lights (wisps, ghosts and the Treant all count). T9 M1 v3: 3.
-    static let exitAfterDefeats = 3
+    // T9 M3 v6: the exit lights when the Treant is felled (it was any 3 defeats, `exitAfterDefeats`).
 
     // MARK: Monsters (T9 M1 v3)
     /// A beaten wisp drifts back after this long (if no ball is in its way).

@@ -266,7 +266,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M3 v5"
+    static let buildTagText = "T9 M3 v6b"
 
     init(game: QfGameState, settings: GameSettings) {
         self.game = game
@@ -1320,7 +1320,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         } else if exitLit {
             game.status = "EXIT LIT · THE OLD ROAD LEAVES THE FOREST"
         } else {
-            game.status = "MONSTERS \(defeats)/\(QfTableLayout.exitAfterDefeats) · THEN THE OLD ROAD OUT"
+            game.status = "TREANT \(treantHP) HP · FELL IT TO OPEN THE FOREST GATE"
         }
     }
 
@@ -2035,10 +2035,11 @@ final class QfTableScene: SKScene, RendererHostedScene {
         hitHaptic.impactOccurred()
     }
 
-    /// A monster beaten (the Treant, for now). Enough of them light the exit.
-    private func monsterDefeated() {
+    /// A monster beaten. T9 M3 v6 (Aaron, 11-28): only felling the Treant lights the exit; the Play Lab found any 3
+    /// monsters lit it in ~45 s and most visits left by the Old Road in about a minute, skipping the boss fights.
+    private func monsterDefeated(lightsExit: Bool = false) {
         defeats += 1
-        if !exitLit, defeats >= QfTableLayout.exitAfterDefeats {
+        if !exitLit, lightsExit {
             setExitLit(true)
             #if DEBUG
             playLab?.objective("exitLit", now: gameTime)        // now, not with the delayed banner
@@ -2386,7 +2387,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
                     showBanner("TREANT FELLED")
                     game.add(QfPoints.treantFelled)
                     game.run.gold += QfGold.treant
-                    monsterDefeated()
+                    monsterDefeated(lightsExit: true)
                     cameraRig.shake(strength: 6, duration: 0.5)
                     treantHP = QfMonsterHP.treant              // the next Treant, after the Witch
                     barkDownAt = nil                            // v7: the bark stays down through the Witch's fight
@@ -2567,7 +2568,7 @@ extension QfTableScene: PlayLabHost {
          PlayObjective(name: "barkBroken", text: "Break the Treant's bark"),
          PlayObjective(name: "rootsGrab", text: "The roots grab the ball"),
          PlayObjective(name: "treantFelled", text: "Fell the Treant"),
-         PlayObjective(name: "exitLit", text: "Light the exit (3 monsters)"),
+         PlayObjective(name: "exitLit", text: "Light the exit (fell the Treant)"),
          PlayObjective(name: "witchRises", text: "The Lantern Witch rises"),
          PlayObjective(name: "gravestoneSunk", text: "Sink the gravestone"),
          PlayObjective(name: "witchBanished", text: "Banish the Lantern Witch"),

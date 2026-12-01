@@ -21,7 +21,7 @@ struct QfRunState {
     var lightBall = false
 
     /// The Knight (the starting class): the most HP, a hard-hitting ball. Placeholder numbers: 3 drains, like 3 balls.
-    nonisolated static let knight = QfRunState(className: "Knight", maxHP: 30, hp: 30, ballStrength: 1.0, armour: 0, drainDamage: 10)
+    nonisolated static let knight = QfRunState(className: "Knight", maxHP: 30, hp: 30, ballStrength: 1.0, armour: 0, drainDamage: 5)   // T9 M3 v6: 5 (was 10): six balls a visit
 
     var damagePerDrain: Int { max(1, drainDamage - armour) }
 }

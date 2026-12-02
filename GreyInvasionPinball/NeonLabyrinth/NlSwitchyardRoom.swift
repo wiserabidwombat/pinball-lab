@@ -455,7 +455,12 @@ final class NlSwitchyardRoom: NlRoom {
                 let br = t == "rails" ? (bridge + 1) % 3 : bridge
                 return abs(tt - aim) + (aim - br + 3) % 3
             }
-            return ["switchLeft", "switchRight", "rails"].sorted { hits($0) < hits($1) }
+            // T8 M6 v8: only the targets that bring the route closer, then the ramp. The ramp only derails (no change)
+            // and brings the ball back, so a flipper without a helpful target (the right one has no RAILS) plays it
+            // instead of a target that undoes the alignment. Play Lab 11-30: in B1 the left flipper aimed SWITCH ► and
+            // the right SWITCH ◄ 43 times to 2 same-side, and B2 was never left.
+            let helpful = ["switchLeft", "switchRight", "rails"].filter { hits($0) < cost(aim) }
+            return helpful.sorted { hits($0) < hits($1) } + ["ramp"]
         }
         var out: [String] = []
         for s in route + saveNeeds + ["ramp", "switchLeft", "switchRight", "rails"] where !out.contains(s) {

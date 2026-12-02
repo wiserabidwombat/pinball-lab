@@ -266,7 +266,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M3 v6b"
+    static let buildTagText = "T9 M3 v6c"
 
     init(game: QfGameState, settings: GameSettings) {
         self.game = game
@@ -896,10 +896,14 @@ final class QfTableScene: SKScene, RendererHostedScene {
         witchMarker.alpha = 1
         witchMarker.run(.repeatForever(.sequence([.scale(to: 1.15, duration: 0.45), .scale(to: 0.9, duration: 0.45)])),
                         withKey: "pulse")
+        // T9 M3 v6c: she's optional — the gate is already open, so say the choice (Aaron, 11-30), and hold it twice as
+        // long as a banner (the gravestone's banner waits for it)
+        let hold = QfTableLayout.bannerSeconds * (exitLit ? 2 : 1)
         graveWanted = true
-        graveDownUntil = gameTime + QfTableLayout.bannerSeconds   // review: after her banner, not over it
+        graveDownUntil = gameTime + hold                         // review: after her banner, not over it
         barkDownAt = nil                                         // (the bark stays down through her fight)
-        showBanner("THE LANTERN WITCH RISES")
+        showBanner(exitLit ? "THE LANTERN WITCH RISES · \(QfGold.witch) GOLD · OR TAKE THE GATE" : "THE LANTERN WITCH RISES")
+        bannerClearAt = gameTime + hold
         cameraRig.shake(strength: 3, duration: 0.3)
         updateStatus()
     }

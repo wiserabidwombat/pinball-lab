@@ -165,6 +165,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private var exclusive: Bool { modeMB || wizard.active || celebration.active || celebrationEndsGameAt != nil }   // v17 / v17b
     /// M5 v17: SUPER CELEBRATION, the 6-ball finale after the wizard (its perks from the beach multiballs played).
     let celebration = ChompCelebration()
+    /// M6 v1: SALTY'S KNOT SCHOOL (the real table's Quint's Challenge) — S-A-L-T at the wave ramp lights the right
+    /// inlane; timed combo knots raise the bonus multiplier.
+    let knots = ChompKnots()
+    private var knotInlaneBlink = false
     private var rescuePlayed = false, searchPlayed = false
     static let celebrationGreen = SKColor(red: 0.25, green: 0.95, blue: 0.35, alpha: 1)
     private var canStartWizard: Bool {
@@ -255,7 +259,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M5 v17b"
+    static let buildTagText = "T7 M6 v1b"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -861,6 +865,27 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
     }
 
+    /// M6 v1: the knot school's effects; a tied knot raises the bonus X (the game's first: this ball only).
+    private func applyKnots(_ effects: [ChompKnots.Effect]) {
+        for e in effects {
+            switch e {
+            case .score(let points, let banner):
+                if points > 0 { game.add(points) }
+                if let banner { showBanner(banner, hold: true) }
+                sfx(.lane)
+            case .note(let text):
+                showBanner(text)
+            case .knotTied(let first):
+                if first { game.ballBonusX += 1 } else { game.bonusX += 1 }
+                sfx(.skillShot)
+                bigHaptic.impactOccurred()
+                #if DEBUG
+                rulesLog("bonusX \(game.bonusX)+\(game.ballBonusX)")
+                #endif
+            }
+        }
+    }
+
     /// M5 v17: SUPER CELEBRATION's effects; its end ends the game (the end-of-ball bonus one last time).
     private func applyCelebration(_ effects: [ChompCelebration.Effect]) {
         for e in effects {
@@ -1048,6 +1073,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             applyRescue(rescue.tick(dt: TimeInterval(dt)))          // M5 v10
             applySearch(search.tick(dt: TimeInterval(dt)))          // M5 v11
             applyWizard(wizard.tick(dt: TimeInterval(dt)))          // M5 v13
+            if !exclusive { applyKnots(knots.tick(dt: TimeInterval(dt))) }   // M6 v1
             #if DEBUG
             if debugVictoryEveryBall, !victory.active, !wizard.active, !skillShotLive, let t = launchedAt, now - t > 1.5 {
                 applyVictory(victory.start(untilBallEnd: true))     // M5 v12: lab testing, every ball
@@ -1097,6 +1123,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             let modeLit = modeMB && (rescue.active ? rescue.lamp(shot) : search.lamp(shot)) != .off
             if victory.active, kevin.lamp(shot) == .off, cameos.lamp(shot) == .off, !modeLit,
                let v = lampColor(victory.lamp(shot, now: now), now) { c = v }   // M5 v12 (v12b: lit-state test)
+            if !exclusive, knots.nextTarget == shot.rawValue {                                   // M6 v1: the knot's next shot
+                c = Int(now * 6) % 2 == 0 ? Self.shotLampGold : .white
+            }
             if shot == beaches.meltdownShot { c = meltdownFlash ? Self.meltdownRed : .white }     // M5 v3
             if node.fillColor != c { node.fillColor = c }
         }
@@ -1112,6 +1141,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             }
         }
         updateTouristDots(now)
+        if let inlane = rollovers.count > 2 ? rollovers[2] : nil, laneOffAt[ObjectIdentifier(inlane)] == nil {   // M6 v1b
+            let want = knots.lit && !exclusive && Int(now * 4) % 2 == 0
+            if want != knotInlaneBlink || (want && !inlane.isLit) { inlane.isLit = want; knotInlaneBlink = want }
+        }
         if flipLockUntil > 0, now >= flipLockUntil { endFlipLock() }        // M5 v5
         if !skillShotLive {
             let kmb = flipLocked ? "FLIP-LOCK · \(Int((flipLockUntil - now).rounded(.up)))s · ACTION TO LET GO"
@@ -1120,7 +1153,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             let flip: String? = flipLocked ? kmb : nil
             let wiz: String? = wizard.active ? wizard.statusText() : nil
             let first: String? = flip ?? celebration.statusText() ?? wiz               // v13 / v17
-            let middle: String? = beaches.statusText() ?? kmb ?? victory.statusText(now: now)   // v12b
+            let middle0: String? = beaches.statusText() ?? kmb ?? victory.statusText(now: now)   // v12b
+            let knotLine: String? = exclusive ? nil : knots.statusText()                         // M6 v1
+            let middle: String? = knots.nextTarget != nil ? knotLine ?? middle0 : middle0 ?? knotLine   // v1b
             let modes: String? = rescue.statusText() ?? search.statusText() ?? cameos.statusText(now: now)
             let last: String? = wizard.statusText() ?? kevin.statusText()
             game.status = first ?? middle ?? modes ?? last
@@ -1187,6 +1222,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private func cameoEvent(_ name: String) {
         if celebrationEndsGameAt != nil { return }                 // v17b: the game is ending — nothing else scores
         applyKevin(kevin.switchHit())                                                       // M5 v6: The Chase counts switches
+        if !exclusive, !nudge.tilted { applyKnots(knots.event(name)) }                      // M6 v1: SALT / the knot's shots
         if name == "sharkTower" { cameos.sharkTowerHit(); return }
         if name == "bumper", celebration.active { applyCelebration(celebration.bumperHit()) }   // M5 v17: Rescue's perk
         if name == "chumBucket" {                                                           // M5 v4
@@ -1590,6 +1626,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         game.add(ChompPoints.lane)
         sfx(.lane)
+        if rollovers.count > 2, lane === rollovers[2], !exclusive, !nudge.tilted { applyKnots(knots.rightInlane()) }   // M6 v1
         // Inlanes are rollovers 1 (left) and 2 (right).
         if let i = rollovers.firstIndex(where: { $0 === lane }), i == 1 || i == 2, upPostsArmed {
             let side = i == 1 ? 0 : 1
@@ -1998,6 +2035,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         victory.newGame()                          // M5 v12
         wizard.newGame()                           // M5 v13
         celebration.newGame()                      // M5 v17
+        knots.newGame()                            // M6 v1
         rescuePlayed = false; searchPlayed = false
         celebrationEndsGameAt = nil
         celebrationBallsPlayed = nil
@@ -2060,6 +2098,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         game.ballBonus = 0
         game.ballBonusX = 0
+        knots.ballEnded()                               // M6 v1: a knot in progress ends with the ball
         bonusSteps = steps
         bonusStepAt = now
         bonusTallyEnd = now + Double(steps.count) * Self.bonusStepSeconds + 0.4
@@ -3467,6 +3506,14 @@ extension ChompTableScene {
                             .shot("boat"), .expect("SUPER JACKPOT · 1.2M"),
                             .shot("bumper"), .expect("event:bumper"),
                             .shot("leftLoop"), .expect("CELEBRATION JACKPOT")]   // its value depends on strays
+        // M6 v1: SALTY'S KNOT SCHOOL — SALT lights the right inlane, the inlane starts a knot (a random sequence: the
+        // cannon aims at whatever's next), the first knot is +1X this ball, the second +1X for the game, the third slips.
+        let salt: [RulesStep] = [.shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"),
+                                 .expect("SALTY'S KNOT SCHOOL LIT")]
+        let tie: [RulesStep] = [.shot("knotNext"), .shot("knotNext"), .shot("knotNext"), .shot("knotNext")]
+        s["knots"] = salt + [.shot("rightInlane"), .expect("KNOT 1 ·")] + tie + [.expect("KNOT 1 TIED"), .expect("bonusX 1+1")]
+            + salt + [.shot("rightInlane"), .expect("KNOT 2 ·")] + tie + [.expect("KNOT 2 TIED"), .expect("bonusX 2+1")]
+            + salt + [.shot("rightInlane"), .expect("KNOT 3 ·"), .wait(8), .expect("KNOT SLIPPED")]
         s["chumming"] = [.act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .act("keepChumming"),
                          .shot("centerRamp"), .expect("KEEP CHUMMING"),
                          .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
@@ -3501,6 +3548,11 @@ extension ChompTableScene {
             return at(ChompTableLayout.buoyCenter, normal: CGVector(dx: cos(a), dy: sin(a)))
         case "bumper": return (CGPoint(x: ChompTableLayout.bumperCenter.x, y: ChompTableLayout.bumperCenter.y + 64),
                                CGVector(dx: 0, dy: -1200))                  // from above (the buoy sits below-left)
+        case "rightInlane":                                         // M6 v1: rolls down over the right inlane switch
+            return (CGPoint(x: ChompTableLayout.laneRolloverXs[2], y: ChompTableLayout.laneRolloverY + 70), CGVector(dx: 0, dy: -400))
+        case "knotNext":
+            guard let n = knots.nextTarget else { return nil }
+            return rulesCannon(n)
         case "fin":
             guard let f = fin else { return nil }
             return (CGPoint(x: f.position.x, y: f.position.y - 70), CGVector(dx: 0, dy: 1500))
@@ -3592,6 +3644,7 @@ extension ChompTableScene {
                 run.expectStart = nil; run.index += 1; return
             }
             run.expectStart = nil
+            if name == "knotNext", knots.nextTarget == nil { run.index += 1; return }   // M6 v1: the knot's already tied
             guard let cannon = rulesCannon(name) else { print("RULES FAIL step \(run.index): no cannon for \(name)"); run.fail += 1; run.index += 1; return }
             if balls.count > 3 { rulesPark() }                 // v17: freeze the extras before every shot in a big multiball
             let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first

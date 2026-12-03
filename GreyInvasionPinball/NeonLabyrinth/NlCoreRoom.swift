@@ -260,11 +260,14 @@ final class NlCoreRoom: NlRoom {
          PlayObjective(name: "coreBreach", text: "Breach the Core (3 hits): jackpot and multiball")]
     }
     var playLabShotObjectives: Set<String> { ["coreHit", "coreBreach"] }
-    // PLACEHOLDER (T8 M6 v1): not measured; the rings make every shot a timing gamble anyway.
-    let leftShots: [(name: String, delay: Double)] = [("coreHit", 0.621)]
-    let rightShots: [(name: String, delay: Double)] = [("coreHit", 0.621)]
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("coreHit", 40, 43)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("coreHit", 40, 43)]
+    // T8 M6 v9: measured on C3 with the Shot Lab's ball where play balls rest, rings at random angles
+    // (build/t8m4v1/sl_core_v8.json, sl_core_v8_outer.json). Inner ring alone, both flippers: 0.45–0.55 s hits about
+    // half the time (0.621, the old guess, about 1 in 3). Both rings: best at 0.50–0.55 s, about 1 in 4. 0.52 suits
+    // both. No inlane band (unmeasured; guessed bands did badly): a feed is caught and shot from the cradle.
+    let leftShots: [(name: String, delay: Double)] = [("coreHit", 0.52)]
+    let rightShots: [(name: String, delay: Double)] = [("coreHit", 0.52)]
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     func robotWanted(saveNeeds: [String]) -> [String] { ["coreHit"] }
     #endif
 }

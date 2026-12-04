@@ -69,6 +69,14 @@ struct NlColumn {
     var finishCell: Int? = nil
     /// T8 M5 v2: the fog-of-war minimap (Neon's): visited cells only, dead ends orange, the Core magenta.
     var minimap = false
+    /// T8 M7 v1 (Aaron 2026-12-02: "a new maze every game"): the column for the next game, built at each new game
+    /// (nil = keep this one, as 9 to Alive does). Neon's: a freshly generated maze (NlMazeGen.swift).
+    var nextMaze: (() -> NlColumn)? = nil
+    /// T8 M7 v1: the generated maze's seed (shown in the build tag), nil for a hand-made column.
+    var mazeSeed: UInt64? = nil
+    /// T8 M7 v1 (DEBUG labs): one room of each type the table can have, for the robot's shots and the objectives
+    /// (a generated maze may lack a type). nil = the column's own rooms.
+    var labRooms: (() -> [NlRoom])? = nil
 
     /// T8 M4 v1: a cell's name on the grid (column letter, row number from the bottom: A1 is the bottom-left).
     func cellName(_ i: Int) -> String {
@@ -107,7 +115,40 @@ struct NlColumn {
             case .left: return cell % w == 0 || !open.contains([cell - 1, NlExit.right.rawValue])
             }
         }
+        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: 3, height: 3)) }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
         return column
+    }
+
+    /// T8 M7 v1: Neon Labyrinth's column for a generated maze: its rooms, its walls (every passage not carved is a
+    /// wall, the grid's edges too), the Core at its finish, and the next game's maze after it.
+    static func neonMaze(_ maze: NlMaze) -> NlColumn {
+        let rooms = maze.rooms
+        var column = NlColumn(makeRooms: {
+            rooms.map { kind -> NlRoom in
+                switch kind {
+                case .vault: return NlVaultRoom()
+                case .switchyard: return NlSwitchyardRoom()
+                case .core: return NlCoreRoom()
+                }
+            }
+        }, drainCostsBall: { $0 == 0 })
+        column.neon = true
+        column.cellTransition = true
+        column.finishCell = maze.finish
+        column.minimap = true
+        column.width = maze.width
+        column.mazeSeed = maze.seed
+        column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
+        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
+                                                            width: maze.width, height: maze.height)) }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
+        return column
+    }
+
+    /// T8 M7 v1: the first game's maze (built with the table, so pressing Play doesn't rebuild it).
+    static func neonFirstMaze() -> NlColumn {
+        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: 3, height: 3))
     }
 }
 
@@ -211,7 +252,13 @@ final class NlTableScene: SKScene, RendererHostedScene {
     private var rides: [Ride] = []
     private var isBuilt = false
     // M2 round B: the column — its floors (bottom first) and the floor the ball is on.
-    private let column: NlColumn
+    private var column: NlColumn          // T8 M7 v1: a new one each game when the column has a next maze
+    /// T8 M7 v1: the cells hold a maze not played yet (built when the last game ended, under the game-over card: the
+    /// rebuild takes 65–90 ms in the Simulator, a stutter if it ran when Play is pressed).
+    private var mazeReady = false
+    /// T8 M7 v2: when to build the next maze (game seconds): 0.6 s after the game's last drain (after its shake, under
+    /// the game-over card), or at once on going to the Menu with the maze played. Cleared by a new game.
+    private var buildNextMazeAt: TimeInterval?
     private var floors: [NlCellFloor] = []
     private var activeFloor = 0
     /// The floor the ball is on (the one input and the camera follow).
@@ -236,7 +283,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     /// The lab events that count as Play Lab objectives: the room's and the cell's (built once).
     fileprivate lazy var cachedShotObjectives: Set<String> =
-        floors.reduce(Set<String>()) { $0.union($1.room.playLabShotObjectives) }.union(["fromBelow", "fromAbove", "fromLeft", "fromRight",
+        labRooms.reduce(Set<String>()) { $0.union($1.playLabShotObjectives) }.union(["fromBelow", "fromAbove", "fromLeft", "fromRight",
                                           "kickback", "saveLit", "outlaneSave", "floorDown", "floorUp"])
             .union(column.width > 1 ? ["cellLeft", "cellRight"] : [])
             .union(column.finishCell != nil ? ["core", "deadEnd"] : [])
@@ -287,6 +334,9 @@ final class NlTableScene: SKScene, RendererHostedScene {
             guard isAttractMode != oldValue else { return }
             physicsWorld.speed = isAttractMode ? 0 : 1
             if isAttractMode { releaseAllControls() }
+            // T8 M7 v2 (review): back at the Menu with this maze played: build the next one now, behind the Menu, so
+            // Play doesn't rebuild it.
+            if isAttractMode, !mazeReady, column.nextMaze != nil, !floors.isEmpty { buildNextMazeAt = gameTime }
             #if DEBUG
             if isAttractMode { shotLab = nil }                  // Menu stops the Shot Lab
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
@@ -317,13 +367,15 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M6 v9"
+    static let buildTagText = "T8 M7 v2"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
         self.game = game
         self.settings = settings
-        self.column = column ?? NlColumn.neonTest()
+        let first = column ?? NlColumn.neonTest()
+        self.column = first
+        self.mazeReady = first.mazeSeed != nil               // T8 M7 v1: a generated first maze is unplayed
         super.init(size: NlTableLayout.worldSize)
         scaleMode = .resizeFill
         backgroundColor = SKColor(red: 0.0, green: 0.0, blue: 0.02, alpha: 1)
@@ -422,7 +474,46 @@ final class NlTableScene: SKScene, RendererHostedScene {
         // (Aaron's 9-cell test: worst frame 34 ms, low 101 fps).
         let halos = floors.flatMap { f in ["neonHalos", "neonCores"].compactMap { (f.childNode(withName: $0) as? SKSpriteNode)?.texture } }
         if !halos.isEmpty { SKTexture.preload(halos) {} }
-        makeSparkPool()
+        if sparkPool.isEmpty { makeSparkPool() }           // T8 M7 v1: once (the table is rebuilt each game)
+    }
+
+    /// T8 M7 v1: the game is over: the next game's maze is built now, under the game-over card, and shown (A1, an
+    /// empty minimap). The next new game plays it as it is.
+    private func prepareNextMaze() {
+        guard let next = column.nextMaze, game.isGameOver || isAttractMode else { return }   // never mid-game
+        removeAllBalls()
+        rebuildTable(with: next())
+        mazeReady = true
+        visited = []
+        coreReached = false
+        minimapKey = ""
+        computeRoutes()
+        cameraRig.origin = floor.position
+        refreshCamera()
+    }
+
+    /// T8 M7 v1: swaps in a new column (the next game's maze): the old cells go, the new ones are built. The spark
+    /// emitters are taken off the old cells first (they'd go with them).
+    private func rebuildTable(with fresh: NlColumn) {
+        sparkPool.forEach { $0.particleBirthRate = 0; $0.removeFromParent() }
+        moveMarks.forEach { $0.removeFromParent() }
+        moveMarks = []
+        floors.forEach { $0.removeFromParent() }
+        floors = []
+        activeFloor = 0
+        column = fresh
+        #if DEBUG
+        let t0 = CACurrentMediaTime()
+        #endif
+        buildTable()
+        #if DEBUG
+        // T8 M7 v1: how long a rebuild takes (ShotLab/nl-rebuild.txt), to check the start of a game doesn't hitch.
+        let line = String(format: "maze %llu  %.1f ms\n", column.mazeSeed ?? 0, (CACurrentMediaTime() - t0) * 1000)
+        let url = LabFiles.folder.appendingPathComponent("nl-rebuild.txt")
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+        else { try? FileManager.default.createDirectory(at: LabFiles.folder, withIntermediateDirectories: true)
+               try? line.write(to: url, atomically: true, encoding: .utf8) }
+        #endif
     }
 
     // MARK: - Sling sparks (T8 M4 v5)
@@ -634,7 +725,8 @@ final class NlTableScene: SKScene, RendererHostedScene {
             speed = Int(hypot(v.dx, v.dy) / 10) * 10
         }
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\nmax \(fpsWorstEver) ms \(fpsWorstWhere)\(slowText)\n" : ""
-        let text = "\(fps)\(Self.buildTagText) · \(speed) · \(room.tagText) · \(column.width > 1 ? "cell \(column.cellName(activeFloor))" : "floor \(activeFloor + 1)/\(floors.count)") · drains \(drains)"
+        let maze = column.mazeSeed.map { " · maze \($0)" } ?? ""
+        let text = "\(fps)\(Self.buildTagText)\(maze) · \(speed) · \(room.tagText) · \(column.width > 1 ? "cell \(column.cellName(activeFloor))" : "floor \(activeFloor + 1)/\(floors.count)") · drains \(drains)"
         if buildTag.text != text {
             buildTag.text = text
             buildTagBack?.path = CGPath(roundedRect: buildTag.frame.insetBy(dx: -4, dy: -4),
@@ -926,6 +1018,9 @@ final class NlTableScene: SKScene, RendererHostedScene {
         if !playLabStarting { stopPlayLab(saving: true) }   // and the Play Lab, unless it's starting its next game
         #endif
         removeAllBalls()
+        if let next = column.nextMaze, !mazeReady { rebuildTable(with: next()) }   // T8 M7 v1: a new maze every game
+        mazeReady = false
+        buildNextMazeAt = nil
         nextBallAt = nil
         bannerClearAt = nil
         targetLastHit = [:]
@@ -950,6 +1045,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
         arrive(.fromBelow, on: 0, newBall: true)   // a new ball comes up from below on the bottom floor
         cameraRig.origin = floor.position
         refreshCamera()
+        updateFlippers()                           // T8 M7 v2 (review): a button held across a rebuild acts on A1's flippers
     }
 
     func showBanner(_ text: String) {
@@ -1083,6 +1179,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
             return
         }
         #endif
+        if let at = buildNextMazeAt, gameTime >= at { buildNextMazeAt = nil; prepareNextMaze() }   // T8 M7 v2
         if isAttractMode { return }
 
         let dt = CGFloat(step)
@@ -1135,6 +1232,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
                     cameraRig.shake(strength: 3, duration: 0.25)
                     sfx(.drain)
                     game.ballDrained()
+                    if game.isGameOver, column.nextMaze != nil { buildNextMazeAt = now + 0.6 }   // T8 M7 v2
                     newBallCell = column.ballLost(from)    // T10 M3 v1: the column says where the next ball comes up
                     pendingArrival = nil            // a new ball (FROM BELOW on that cell; Neon's: the bottom floor)
                     if !game.isGameOver { nextBallAt = now + 0.8 }
@@ -1607,7 +1705,8 @@ extension NlTableScene: PlayLabHost {
     static let labCradleStill: CGFloat = 15
 
     /// One room of each type, in cell order (the labs' shots and objectives).
-    private var labRooms: [NlRoom] {
+    fileprivate var labRooms: [NlRoom] {
+        if let make = column.labRooms { return make() }              // T8 M7 v1: one of each type the maze can have
         var seen = Set<ObjectIdentifier>()
         return floors.map(\.room).filter { seen.insert(ObjectIdentifier(type(of: $0))).inserted }
     }
@@ -1630,7 +1729,7 @@ extension NlTableScene: PlayLabHost {
         newGame()
         playLabStarting = false
         physicsWorld.speed = playLab?.physicsSpeed ?? 1
-        return ""
+        return column.mazeSeed.map { "maze \($0)" } ?? ""     // T8 M7 v2: each lab game's maze, in the report
     }
 
     func playLabEndGame() -> [String: Int] {

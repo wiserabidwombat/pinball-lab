@@ -23,7 +23,14 @@ struct NlTableView: View {
         self.onExit = onExit
         let game = NlGameState()
         let settings = GameSettings()
-        let scene = NlTableScene(game: game, settings: settings)
+        // T8 M7 v1: the first game's maze is built with the table; the Shot Lab keeps the hand-made test maze
+        // (its cell numbers: A1 a Vault, B1 a Switchyard, C3 the Core).
+        #if DEBUG
+        let first: NlColumn? = ShotLab.launchTable == "neon" ? nil : NlColumn.neonFirstMaze()
+        #else
+        let first: NlColumn? = NlColumn.neonFirstMaze()
+        #endif
+        let scene = NlTableScene(game: game, settings: settings, column: first)
         scene.isAttractMode = true
         _game = State(initialValue: game)
         _settings = State(initialValue: settings)

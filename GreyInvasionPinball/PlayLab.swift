@@ -73,6 +73,17 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     /// Whether they aim at what the table wants (otherwise a random shot from that flipper).
     var aims: Bool { PlayCustom.aims(for: self) ?? (style == .advanced || style == .expert) }
 
+    /// 2026-11-30, intent by skill (playing with intent, step 4). Beginners don't aim. An intermediate player, holding
+    /// the ball, goes for a blinking shot about half the time (with their own sloppy timing) and otherwise just
+    /// shoots; they follow the lights, not the rules. Advanced players follow the table's goals. Experts also plan the
+    /// way across (feeders). `-override "Lab.intentBySkill=0"` is the old split: intermediates never aim, the
+    /// advanced use feeders too.
+    var aimChance: Double {
+        aims ? 1 : (style == .intermediate && LabOverrides.on("Lab.intentBySkill") ? 0.5 : 0)
+    }
+    var followsGoals: Bool { style == .advanced || style == .expert }
+    var usesFeeders: Bool { style == .expert || (style == .advanced && !LabOverrides.on("Lab.intentBySkill")) }
+
     /// Round 6a: whether they tap a flipper to move the lit lanes under a ball heading into the top lanes.
     var changesLanes: Bool { aims }
 
@@ -821,12 +832,12 @@ final class PlayRobot {
     private func pickShot(_ f: PlayRobotFlipper, wanted: [String]) -> (String, Double) {
         let shots = f.shots(for: pass)
         pickedFeeder = false
-        if skill.aims {
+        if skill.aims || Double.random(in: 0..<1, using: &rng) < skill.aimChance {
             // 2026-11-29, the feeder. Something is lit, none of it from this flipper, and the other lower flipper has a
             // lit shot: shoot whichever of this flipper's shots most often brings the ball back to THAT flipper (the
             // table's measured returns: at least half the time, from at least 20 flips), instead of a lesser shot that
             // returns here. `-override "Lab.feeder=0"` turns it off.
-            if LabOverrides.on("Lab.feeder"), f.name == "left" || f.name == "right", let lit, !lit.isEmpty,
+            if skill.usesFeeders, LabOverrides.on("Lab.feeder"), f.name == "left" || f.name == "right", let lit, !lit.isEmpty,
                !shots.contains(where: { lit.contains($0.name) }),
                let other = flippers.first(where: { $0.name != f.name && ($0.name == "left" || $0.name == "right") }),
                other.shots(for: pass).contains(where: { lit.contains($0.name) }) {
@@ -1390,7 +1401,7 @@ final class PlayLab {
         // first goal's shots are what the feeder tries to reach.
         let goals = host.playLabGoals
         trackGoal(goals?.first, now: view.now)
-        if let goals, !goals.isEmpty, LabOverrides.on("Lab.goals") {
+        if let goals, !goals.isEmpty, LabOverrides.on("Lab.goals"), index < plan.count, plan[index].skill.followsGoals {
             var wanted: [String] = []
             for s in goals.flatMap(\.shots) + view.wanted where !wanted.contains(s) { wanted.append(s) }
             seen.wanted = wanted

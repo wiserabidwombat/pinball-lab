@@ -63,7 +63,10 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     var catchChance: Double {
         switch self {
         case .beginner: return 0
-        case .intermediate: return 0.4
+        // 2026-12-04 (Aaron: "Make intermediate catch more often"): 0.4 → 0.7, so an intermediate holds the ball often
+        // enough for its aim to show. Measured at 0.4 / 0.6 / 0.7 on five tables: catches and aimed flips up about
+        // 1.5–2×, time per ball unchanged. `-override "Lab.intermediateCatch=0.4"` tries another value.
+        case .intermediate: return Double(LabOverrides.cg("Lab.intermediateCatch", 0.7))
         case .advanced: return 0.8
         case .expert: return 0.95
         case .custom: return PlayCustom.catchChance

@@ -1,41 +1,47 @@
 {
  "table": "cthulhu",
- "date": "2026-11-23T03-10-24Z",
+ "date": "2026-12-05T18-57-29Z",
  "fast": "8",
  "stuck": {
   "drops": 80,
-  "stuck": 1,
+  "stuck": 4,
   "moving": 0,
   "freed": 0,
   "spots": [
    [
     558,
     129,
+    3,
+    827
+   ],
+   [
+    558,
+    50,
     1,
-    367
+    18
    ]
   ],
-  "file": "shotlab-cthulhu-rising-scatter-2026-11-23T03-11-29Z.json"
+  "file": "shotlab-cthulhu-rising-scatter-2026-12-05T18-58-26Z.json"
  },
  "windows": {
   "trials": 288,
   "shots": {
    "left": {
     "library": {
-     "trials": 13,
-     "mid": 0.308,
+     "trials": 14,
+     "mid": 0.304,
      "lo": 0.283,
      "hi": 0.408
     },
     "sigil": {
-     "trials": 15,
+     "trials": 14,
      "mid": 0.525,
      "lo": 0.333,
      "hi": 0.55
     },
     "lagoon": {
-     "trials": 9,
-     "mid": 0.383,
+     "trials": 8,
+     "mid": 0.375,
      "lo": 0.35,
      "hi": 0.4
     },
@@ -46,33 +52,33 @@
      "hi": 0.392
     },
     "rightRamp": {
-     "trials": 8,
-     "mid": 0.454,
+     "trials": 9,
+     "mid": 0.45,
      "lo": 0.442,
      "hi": 0.475
     }
    },
    "right": {
     "library": {
-     "trials": 16,
-     "mid": 0.313,
+     "trials": 13,
+     "mid": 0.308,
      "lo": 0.283,
      "hi": 0.575
     },
     "lane": {
-     "trials": 4,
-     "mid": 0.383,
+     "trials": 7,
+     "mid": 0.392,
      "lo": 0.375,
      "hi": 0.475
     },
     "lagoon": {
-     "trials": 5,
-     "mid": 0.417,
+     "trials": 3,
+     "mid": 0.45,
      "lo": 0.417,
      "hi": 0.45
     },
     "orbit": {
-     "trials": 9,
+     "trials": 7,
      "mid": 0.5,
      "lo": 0.483,
      "hi": 0.508
@@ -80,72 +86,72 @@
    },
    "upper": {
     "lagoon": {
-     "trials": 34,
-     "mid": 0.358,
+     "trials": 36,
+     "mid": 0.363,
      "lo": 0.292,
      "hi": 0.533
     },
     "lane": {
-     "trials": 12,
+     "trials": 11,
      "mid": 0.442,
      "lo": 0.417,
      "hi": 0.533
     },
     "library": {
-     "trials": 5,
-     "mid": 0.458,
+     "trials": 4,
+     "mid": 0.5,
      "lo": 0.458,
      "hi": 0.542
     }
    }
   },
   "drains": {
-   "left": 2,
+   "left": 3,
    "right": 2
   },
-  "file": "shotlab-cthulhu-rising-2026-11-23T03-16-13Z.json"
+  "file": "shotlab-cthulhu-rising-2026-12-05T19-02-25Z.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.46,
-  "lo": 1.0,
-  "hi": 1.93,
+  "drains_per_min": 1.82,
+  "lo": 1.35,
+  "hi": 2.28,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 2.48,
-    "lo": 0.5,
-    "hi": 4.47,
-    "seconds_per_ball": 24,
+    "drains_per_min": 2.09,
+    "lo": 0.64,
+    "hi": 3.53,
+    "seconds_per_ball": 38,
     "verdict": "in range",
-    "median_score": 81075.0
+    "median_score": 112650.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 1.8,
-    "lo": 0.55,
-    "hi": 3.04,
-    "seconds_per_ball": 44,
-    "verdict": "short",
-    "median_score": 99620.0
+    "drains_per_min": 1.18,
+    "lo": 0.45,
+    "hi": 1.91,
+    "seconds_per_ball": 85,
+    "verdict": "in range",
+    "median_score": 192615.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 1.0,
-    "lo": 0.31,
-    "hi": 1.7,
-    "seconds_per_ball": 80,
-    "verdict": "short",
-    "median_score": 825895.0
+    "drains_per_min": 2.23,
+    "lo": 1.3,
+    "hi": 3.16,
+    "seconds_per_ball": 139,
+    "verdict": "in range",
+    "median_score": 17403800.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.44,
-    "lo": 0.73,
-    "hi": 2.14,
-    "seconds_per_ball": 111,
+    "drains_per_min": 1.86,
+    "lo": 1.02,
+    "hi": 2.69,
+    "seconds_per_ball": 102,
     "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 8393145.0
+    "median_score": 9610680.0
    }
   },
   "incidents": [],
@@ -198,8 +204,8 @@
   "flags": [
    "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)"
   ],
-  "file": "playlab-cthulhu-rising-2026-11-23T03-17-04Z.json"
+  "file": "playlab-cthulhu-rising-2026-12-05T19-02-50Z.json"
  },
  "table_name": "Cthulhu Rising",
- "minutes": 15.0
+ "minutes": 13.6
 }

@@ -41,7 +41,7 @@ struct CthHowToPlayView: View {
         Spot(id: 10, at: CGPoint(x: 505, y: 1060), name: "Lagoon",
              what: "The top-right hole, from the upper or right flipper. Cthulhu rises here in the Awakening."),
         Spot(id: 11, at: CGPoint(x: 464, y: 550), name: "Sigil bank",
-             what: "Four drop targets. Knock them all down to light the kickback."),
+             what: "Four drop targets. Knock them all down to relight the kickback."),
         Spot(id: 12, at: CGPoint(x: 505, y: 790), name: "Upper flipper",
              what: "Moves with the right flipper. Good for the Lagoon."),
         Spot(id: 13, at: CGPoint(x: 284, y: 470), name: "Ritual circle",
@@ -135,8 +135,8 @@ struct CthHowToPlayView: View {
                         }
                         section("SAVING YOUR BALL") {
                             tip("Elder Sign", "For 10 seconds after each launch, a drained ball comes back.")
-                            tip("Kickback", "Lit by the Sigil bank. Fires a ball back out of the left outlane once.")
-                            picture("cth_howto_kickback", "1: clear the Sigil bank. 2: the kickback lamp lights.")
+                            tip("Kickback", "Every ball starts with it lit. It fires a ball back out of the left outlane once; the Sigil bank relights it.")
+                            picture("cth_howto_kickback", "Once it has fired — 1: clear the Sigil bank. 2: the kickback lamp relights.")
                             tip("Outlane save", "Lit by finishing a tome. Brings back one ball from the right outlane, on that ball.")
                             picture("cth_howto_outlane", "A read tome's lamp, and the outlane save it lights.")
                             tip("Multiball saves", "10 seconds at the start of the Ritual, 25 at the start of the Awakening.")

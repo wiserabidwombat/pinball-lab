@@ -443,9 +443,19 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     /// Whether a ball that drains now is saved by the Elder Sign: once per player ball, while the ball
     /// waits on the plunger and for the first seconds after launch.
+    /// 2026-12-04 (Play Lab, short balls on this table): **every ball starts with the kickback lit**, as on Monsoon and
+    /// Grand Tour; a full Sigil bank still relights it once used. Measured, 10 games a skill: seconds per ball
+    /// beginner 28 → 47, intermediate 60 → 82, advanced 88 → 122 (left-outlane drains down by about two thirds).
+    /// `-override "Cth.kickbackStart=0"` is the old rule (earned only). A 20 s Elder Sign was tried too and did
+    /// little; it stays at 10 (`-override "Cth.elderSign=20"` tries a value).
+    private var elderSignSeconds: TimeInterval {
+        TimeInterval(LabOverrides.cg("Cth.elderSign", CGFloat(CthTableLayout.elderSignSeconds)))
+    }
+    private var kickbackAtStart: Bool { LabOverrides.on("Cth.kickbackStart", true) }
+
     private var elderSignNow: Bool {
         guard !elderSignUsed else { return false }
-        if let t = launchedAt { return gameTime - t <= CthTableLayout.elderSignSeconds }
+        if let t = launchedAt { return gameTime - t <= elderSignSeconds }
         return true
     }
 
@@ -726,7 +736,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         var elder = CthLampState.off
         if !elderSignUsed {
             if let t = launchedAt {
-                let left = CthTableLayout.elderSignSeconds - (gameTime - t)
+                let left = elderSignSeconds - (gameTime - t)
                 if left > CthTableLayout.elderSignWarning { elder = .on } else if left > 0 { elder = .fastBlink }
             } else if servedBall != nil {
                 elder = .on                                  // waiting on the plunger
@@ -1476,7 +1486,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         multiballSaveUntil = 0
         launchedAt = nil
         elderSignUsed = false
-        kickbackLit = false
+        kickbackLit = kickbackAtStart
         outlaneSaveLit = false
         shotsThisBall = 0
         spinsThisBall = 0
@@ -1856,6 +1866,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
                     nextBallAt = now + 0.8
                 } else {
                     elderSignUsed = false            // the next ball gets its own save
+                    if kickbackAtStart { kickbackLit = true }
                     outlaneSaveLit = false           // the outlane save lasts for the ball it was earned on
                     dimTable()
                     cameraRig.shake(strength: 4, duration: 0.3)

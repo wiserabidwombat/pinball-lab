@@ -322,6 +322,28 @@ enum TourTableLayout {
     /// out through the nearest face it came in by — the '/' or the roof — never through the wall.
     static let rocSolid = [CGPoint(x: 20, y: 530), CGPoint(x: 86.3, y: 672.3), CGPoint(x: 20, y: 714.3),
                            CGPoint(x: -60, y: 714.3), CGPoint(x: -60, y: 530)]
+    /// 12-05 (Play Lab 2026-12-05T15-14-13Z, expert hz120, stuck at (55, 600); M4 v5's (47, 591) / (52, 602) were the
+    /// same spot): the R standup stands on the '/' with its back on the face, so its bottom end and the face below make
+    /// a 90° inside corner of two static bodies; a hard steep flip pinned the ball in it, its centre inside the plate.
+    /// A chamfer from the face 14 pt below the plate up to the plate's front corner leaves no inside corner. In the
+    /// '/' face's own frame (along it from (20, 530), and out from it): plate R 75–101 along, 0–8 out.
+    static let rocFaceOrigin = CGPoint(x: 20, y: 530)
+    static let rocFaceAlong = CGVector(dx: 0.4223, dy: 0.9064)       // up the '/'
+    static let rocFaceOut = CGVector(dx: 0.9064, dy: -0.4223)        // the standups' facing (−25°)
+    static func rocFacePoint(along a: CGFloat, out d: CGFloat) -> CGPoint {
+        CGPoint(x: rocFaceOrigin.x + a * rocFaceAlong.dx + d * rocFaceOut.dx,
+                y: rocFaceOrigin.y + a * rocFaceAlong.dy + d * rocFaceOut.dy)
+    }
+    static let rocChamfer = [rocFacePoint(along: 61, out: 0), rocFacePoint(along: 75, out: 0),
+                             rocFacePoint(along: 75, out: 8)]
+    /// How far out from the '/' a floor ball's centre must stay at a point along it: in front of the plates (8 + r)
+    /// over the bank (75–157), the chamfer's slope below it, the bare face (r) elsewhere.
+    static func rocMinOut(along a: CGFloat) -> CGFloat {
+        if a >= 75 && a <= 157 { return 8 + ballRadius }
+        if a > 61 && a < 75 { return (a - 61) / 14 * 8 + ballRadius }
+        return ballRadius
+    }
+
     /// The kickback fires from the left outlane's centre (between the wall and the lane guide), as on Grey Invasion.
     static let kickbackLaneX: CGFloat = 37
 

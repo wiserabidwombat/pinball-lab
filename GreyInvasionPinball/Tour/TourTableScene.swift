@@ -306,6 +306,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         // (47, 591), (52, 602)). The solid's faces are the outline's ('/' and roof; B is 0.1 pt off the line A–C).
         addWall(points: TourTableLayout.rocStructure, physics: false)
         addSolid(points: TourTableLayout.rocSolid)        // M4 v2: no ball can be trapped inside the bank
+        addSolid(points: TourTableLayout.rocChamfer)      // 12-05: no inside corner under the R standup
         blastDoor = TourDropTarget(at: TourTableLayout.blastDoor, normal: -.pi / 2, label: "",
                                    size: TourTableLayout.blastDoorSize,
                                    color: SKColor(red: 0.72, green: 0.76, blue: 0.84, alpha: 1), art: "tour_blastdoor")
@@ -1456,6 +1457,33 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     /// M4 v2: an invisible solid (a static convex polygon, counter-clockwise) behind a wall outline: a ball that a hard
     /// shot puts through the outline's thin edge is pushed back out instead of being trapped inside.
+    /// 12-05: a floor ball whose centre has got closer to the R-O-C bank than a ball can sit (into a standup or the
+    /// chamfer) is put back just in front of it, and loses the part of its velocity going into the bank. Only near the
+    /// face (out −15…26, along 40…170): a ball pinned behind a standup, inside the solid, comes out in front too.
+    private func keepOutOfRocBank(_ ball: TourBall, _ body: SKPhysicsBody) {
+        let o = TourTableLayout.rocFaceOrigin, u = TourTableLayout.rocFaceAlong, n = TourTableLayout.rocFaceOut
+        let p = ball.position
+        let a = (p.x - o.x) * u.dx + (p.y - o.y) * u.dy
+        let d = (p.x - o.x) * n.dx + (p.y - o.y) * n.dy
+        guard a > 40, a < 170, d > -15, d < 26 else { return }
+        let m = TourTableLayout.rocMinOut(along: a)
+        // A fast ball overlaps a little on the step it hits (the solver bounces it next step): leave those alone. Act
+        // on a slow ball that is still overlapping (the pinned one had speed 0), or any ball whose centre is behind
+        // the face or inside a standup.
+        let v0 = body.velocity
+        let slow = hypot(v0.dx, v0.dy) < 400
+        let deep = d < 0 || (a >= 75 && a <= 157 && d < 6)
+        guard d < m - 1, slow || deep else { return }
+        let push = m + 0.3 - d
+        ball.position = CGPoint(x: p.x + n.dx * push, y: p.y + n.dy * push)
+        let v = body.velocity
+        let vn = v.dx * n.dx + v.dy * n.dy
+        if vn < 0 { body.velocity = CGVector(dx: v.dx - vn * n.dx, dy: v.dy - vn * n.dy) }
+        #if DEBUG
+        print(String(format: "ROCKEEP %.1f %.1f along %.1f out %.1f → %.1f", p.x, p.y, a, d, m + 0.3))
+        #endif
+    }
+
     private func addSolid(points: [CGPoint]) {
         let path = CGMutablePath()
         path.addLines(between: points)
@@ -2304,7 +2332,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M10 r3")
+        let label = SKLabelNode(text: "T6 M10 r5")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2363,7 +2391,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             speed = Int(hypot(v.dx, v.dy) / 10) * 10
         }
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        var text = "\(fps)T6 M10 r3 \(effectiveCameraMode.tag) · \(speed)"
+        var text = "\(fps)T6 M10 r5 \(effectiveCameraMode.tag) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -2808,6 +2836,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             let r = TourTableLayout.ballRadius
             leftFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
             rightFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
+            if ball.isOnFloor { keepOutOfRocBank(ball, body) }   // 12-05: the R-O-C wedge
             let v = body.velocity
             let speed = hypot(v.dx, v.dy)
             if speed > TourTableLayout.maxBallSpeed {
@@ -2993,6 +3022,21 @@ extension TourTableScene {
                 cases.append((CGPoint(x: 200, y: 370), CGVector(dx: cos(a) * CGFloat(speed), dy: sin(a) * CGFloat(speed))))
             }
         }
+        if ProcessInfo.processInfo.arguments.contains("-rocAim") {   // 12-05: the Play Lab's (55, 600) wedge
+            cases = []
+            for o in [CGPoint(x: 271, y: 273), CGPoint(x: 300, y: 240)] {
+                for speed in stride(from: 1800.0, through: 3200.0, by: 350.0) {
+                    for deg in stride(from: 116.0, through: 132.0, by: 1.0) {
+                        let a = CGFloat(deg) * .pi / 180
+                        cases.append((o, CGVector(dx: cos(a) * CGFloat(speed), dy: sin(a) * CGFloat(speed))))
+                    }
+                }
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-rocWedge") {  // 12-05: a ball left in the wedge, still
+            cases = [(CGPoint(x: 54, y: 600), .zero), (CGPoint(x: 55, y: 600), .zero), (CGPoint(x: 52, y: 602), .zero),
+                     (CGPoint(x: 47, y: 591), .zero), (CGPoint(x: 54, y: 600), CGVector(dx: -720, dy: 1080))]
+        }
         rocProbe = (cases: cases, t: 99, inside: false)
     }
 
@@ -3056,7 +3100,7 @@ extension TourTableScene {
         if let b = balls.first, Self.inRocOutline(b.position) { probe.inside = true }
         if probe.t > 2 {
             if let b = balls.first {
-                let n = 81 - probe.cases.count
+                let n = probe.cases.count
                 let v = b.physicsBody?.velocity ?? .zero
                 let still = hypot(v.dx, v.dy) < 5 && b.position.y > 100
                 print(String(format: "ROC %d %.0f %.0f %@ %@", n, b.position.x, b.position.y,

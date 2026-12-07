@@ -67,10 +67,14 @@ nonisolated enum PlayLabWindows {
             "right": [("arroyo", 0.373), ("orbit", 0.467)],
             "upper": [("lane", 0.398)],
         ],
+        "Neon": [
+            "left": [("switchLeft", 0.325), ("ramp", 0.572), ("switchRight", 0.650), ("rails", 0.721)],
+            "right": [("switchRight", 0.325), ("ramp", 0.571), ("switchLeft", 0.650)],
+        ],
         "The Lamplight": [
             "left": [("fireplace", 0.325), ("bookTarget", 0.333), ("ramp", 0.425), ("mail", 0.450), ("rightLoop", 0.490)],
             "right": [("fireplace", 0.325), ("bookTarget", 0.334), ("kettle", 0.416), ("leftLoop", 0.459)],
-            "loft": [("windowSeat", 0.332)],
+            "loft": [("mail", 0.221), ("windowSeat", 0.332)],
         ],
     ]
 
@@ -100,15 +104,15 @@ nonisolated enum PlayLabWindows {
             "right": [("orbit", 54, 60)],
         ],
         "Neon": [
-            "left": [("ramp", 40, 44), ("switchRight", 49, 57), ("rails", 61, 66)],
-            "right": [("ramp", 40, 44), ("switchLeft", 49, 57)],
+            "left": [("ramp", 40, 44), ("rails", 61, 66)],
+            "right": [("ramp", 40, 44)],
         ],
         "Quest & Flipper": [
             "left": [("log", 31.5, 33.0), ("bark", 42.6, 50.0), ("trunk", 42.6, 50.0), ("eastLantern", 71.3, 73.8)],
             "right": [("oldRoad", 31.0, 32.3), ("bark", 41.3, 53.2), ("trunk", 41.3, 53.2), ("orbit", 61.9, 66.6)],
         ],
         "The Lamplight": [
-            "left": [("ramp", 30, 38), ("mail", 61, 65)],
+            "left": [("mail", 61, 65)],
             "right": [("kettle", 30, 45), ("leftLoop", 48, 56)],
         ],
     ]

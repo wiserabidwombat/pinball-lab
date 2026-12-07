@@ -282,6 +282,8 @@ final class NlVaultRoom: NlRoom {
         [("block1", 0.299), ("block2", 0.443), ("block3", 0.592), ("block4", 0.645), ("uplink", 0.481)]
     let rightShots: [(name: String, delay: Double)] =
         [("block4", 0.301), ("block3", 0.426), ("block2", 0.576), ("block1", 0.647), ("uplink", 0.459)]
+    var leftShots60: [(name: String, delay: Double)] { leftShots }
+    var rightShots60: [(name: String, delay: Double)] { rightShots }
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
         [("block1", 32, 35), ("block2", 32, 35), ("block3", 32, 35), ("block4", 32, 35)]
     let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =

@@ -267,6 +267,8 @@ final class NlCoreRoom: NlRoom {
     // both. No inlane band (unmeasured; guessed bands did badly): a feed is caught and shot from the cradle.
     let leftShots: [(name: String, delay: Double)] = [("coreHit", 0.52)]
     let rightShots: [(name: String, delay: Double)] = [("coreHit", 0.52)]
+    var leftShots60: [(name: String, delay: Double)] { leftShots }
+    var rightShots60: [(name: String, delay: Double)] { rightShots }
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     func robotWanted(saveNeeds: [String]) -> [String] { ["coreHit"] }

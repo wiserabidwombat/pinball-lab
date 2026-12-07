@@ -1,41 +1,42 @@
 {
  "table": "cthulhu",
- "date": "2026-12-05T18-57-29Z",
+ "date": "2026-12-07T19-23-44Z",
  "fast": "8",
+ "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 4,
-  "moving": 0,
+  "stuck": 9,
+  "moving": 2,
   "freed": 0,
   "spots": [
    [
-    558,
+    570,
     129,
-    3,
-    827
+    8,
+    828
    ],
    [
-    558,
+    570,
     50,
     1,
-    18
+    25
    ]
   ],
-  "file": "shotlab-cthulhu-rising-scatter-2026-12-05T18-58-26Z.json"
+  "file": "shotlab-cthulhu-rising-scatter-2026-12-07T19-24-50Z.json"
  },
  "windows": {
   "trials": 288,
   "shots": {
    "left": {
     "library": {
-     "trials": 14,
-     "mid": 0.304,
+     "trials": 13,
+     "mid": 0.3,
      "lo": 0.283,
      "hi": 0.408
     },
     "sigil": {
-     "trials": 14,
-     "mid": 0.525,
+     "trials": 16,
+     "mid": 0.521,
      "lo": 0.333,
      "hi": 0.55
     },
@@ -60,25 +61,25 @@
    },
    "right": {
     "library": {
-     "trials": 13,
+     "trials": 15,
      "mid": 0.308,
      "lo": 0.283,
      "hi": 0.575
     },
     "lane": {
-     "trials": 7,
+     "trials": 5,
      "mid": 0.392,
      "lo": 0.375,
      "hi": 0.475
     },
     "lagoon": {
-     "trials": 3,
-     "mid": 0.45,
+     "trials": 5,
+     "mid": 0.417,
      "lo": 0.417,
      "hi": 0.45
     },
     "orbit": {
-     "trials": 7,
+     "trials": 9,
      "mid": 0.5,
      "lo": 0.483,
      "hi": 0.508
@@ -87,7 +88,7 @@
    "upper": {
     "lagoon": {
      "trials": 36,
-     "mid": 0.363,
+     "mid": 0.358,
      "lo": 0.292,
      "hi": 0.533
     },
@@ -106,52 +107,52 @@
    }
   },
   "drains": {
-   "left": 3,
+   "left": 2,
    "right": 2
   },
-  "file": "shotlab-cthulhu-rising-2026-12-05T19-02-25Z.json"
+  "file": "shotlab-cthulhu-rising-2026-12-07T19-28-47Z.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.82,
-  "lo": 1.35,
-  "hi": 2.28,
+  "drains_per_min": 1.36,
+  "lo": 0.99,
+  "hi": 1.72,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 2.09,
-    "lo": 0.64,
-    "hi": 3.53,
-    "seconds_per_ball": 38,
+    "drains_per_min": 1.93,
+    "lo": 0.5,
+    "hi": 3.35,
+    "seconds_per_ball": 36,
     "verdict": "in range",
-    "median_score": 112650.0
+    "median_score": 153035.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 1.18,
-    "lo": 0.45,
-    "hi": 1.91,
-    "seconds_per_ball": 85,
-    "verdict": "in range",
-    "median_score": 192615.0
+    "drains_per_min": 1.26,
+    "lo": 0.33,
+    "hi": 2.2,
+    "seconds_per_ball": 56,
+    "verdict": "short",
+    "median_score": 266415.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 2.23,
-    "lo": 1.3,
-    "hi": 3.16,
-    "seconds_per_ball": 139,
-    "verdict": "in range",
-    "median_score": 17403800.0
+    "drains_per_min": 1.06,
+    "lo": 0.56,
+    "hi": 1.57,
+    "seconds_per_ball": 360,
+    "verdict": "long",
+    "median_score": 52350400.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.86,
-    "lo": 1.02,
-    "hi": 2.69,
-    "seconds_per_ball": 102,
-    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 9610680.0
+    "drains_per_min": 1.56,
+    "lo": 0.95,
+    "hi": 2.17,
+    "seconds_per_ball": 200,
+    "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
+    "median_score": 23700790.0
    }
   },
   "incidents": [],
@@ -201,11 +202,57 @@
    "tome3",
    "tome3Read"
   ],
+  "unreached": [],
+  "aims": {
+   "cthulhu": [
+    41,
+    20
+   ],
+   "lagoon": [
+    85,
+    70
+   ],
+   "library": [
+    82,
+    62
+   ],
+   "orbit": [
+    84,
+    56
+   ],
+   "rightRamp": [
+    89,
+    69
+   ],
+   "sigil": [
+    43,
+    34
+   ],
+   "skillShot": [
+    10,
+    3
+   ]
+  },
+  "intent": {
+   "goal": 347,
+   "upperFlipper": 63,
+   "wrongFlipper": 5,
+   "ignored": 4,
+   "nothingLit": 1,
+   "feeder": 4
+  },
   "flags": [
-   "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)"
+   "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)",
+   "shot 'skillShot' made 1/8 (12%) by experts"
   ],
-  "file": "playlab-cthulhu-rising-2026-12-05T19-02-50Z.json"
+  "file": "playlab-cthulhu-rising-2026-12-07T19-29-15Z.json"
+ },
+ "rules": {
+  "pass": 12,
+  "fail": 0,
+  "done": true,
+  "failures": []
  },
  "table_name": "Cthulhu Rising",
- "minutes": 13.6
+ "minutes": 16.3
 }

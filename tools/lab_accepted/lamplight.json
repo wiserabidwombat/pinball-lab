@@ -1,34 +1,47 @@
 {
  "table": "lamplight",
- "date": "2026-11-23T01-55-05Z",
+ "date": "2026-12-07T19-04-40Z",
  "fast": "8",
+ "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 5,
-  "moving": 0,
+  "stuck": 10,
+  "moving": 2,
   "freed": 0,
   "spots": [
    [
-    558,
+    570,
     129,
-    5,
-    846
+    8,
+    828
+   ],
+   [
+    246,
+    997,
+    1,
+    10
+   ],
+   [
+    570,
+    50,
+    1,
+    25
    ]
   ],
-  "file": "shotlab-the-lamplight-scatter-2026-11-23T01-56-39Z.json"
+  "file": "shotlab-the-lamplight-scatter-2026-12-07T19-05-59Z.json"
  },
  "windows": {
   "trials": 288,
   "shots": {
    "left": {
     "mail": {
-     "trials": 8,
-     "mid": 0.375,
+     "trials": 9,
+     "mid": 0.283,
      "lo": 0.275,
      "hi": 0.558
     },
     "bookTarget": {
-     "trials": 33,
+     "trials": 30,
      "mid": 0.35,
      "lo": 0.292,
      "hi": 0.567
@@ -40,14 +53,14 @@
      "hi": 0.458
     },
     "cat": {
-     "trials": 3,
+     "trials": 2,
      "mid": 0.492,
      "lo": 0.492,
      "hi": 0.492
     },
     "rightLoop": {
-     "trials": 5,
-     "mid": 0.508,
+     "trials": 6,
+     "mid": 0.513,
      "lo": 0.5,
      "hi": 0.517
     }
@@ -60,27 +73,27 @@
      "hi": 0.567
     },
     "kettle": {
-     "trials": 7,
+     "trials": 6,
      "mid": 0.442,
      "lo": 0.433,
      "hi": 0.45
     },
     "leftLoop": {
-     "trials": 12,
-     "mid": 0.496,
+     "trials": 13,
+     "mid": 0.5,
      "lo": 0.475,
      "hi": 0.517
     }
    },
    "loft": {
     "mail": {
-     "trials": 3,
-     "mid": 0.217,
+     "trials": 5,
+     "mid": 0.225,
      "lo": 0.217,
      "hi": 0.225
     },
     "windowSeat": {
-     "trials": 14,
+     "trials": 15,
      "mid": 0.35,
      "lo": 0.325,
      "hi": 0.375
@@ -91,49 +104,49 @@
    "left": 4,
    "right": 4
   },
-  "file": "shotlab-the-lamplight-2026-11-23T02-01-25Z.json"
+  "file": "shotlab-the-lamplight-2026-12-07T19-09-55Z.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 0.75,
-  "lo": 0.53,
+  "drains_per_min": 0.68,
+  "lo": 0.44,
   "hi": 0.98,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 0.86,
-    "lo": 0.26,
-    "hi": 1.46,
-    "seconds_per_ball": 93,
+    "drains_per_min": 0.77,
+    "lo": 0.2,
+    "hi": 2.12,
+    "seconds_per_ball": 91,
     "verdict": "in range",
-    "median_score": 264950.0
+    "median_score": 197235.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.56,
-    "lo": 0.2,
-    "hi": 0.93,
-    "seconds_per_ball": 200,
-    "verdict": "in range",
-    "median_score": 739980.0
+    "drains_per_min": 0.44,
+    "lo": 0.11,
+    "hi": 0.76,
+    "seconds_per_ball": 360,
+    "verdict": "long",
+    "median_score": 865800.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 0.57,
-    "lo": 0.2,
-    "hi": 0.95,
-    "seconds_per_ball": 197,
+    "drains_per_min": 0.5,
+    "lo": 0.15,
+    "hi": 0.85,
+    "seconds_per_ball": 200,
     "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
-    "median_score": 674155.0
+    "median_score": 479380.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.06,
-    "lo": 0.56,
-    "hi": 1.57,
-    "seconds_per_ball": 320,
-    "verdict": "cap too low to tell (a ball can show at most ~240 s; raise CAP)",
-    "median_score": 452460.0
+    "drains_per_min": 1.25,
+    "lo": 0.57,
+    "hi": 1.92,
+    "seconds_per_ball": 104,
+    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
+    "median_score": 365625.0
    }
   },
   "incidents": [],
@@ -168,12 +181,63 @@
    "rush",
    "windowSeat"
   ],
-  "flags": [
-   "objective 'festival' was never reached by an advanced or expert robot",
-   "shot 'mail' made 2/26 (8%) by experts"
+  "unreached": [
+   "festival"
   ],
-  "file": "playlab-the-lamplight-2026-11-23T02-02-04Z.json"
+  "aims": {
+   "bookTarget": [
+    40,
+    33
+   ],
+   "fireplace": [
+    5,
+    4
+   ],
+   "kettle": [
+    32,
+    12
+   ],
+   "leftLoop": [
+    12,
+    8
+   ],
+   "ramp": [
+    16,
+    12
+   ],
+   "windowSeat": [
+    102,
+    100
+   ],
+   "mail": [
+    18,
+    4
+   ],
+   "rightLoop": [
+    3,
+    2
+   ]
+  },
+  "intent": {
+   "goal": 97,
+   "ignored": 1,
+   "lit": 31,
+   "upperFlipper": 83,
+   "wrongFlipper": 7,
+   "nothingLit": 1,
+   "feeder": 8
+  },
+  "flags": [
+   "objective 'festival' was never reached by an advanced or expert robot"
+  ],
+  "file": "playlab-the-lamplight-2026-12-07T19-10-18Z.json"
+ },
+ "rules": {
+  "pass": 11,
+  "fail": 0,
+  "done": true,
+  "failures": []
  },
  "table_name": "The Lamplight",
- "minutes": 24.5
+ "minutes": 19.1
 }

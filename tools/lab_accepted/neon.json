@@ -1,55 +1,55 @@
 {
  "table": "neon",
- "date": "2026-12-06T20-02-15Z",
+ "date": "2026-12-07T20-26-27Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
   "stuck": 1,
-  "moving": 2,
+  "moving": 0,
   "freed": 0,
   "spots": [
    [
-    275,
-    1056,
+    434,
+    305,
     1,
-    226
+    19
    ]
   ],
-  "file": "shotlab-neon-scatter-2026-12-06T20-03-24Z.json"
+  "file": "shotlab-neon-scatter-2026-12-07T20-27-16Z.json"
  },
  "windows": {
-  "trials": 402,
+  "trials": 313,
   "shots": {
    "left": {
     "block2": {
-     "trials": 51,
-     "mid": 0.433,
+     "trials": 50,
+     "mid": 0.442,
      "lo": 0.275,
      "hi": 0.783
     },
     "block1": {
-     "trials": 15,
+     "trials": 17,
      "mid": 0.308,
      "lo": 0.283,
      "hi": 0.375
     },
     "block3": {
-     "trials": 31,
+     "trials": 29,
      "mid": 0.592,
      "lo": 0.525,
      "hi": 0.775
     },
     "block4": {
-     "trials": 11,
-     "mid": 0.65,
+     "trials": 12,
+     "mid": 0.654,
      "lo": 0.633,
      "hi": 0.767
     }
    },
    "right": {
     "block3": {
-     "trials": 49,
+     "trials": 51,
      "mid": 0.433,
      "lo": 0.275,
      "hi": 0.783
@@ -61,66 +61,66 @@
      "hi": 0.342
     },
     "block2": {
-     "trials": 33,
-     "mid": 0.583,
+     "trials": 32,
+     "mid": 0.588,
      "lo": 0.517,
      "hi": 0.775
     },
     "block1": {
      "trials": 10,
-     "mid": 0.658,
+     "mid": 0.654,
      "lo": 0.642,
      "hi": 0.767
     }
    }
   },
   "drains": {
-   "left": 55,
-   "right": 55
+   "left": 11,
+   "right": 10
   },
-  "file": "shotlab-neon-2026-12-06T20-08-31Z.json"
+  "file": "shotlab-neon-2026-12-07T20-31-11Z.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.12,
-  "lo": 0.7,
-  "hi": 1.54,
+  "drains_per_min": 0.53,
+  "lo": 0.35,
+  "hi": 0.72,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.07,
-    "lo": 0.21,
-    "hi": 1.92,
-    "seconds_per_ball": 56,
-    "verdict": "in range",
-    "median_score": 71670.0
+    "drains_per_min": 0.73,
+    "lo": 0.28,
+    "hi": 1.18,
+    "seconds_per_ball": 298,
+    "verdict": "long",
+    "median_score": 95910.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.96,
-    "lo": 0.25,
-    "hi": 2.65,
-    "seconds_per_ball": 73,
-    "verdict": "in range",
-    "median_score": 54610.0
+    "drains_per_min": 0.56,
+    "lo": 0.2,
+    "hi": 0.93,
+    "seconds_per_ball": 240,
+    "verdict": "long",
+    "median_score": 691330.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 1.77,
-    "lo": 0.35,
-    "hi": 3.19,
-    "seconds_per_ball": 34,
-    "verdict": "short",
-    "median_score": 29610.0
+    "drains_per_min": 0.38,
+    "lo": 0.07,
+    "hi": 0.68,
+    "seconds_per_ball": 480,
+    "verdict": "long",
+    "median_score": 1110540.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.02,
-    "lo": 0.31,
-    "hi": 1.72,
-    "seconds_per_ball": 79,
-    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 215940.0
+    "drains_per_min": 0.5,
+    "lo": 0.15,
+    "hi": 0.85,
+    "seconds_per_ball": 320,
+    "verdict": "cap too low to tell (a ball can show at most ~240 s; raise CAP)",
+    "median_score": 677230.0
    }
   },
   "incidents": [],
@@ -165,6 +165,8 @@
    "cellLeft",
    "cellRight",
    "core",
+   "coreBreach",
+   "coreHit",
    "deadEnd",
    "derail",
    "exitLeft",
@@ -177,6 +179,7 @@
    "fromLeft",
    "fromRight",
    "kickback",
+   "outlaneSave",
    "rails",
    "ramp",
    "saveLit",
@@ -185,62 +188,65 @@
    "uplink"
   ],
   "unreached": [
-   "coreHit",
-   "coreBreach",
-   "outlaneSave",
    "tilt"
   ],
   "aims": {
+   "block1": [
+    13,
+    7
+   ],
    "block2": [
-    18,
-    11
+    51,
+    25
    ],
    "block3": [
-    5,
-    3
+    17,
+    10
    ],
-   "block4": [
-    2,
-    2
+   "coreHit": [
+    11,
+    3
    ],
    "rails": [
-    9,
-    4
+    23,
+    14
    ],
    "ramp": [
-    9,
-    3
+    28,
+    13
    ],
-   "uplink": [
+   "switchRight": [
     4,
     4
    ],
-   "block1": [
-    10,
-    4
-   ],
    "switchLeft": [
-    20,
-    6
-   ],
-   "switchRight": [
-    3,
+    1,
     1
    ],
-   "coreHit": [
-    1,
-    0
+   "block4": [
+    16,
+    7
+   ],
+   "uplink": [
+    7,
+    7
    ]
   },
-  "intent": {},
+  "intent": {
+   "goal": 170,
+   "wrongFlipper": 1
+  },
   "flags": [
-   "objective 'coreHit' was never reached by an advanced or expert robot",
-   "objective 'coreBreach' was never reached by an advanced or expert robot",
-   "objective 'outlaneSave' was never reached by an advanced or expert robot",
    "objective 'tilt' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-neon-2026-12-06T20-08-52Z.json"
+  "file": "playlab-neon-2026-12-07T20-31-40Z.json"
+ },
+ "rules": {
+  "pass": 5,
+  "fail": 0,
+  "done": true,
+  "failures": []
  },
  "table_name": "Neon",
- "minutes": 12.9
+ "minutes": 21.3
 }

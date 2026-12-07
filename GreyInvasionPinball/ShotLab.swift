@@ -635,7 +635,8 @@ final class ShotLab {
         // Pinball Lab: the table's name in the file name (e.g. shotlab-cthulhu-rising-…).
         let slug = host.shotLabTableName.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
         let kind = startKind == .cradle ? "" : startKind.rawValue + "-"     // round 15: shotlab-<table>-inlane-<stamp>
-        let name = "shotlab-" + String(slug) + "-" + kind + stamp.replacingOccurrences(of: ":", with: "-") + ".json"
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let name = "shotlab-" + String(slug) + "-" + kind + stamp.replacingOccurrences(of: ":", with: "-") + "-p\(pid).json"
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let url = folder.appendingPathComponent(name)

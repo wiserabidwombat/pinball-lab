@@ -4,17 +4,20 @@ middle of each band — the numbers a Play Lab host puts in PlayRobotFlipper.sho
 
     python3 tools/shotlab_windows.py ShotLab/shotlab-the-lamplight-2026-10-17T02-41-51Z.json [--shot fireplace]
     python3 tools/shotlab_windows.py ShotLab/shotlab-….json --map map.svg [--art table.png --art-rect -40 -75 680 1405]
-    python3 tools/shotlab_windows.py --swift [--dir ShotLab] [--out GreyInvasionPinball/PlayLabWindows.swift] [--min-trials 3]
+    python3 tools/shotlab_windows.py --swift [--table chomp,neon] [--only cradle,inlane,pass,plunge] [--dry-run] [--replace]
+                                             [--dir ShotLab] [--out GreyInvasionPinball/PlayLabWindows.swift] [--min-trials 3]
 
 Plan 2 round 17, `--map`: a window map — per pass and flipper, one ray per trial from where the ball was at the flip
 through its first 60 pt off the flipper, out to the table edge, coloured by outcome (needs a Shot Lab run made after
 round 17: the trials carry `flipPoint` and `launch`).
 """
 import collections
+import difflib
 import glob
 import html
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +25,20 @@ DEFAULT_OUT = os.path.join(ROOT, "GreyInvasionPinball", "PlayLabWindows.swift")
 DEFAULT_DIR = os.path.join(ROOT, "ShotLab")
 FLIPPER_ORDER = ["left", "right", "upper", "loft", "pier"]
 SKIP_TAGS = ("-scatter-", "-hold-", "-holdfast-", "-drop-", "-odds")
+TABLE_ALIASES = {
+    "alive": "Alive",
+    "chomp": "Chomp",
+    "cthulhu": "Cthulhu Rising",
+    "cthulhurising": "Cthulhu Rising",
+    "grandtour": "Grand Tour",
+    "greyinvasion": "Grey Invasion",
+    "lamplight": "The Lamplight",
+    "thelamplight": "The Lamplight",
+    "monsoon": "Monsoon",
+    "neon": "Neon",
+    "quest": "Quest & Flipper",
+    "questflipper": "Quest & Flipper",
+}
 
 MAP_COLORS = {"none": "#5c5c5c", "drain": "#d1403a", "launched": "#e0a63a", "cradled": "#7fd17f", "pass": "#c08cff"}
 MAP_PALETTE = ["#4fc3f7", "#ffd54f", "#81c784", "#ff8a65", "#ba68c8", "#4db6ac", "#f06292", "#aed581", "#9575cd",
@@ -231,7 +248,85 @@ def best_plunge_bands(plunges):
     return out
 
 
-def generate_swift(shotlab_dir, out_path, min_trials=3):
+def resolve_table_filter(raw):
+    """Map comma-separated slugs or display names (e.g. 'chomp,lamplight') to canonical PlayLabWindows display names."""
+    if not raw:
+        return None
+    out = set()
+    for part in raw.split(","):
+        s = part.strip()
+        if not s:
+            continue
+        key = re.sub(r"[^a-z0-9]", "", s.lower())
+        out.add(TABLE_ALIASES.get(key, s))
+    return out or None
+
+
+def parse_existing_swift(path):
+    """Parse existing PlayLabWindows.swift into the 8 dictionaries so scoped updates never clobber untouched tables/passes."""
+    empty = {k: {} for k in ("shots", "shots60", "inlane", "inlane60", "passDelay", "passDelay60", "skillPlunge", "skillPlunge60")}
+    if not os.path.isfile(path):
+        return empty
+    text = open(path).read()
+
+    def block_of(var_name):
+        if re.search(rf"static let {var_name}:[^\n]*=\s*\[:\]", text):
+            return ""
+        m = re.search(rf"static let {var_name}:[^\n]*=\s*\[\n(.*?)\n    \]", text, re.S)
+        return m.group(1) if m else ""
+
+    for var_name in ("shots", "shots60"):
+        blk = block_of(var_name)
+        for tm in re.finditer(r'"([^"]+)": \[(.*?)\n        \],', blk, re.S):
+            table, tbody = tm.group(1), tm.group(2)
+            fls = {}
+            for fm in re.finditer(r'"([^"]+)": \[([^\]]*)\]', tbody):
+                fl, items = fm.group(1), fm.group(2)
+                pairs = [(k, float(v)) for k, v in re.findall(r'\("([^"]+)",\s*([-0-9.]+)\)', items)]
+                if pairs:
+                    fls[fl] = pairs
+            if fls:
+                empty[var_name][table] = fls
+
+    for var_name in ("inlane", "inlane60"):
+        blk = block_of(var_name)
+        for tm in re.finditer(r'"([^"]+)": \[(.*?)\n        \],', blk, re.S):
+            table, tbody = tm.group(1), tm.group(2)
+            fls = {}
+            for fm in re.finditer(r'"([^"]+)": \[([^\]]*)\]', tbody):
+                fl, items = fm.group(1), fm.group(2)
+                triples = [(k, float(lo), float(hi))
+                           for k, lo, hi in re.findall(r'\("([^"]+)",\s*([-0-9.]+),\s*([-0-9.]+)\)', items)]
+                if triples:
+                    fls[fl] = triples
+            if fls:
+                empty[var_name][table] = fls
+
+    for var_name in ("passDelay", "passDelay60", "skillPlunge", "skillPlunge60"):
+        blk = block_of(var_name)
+        for tm in re.finditer(r'"([^"]+)": \[([^\]]*)\]', blk):
+            table, items = tm.group(1), tm.group(2)
+            kv = {k: float(v) for k, v in re.findall(r'"([^"]+)":\s*([-0-9.]+)', items)}
+            if kv:
+                empty[var_name][table] = kv
+
+    return empty
+
+
+def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only_steps=None, replace=False, dry_run=False):
+    steps = set(only_steps) if only_steps else {"cradle", "inlane", "pass", "plunge"}
+    old_text = open(out_path).read() if os.path.isfile(out_path) else ""
+
+    if replace:
+        state = {k: {} for k in ("shots", "shots60", "inlane", "inlane60", "passDelay", "passDelay60", "skillPlunge", "skillPlunge60")}
+    else:
+        state = parse_existing_swift(out_path)
+
+    shots_120, shots_60 = state["shots"], state["shots60"]
+    inlane_120, inlane_60 = state["inlane"], state["inlane60"]
+    pass_120, pass_60 = state["passDelay"], state["passDelay60"]
+    plunge_120, plunge_60 = state["skillPlunge"], state["skillPlunge60"]
+
     latest = {}  # (table, start) -> (date, path, data)
     for path in sorted(glob.glob(os.path.join(shotlab_dir, "shotlab-*.json"))):
         name = os.path.basename(path)
@@ -245,8 +340,10 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
         table = d.get("table", "")
         if not table or " (" in table or d.get("overrides") or not d.get("trials"):
             continue
+        if tables_filter and table not in tables_filter:
+            continue
         start = d.get("start", "cradle")
-        if start not in ("cradle", "inlane", "pass"):
+        if start not in ("cradle", "inlane", "pass") or start not in steps:
             continue
         key = (table, start)
         stamp = str(d.get("date", ""))
@@ -255,28 +352,28 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
 
     # Also scan playlab-*.json for plunge sweeps
     latest_plunge = {}  # table -> (date, data)
-    for path in sorted(glob.glob(os.path.join(shotlab_dir, "playlab-*.json"))):
-        try:
-            with open(path) as f:
-                d = json.load(f)
-        except Exception:
-            continue
-        table = d.get("table", "")
-        if not table or " (" in table or (d.get("build") or {}).get("overrides"):
-            continue
-        games = d.get("games", [])
-        if not any(g.get("plunges") for g in games):
-            continue
-        stamp = str(d.get("date", ""))
-        if table not in latest_plunge or stamp >= latest_plunge[table][0]:
-            latest_plunge[table] = (stamp, d)
+    if "plunge" in steps:
+        for path in sorted(glob.glob(os.path.join(shotlab_dir, "playlab-*.json"))):
+            try:
+                with open(path) as f:
+                    d = json.load(f)
+            except Exception:
+                continue
+            table = d.get("table", "")
+            if not table or " (" in table or (d.get("build") or {}).get("overrides"):
+                continue
+            if tables_filter and table not in tables_filter:
+                continue
+            games = d.get("games", [])
+            if not any(g.get("plunges") for g in games):
+                continue
+            stamp = str(d.get("date", ""))
+            if table not in latest_plunge or stamp >= latest_plunge[table][0]:
+                latest_plunge[table] = (stamp, d)
 
-    shots_120, shots_60, inlane_120, inlane_60 = {}, {}, {}, {}
-    pass_120, pass_60 = {}, {}
-    plunge_120, plunge_60 = {}, {}
-    tables = sorted({k[0] for k in latest})
-    for table in tables:
-        if (table, "cradle") in latest:
+    updated_tables = set()
+    for table in sorted({k[0] for k in latest}):
+        if "cradle" in steps and (table, "cradle") in latest:
             trials = latest[(table, "cradle")][2]["trials"]
             p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
@@ -284,11 +381,13 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
                 d120 = best_delays(p120, min_trials=min_trials)
                 if d120:
                     shots_120[table] = d120
+                    updated_tables.add(table)
             if p60:
                 d60 = best_delays(p60, min_trials=min_trials)
                 if d60:
                     shots_60[table] = d60
-        if (table, "inlane") in latest:
+                    updated_tables.add(table)
+        if "inlane" in steps and (table, "inlane") in latest:
             trials = latest[(table, "inlane")][2]["trials"]
             p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
@@ -296,11 +395,13 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
                 i120 = best_inlanes(p120, min_trials=min_trials)
                 if i120:
                     inlane_120[table] = i120
+                    updated_tables.add(table)
             if p60:
                 i60 = best_inlanes(p60, min_trials=min_trials)
                 if i60:
                     inlane_60[table] = i60
-        if (table, "pass") in latest:
+                    updated_tables.add(table)
+        if "pass" in steps and (table, "pass") in latest:
             trials = latest[(table, "pass")][2]["trials"]
             p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
@@ -308,24 +409,31 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
                 ps120 = best_pass(p120, min_trials=min_trials)
                 if ps120:
                     pass_120[table] = ps120
+                    updated_tables.add(table)
             if p60:
                 ps60 = best_pass(p60, min_trials=min_trials)
                 if ps60:
                     pass_60[table] = ps60
+                    updated_tables.add(table)
 
-    for table, (_, d) in latest_plunge.items():
-        pls120 = [pl for g in d.get("games", []) if g.get("pass", "hz120") == "hz120" for pl in g.get("plunges", [])]
-        pls60 = [pl for g in d.get("games", []) if g.get("pass") == "hz60" for pl in g.get("plunges", [])]
-        b120 = best_plunge_bands(pls120)
-        b60 = best_plunge_bands(pls60)
-        if b120:
-            plunge_120[table] = b120
-        if b60:
-            plunge_60[table] = b60
+    if "plunge" in steps:
+        for table, (_, d) in latest_plunge.items():
+            pls120 = [pl for g in d.get("games", []) if g.get("pass", "hz120") == "hz120" for pl in g.get("plunges", [])]
+            pls60 = [pl for g in d.get("games", []) if g.get("pass") == "hz60" for pl in g.get("plunges", [])]
+            b120 = best_plunge_bands(pls120)
+            b60 = best_plunge_bands(pls60)
+            if b120:
+                plunge_120[table] = b120
+                updated_tables.add(table)
+            if b60:
+                plunge_60[table] = b60
+                updated_tables.add(table)
 
-    for table, defaults in DEFAULT_SKILL_PLUNGE.items():
-        if table not in plunge_120:
-            plunge_120[table] = dict(defaults)
+        for table, defaults in DEFAULT_SKILL_PLUNGE.items():
+            if tables_filter and table not in tables_filter:
+                continue
+            if table not in plunge_120:
+                plunge_120[table] = dict(defaults)
 
     def emit_shots(lines, var_name, data):
         if not data:
@@ -428,9 +536,28 @@ def generate_swift(shotlab_dir, out_path, min_trials=3):
         "#endif",
         "",
     ]
+    new_text = "\n".join(lines)
+    rel = os.path.relpath(out_path, ROOT)
+    if new_text == old_text:
+        print(f"no changes to {rel}")
+        return
+    diff_lines = list(difflib.unified_diff(
+        old_text.splitlines(keepends=True),
+        new_text.splitlines(keepends=True),
+        fromfile=f"a/{rel}",
+        tofile=f"b/{rel}",
+        n=2,
+    ))
+    if dry_run:
+        sys.stdout.writelines(diff_lines)
+        print(f"[dry-run] {rel} NOT modified ({len(updated_tables)} table(s) matched)")
+        return
     with open(out_path, "w") as f:
-        f.write("\n".join(lines))
-    print(f"wrote {os.path.relpath(out_path, ROOT)} ({len(tables)} tables)")
+        f.write(new_text)
+    added = sum(1 for l in diff_lines if l.startswith("+") and not l.startswith("+++"))
+    removed = sum(1 for l in diff_lines if l.startswith("-") and not l.startswith("---"))
+    scope = ", ".join(sorted(tables_filter)) if tables_filter else "all tables"
+    print(f"wrote {rel} (scope: {scope}; +{added}/-{removed} lines)")
 
 
 def main():
@@ -448,15 +575,21 @@ def main():
         del argv[i:i + 1 + n]
         return vals if n > 1 else vals[0]
     swift = flag("--swift")
+    dry_run = flag("--dry-run")
+    replace = flag("--replace")
     swift_dir = opt("--dir") or DEFAULT_DIR
     swift_out = opt("--out") or DEFAULT_OUT
+    tables_filter = resolve_table_filter(opt("--table"))
+    only_steps_raw = opt("--only")
+    only_steps = [s.strip() for s in only_steps_raw.split(",") if s.strip()] if only_steps_raw else None
     min_trials = int(opt("--min-trials") or 3)
     only = opt("--shot")
     map_out = opt("--map")
     art = opt("--art")
     rect = opt("--art-rect", 4)
     if swift:
-        generate_swift(swift_dir, swift_out, min_trials=min_trials)
+        generate_swift(swift_dir, swift_out, min_trials=min_trials, tables_filter=tables_filter,
+                       only_steps=only_steps, replace=replace, dry_run=dry_run)
         return
     args = [a for a in argv if not a.startswith("--")]
     d = json.load(open(args[0]))

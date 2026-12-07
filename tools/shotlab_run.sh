@@ -102,13 +102,23 @@ if [ "$SCENARIO" = "ruleslab" ]; then
   exit "$RC"
 fi
 
+LOG=$(mktemp)
+trap 'rm -f "$LOG"' EXIT
+AFTER=""
 for ATTEMPT in 1 2; do
   set +e
-  xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" | grep -E "SHOT LAB|RULES "
-  RC=${PIPESTATUS[0]}
+  xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" > "$LOG" 2>&1
+  RC=$?
   set -e
-  AFTER=$(ls -t ShotLab/shotlab-${SLUG}-*.json 2>/dev/null | head -1 || true)
-  if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
+  grep -E "SHOT LAB|RULES " "$LOG" || true
+  SAVED=$(sed -n 's/^SHOT LAB: saved .* to //p' "$LOG" | tail -1)
+  if [ -n "$SAVED" ] && [ -f "$SAVED" ]; then
+    AFTER="$SAVED"
+    break
+  fi
+  CAND=$(ls -t ShotLab/shotlab-${SLUG}-*.json 2>/dev/null | head -1 || true)
+  if [ -n "$CAND" ] && [ "$CAND" != "$BEFORE" ]; then
+    AFTER="$CAND"
     break
   fi
   if [ "$ATTEMPT" = "1" ]; then
@@ -118,7 +128,6 @@ for ATTEMPT in 1 2; do
   fi
 done
 
-AFTER=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
 if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
   echo "▶ Results: $AFTER"
   case "$AFTER" in

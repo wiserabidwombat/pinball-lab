@@ -1957,10 +1957,12 @@ enum LabFiles {
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ShotLab")
     }
 
-    /// "playlab-the-lamplight-2026-10-17T22-50-36Z": the JSON's name without .json, and the screenshot folder.
+    /// "playlab-the-lamplight-2026-10-17T22-50-36Z-p12345": the JSON's name without .json, and the screenshot folder.
+    /// PID suffix prevents same-second collisions when parallel Simulators run the same table concurrently.
     static func fileStem(prefix: String, table: String, stamp: String) -> String {
         let slug = String(table.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
-        return "\(prefix)-\(slug)-" + stamp.replacingOccurrences(of: ":", with: "-")
+        let pid = ProcessInfo.processInfo.processIdentifier
+        return "\(prefix)-\(slug)-" + stamp.replacingOccurrences(of: ":", with: "-") + "-p\(pid)"
     }
 
     /// Round 6: the share sheet for a report saved on the phone (AirDrop it to the Mac, save it to Files, …).

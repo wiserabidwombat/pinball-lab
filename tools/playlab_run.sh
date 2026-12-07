@@ -111,7 +111,8 @@ case "$TABLE" in
   grandtour)    PAT="playlab-grand-tour-*.json";;    # was missing: every Grand Tour run ended "No new report"
   *)            PAT="playlab-$TABLE-*.json";;
 esac
-MARKER="$DERIVED/launch-$TABLE.marker"
+DEV_KEY=$(printf '%s' "$DEVICE" | tr -cs 'A-Za-z0-9_-' '_')
+MARKER="$DERIVED/launch-$TABLE-$DEV_KEY.marker"
 touch "$MARKER"
 # Plan 2 round 4: the run gets a budget — the app's game cap (480 s unless CAP is set) × the games planned, plus 10 min
 # for serves, saves and screenshots. A run that hasn't quit by then has stalled (a hung app, a wedged Simulator): the
@@ -167,7 +168,7 @@ if [ -n "$AFTER" ]; then
   case "$TABLE" in lamplight) PRECISE="mail";; *) PRECISE="";; esac
   python3 tools/playlab_report.py "$AFTER" --tracks "$STEM-tracks.svg" --html ${PRECISE:+--precise $PRECISE}
   echo "▶ Report page: $STEM.html (screenshots in $STEM/, tracks in $STEM-tracks.svg)"
-  open "$STEM.html" 2>/dev/null || true
+  [ "${NO_OPEN:-0}" = "1" ] || open "$STEM.html" 2>/dev/null || true
 else
   echo "No new report in ShotLab/ (${STALLED:+the run stalled and was terminated}${STALLED:-did the app quit early? check the Simulator})."
   exit 2

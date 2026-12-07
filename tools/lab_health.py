@@ -401,6 +401,17 @@ def build_once(base_udid, env):
     if rc != 0:
         log(f"Build failed (full log: {derived}/build.log)")
         sys.exit(1)
+    try:
+        sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+        branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT, text=True).strip()
+        porcelain = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True)
+        dirty_files = [os.path.basename(l.split()[-1]) for l in porcelain.splitlines() if l.strip()]
+        dirty = ("dirty: " + ",".join(dirty_files)) if dirty_files else "clean"
+        stamp = time.strftime("%Y-%m-%d %H:%M")
+        with open(os.path.join(ROOT, derived, "build-id.txt"), "w") as bf:
+            bf.write(f"{sha} · {dirty} · {branch} · {stamp}\n")
+    except Exception:
+        pass
 
 
 def main():

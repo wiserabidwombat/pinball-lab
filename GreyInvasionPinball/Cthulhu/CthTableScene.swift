@@ -481,6 +481,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 CthEffects.burst(in: self, at: p, color: CthEffects.bone, count: 18, speed: 240, lifetime: 0.4)
                 cameraRig.shake(strength: 3, duration: 0.25)
                 sfx(.kickback)
+                #if DEBUG
+                playLab?.objective("kickback", now: gameTime)
+                #endif
                 showBanner("KICKBACK")
                 return
             }
@@ -532,12 +535,21 @@ final class CthTableScene: SKScene, RendererHostedScene {
         for event in events {
             switch event {
             case .clue(let n):
+                #if DEBUG
+                playLab?.objective("clue", now: gameTime)
+                #endif
                 showBanner("CLUE \(n) OF \(CthCampaign.cluesNeeded)")
                 sfx(.clue)
             case .libraryLit:
+                #if DEBUG
+                playLab?.objective("libraryLit", now: gameTime)
+                #endif
                 showBanner("LIBRARY LIT")
                 sfx(.libraryLit)
             case .tomeStarted(let i):
+                #if DEBUG
+                playLab?.objective("tome\(i + 1)", now: gameTime)
+                #endif
                 showBanner("TOME \(CthCampaign.roman[i]): \(CthCampaign.tomeNames[i])")
                 lamps.play(.sweep, at: gameTime)
                 cameraRig.shake(strength: 3, duration: 0.3)
@@ -550,6 +562,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 award(points)
                 outlaneSaveLit = true                // a finished tome lights the outlane save
                 let mystery = mysteryAward()
+                #if DEBUG
+                playLab?.objective("tome\(i + 1)Read", now: gameTime)
+                #endif
                 showBanner("\(CthCampaign.tomeShortNames[i]) READ · \(mystery)")
                 lamps.play(.flash, at: gameTime)
                 cameraRig.shake(strength: 6, duration: 0.4)
@@ -559,6 +574,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 showBanner("THE PAGES CLOSE · LIBRARY TO GO ON")
                 sfx(.failed)
             case .ritualLit:
+                #if DEBUG
+                playLab?.objective("ritualLit", now: gameTime)
+                #endif
                 showBanner("RITUAL LIT!")
                 lamps.play(.sweep, at: gameTime)
                 sfx(.ritualLit)
@@ -568,6 +586,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 pendingReleases += 1
                 nextReleaseAt = gameTime + CthTableLayout.ritualReleaseDelay
                 multiballSaveUntil = gameTime + CthTableLayout.ritualBallSaveSeconds
+                #if DEBUG
+                playLab?.objective("ritual", now: gameTime)
+                #endif
                 showBanner("THE RITUAL BEGINS")
                 lamps.play(.sweep, at: gameTime)
                 cameraRig.shake(strength: 6, duration: 0.5)
@@ -575,6 +596,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 sfx(.ritualStarted)
             case .candleLit(let i, let points):
                 award(points)
+                #if DEBUG
+                playLab?.objective("candle", now: gameTime)
+                #endif
                 showBanner("CANDLE \(min(campaign.candles.count, 5)) OF 5")
                 if i < CthTableLayout.candleLamps.count {
                     CthEffects.burst(in: self, at: CthTableLayout.candleLamps[i], color: CthEffects.candle,
@@ -584,6 +608,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 sfx(.candle)
             case .summoning(let points):
                 award(points)
+                #if DEBUG
+                playLab?.objective("summoning", now: gameTime)
+                #endif
                 showBanner("THE SUMMONING! · \(points.formatted())")
                 lamps.play(.flash, at: gameTime)
                 cameraRig.shake(strength: 10, duration: 0.8)
@@ -604,6 +631,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 }
                 multiballSaveUntil = gameTime + CthTableLayout.awakeningBallSaveSeconds
                 magnetArmAt = gameTime + CthTableLayout.magnetFirstArm
+                #if DEBUG
+                playLab?.objective("awakening", now: gameTime)
+                #endif
                 showBanner("THE AWAKENING! CTHULHU RISES")
                 lamps.play(.sweep, at: gameTime)
                 cameraRig.shake(strength: 8, duration: 1.0)
@@ -617,6 +647,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                         CthEffects.splash(in: self, at: c.tentacleBase(i), radius: 22, rings: 2, drops: 16)
                         CthEffects.burst(in: self, at: c.tentacleBase(i), color: CthEffects.eldritch, count: 14, speed: 180, lifetime: 0.4)
                     }
+                    #if DEBUG
+                    playLab?.objective("tentacleCut", now: gameTime)
+                    #endif
                     showBanner("TENTACLE CUT · \(campaign.tentaclesLeft) LEFT")
                     sfx(.tentacleCut)
                 } else {
@@ -624,11 +657,17 @@ final class CthTableScene: SKScene, RendererHostedScene {
                     sfx(.tentacleHit)
                 }
             case .eyeOpen:
+                #if DEBUG
+                playLab?.objective("eyeOpen", now: gameTime)
+                #endif
                 showBanner("THE EYE OPENS · STRIKE IT!")
                 lamps.play(.sweep, at: gameTime)
                 sfx(.eyeOpen)
             case .eyeStruck(let n, let points):
                 award(points)
+                #if DEBUG
+                playLab?.objective("eyeStruck", now: gameTime)
+                #endif
                 showBanner("EYE STRUCK \(n) OF \(CthCampaign.eyeHitsNeeded)")
                 if let c = cthulhu {
                     CthEffects.burst(in: self, at: CGPoint(x: c.position.x, y: c.position.y - 8), color: CthEffects.candle,
@@ -642,6 +681,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 award(points)
                 cthulhu?.sink(at: gameTime)
                 magnet?.setState(.off)
+                #if DEBUG
+                playLab?.objective("banished", now: gameTime)
+                #endif
                 showBanner("CTHULHU BANISHED! · CYCLE \(campaign.cycle)")
                 if let c = cthulhu {
                     CthEffects.splash(in: self, at: c.position, radius: 70, rings: 5, drops: 50)
@@ -1209,6 +1251,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 shotsThisBall += 1
                 kickbackLit = true                   // a full Sigil bank lights the kickback
                 handle(campaign.sigilBankCompleted())
+                #if DEBUG
+                playLab?.objective("sigilsBroken", now: gameTime)
+                #endif
                 showBanner("SIGILS BROKEN")
                 lamps.play(.flash, at: now)
                 rampHaptic.impactOccurred()
@@ -1231,6 +1276,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
             setSkillLane(nil)
             if hit {
                 game.add(CthPoints.skillShot)
+                #if DEBUG
+                playLab?.objective("skillShot", now: gameTime)
+                #endif
                 rampHaptic.impactOccurred()
                 CthEffects.burst(in: self, at: lane.position, color: CthEffects.candle, count: 30, speed: 260, lifetime: 0.7)
                 sfx(.skillShot)
@@ -1250,6 +1298,9 @@ final class CthTableScene: SKScene, RendererHostedScene {
         if rollovers.allSatisfy({ $0.isLit }) {
             rampHaptic.impactOccurred()
             lanesResetAt = now + 0.6
+            #if DEBUG
+            playLab?.objective("candlesLit", now: gameTime)
+            #endif
             // All three Candle lanes: the multiplier goes up (max 5x). (The ritual candles are lit by
             // shots during the Ritual, round 3, not by these lanes.)
             if game.raiseMultiplier() {
@@ -1499,7 +1550,6 @@ final class CthTableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String) {
         #if DEBUG
         playLab?.banner(text)
-        labObjective(forBanner: text)
         #endif
         game.banner = text
         bannerClearAt = gameTime + CthTableLayout.bannerSeconds
@@ -2304,26 +2354,24 @@ extension CthTableScene: PlayLabHost {
         let rest = CthTableLayout.flipperRestAngle
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: CthTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
-                                 shots: [("library", 0.298), ("lagoon", 0.347), ("cthulhu", 0.366), ("rightRamp", 0.446),
-                                         ("sigil", 0.528)],
-                                 shots60: [("library", 0.370), ("cthulhu", 0.377), ("rightRamp", 0.433), ("sigil", 0.502)],
-                                 // Round 9b: inlane feeds (shotlab-cthulhu-rising-inlane-2026-10-27T17-09-55Z): the shot a
-                                 // flip makes with the ball this far (pt) from the pivot. The 60 Hz library window (20–30)
-                                 // is the crook and is left out on purpose.
-                                 inlane: [("rightRamp", 33, 40), ("sigil", 65, 75)],
-                                 inlane60: [("rightRamp", 30, 40)]),            // 60 Hz sigil was 13/24 in the lab, 3/30 in play
+                                 shots: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "left", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "left", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Cthulhu Rising", flipper: "left", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Cthulhu Rising", flipper: "left", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Cthulhu Rising", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Cthulhu Rising", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: CthTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 // No sigil from the right: the Shot Lab's "window" there is a 1–2 trial sliver at the
-                                 // end of the sweep (0/17 in Play Lab runs 1–2); the left flipper takes the bank.
-                                 shots: [("library", 0.295), ("cthulhu", 0.412), ("orbit", 0.493)],
-                                 shots60: [("library", 0.376), ("cthulhu", 0.425), ("orbit", 0.482)],
-                                 inlane: [("orbit", 55, 65)],
-                                 inlane60: []),                                 // 60 Hz sigil was 5/9 in the lab, 2/29 in play
+                                 shots: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "right", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "right", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Cthulhu Rising", flipper: "right", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Cthulhu Rising", flipper: "right", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Cthulhu Rising", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Cthulhu Rising", flipper: "right", sixty: true)),
                 PlayRobotFlipper(name: "upper", pivot: specs[2].pivot, length: CthTableLayout.upperFlipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[2].cradle, rightButton: true, upper: false,
-                                 shots: [("cthulhu", 0.299), ("lagoon", 0.346)],
-                                 shots60: [("cthulhu", 0.326), ("sigil", 0.214), ("lagoon", 0.388)])]
+                                 shots: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "upper", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Cthulhu Rising", flipper: "upper", sixty: true))]
     }
 
     func playLabStartGame(variant: Int) -> String {
@@ -2377,8 +2425,7 @@ extension CthTableScene: PlayLabHost {
         }, wanted: robotWanted(), lanes: lanesResetAt == nil && !rollovers.isEmpty
             ? PlayRobotView.Lanes(xs: rollovers.map { $0.position.x }, y: rollovers[0].position.y, lit: rollovers.map { $0.isLit })
             : nil,
-           // Round 7b: the plunge sweep of 2026-10-24 (both rates): lane 2 at 0.63, lane 1 at 0.65, lane 0 unreachable.
-           skillPlunge: skillLane.flatMap { [1: 0.65, 2: 0.63][$0] })
+           skillPlunge: PlayLabWindows.skillPlunge(table: "Cthulhu Rising", lane: skillLane, sixty: lab.robot?.pass == .hz60))
         guard let cmd = lab.frame(view) else { return }
         if let direction = cmd.nudge { applyNudge(direction) }       // round 8b: the robot nudges
         if cmd.left != robotLeft || cmd.right != robotRight {
@@ -2451,37 +2498,7 @@ extension CthTableScene: PlayLabHost {
         return w
     }
 
-    /// Banners double as the objective record: the first of each per game is what the report shows.
-    fileprivate func labObjective(forBanner text: String) {
-        guard let lab = playLab else { return }
-        let name: String?
-        switch text {
-        case "LIBRARY LIT": name = "libraryLit"
-        case "RITUAL LIT!": name = "ritualLit"
-        case "THE RITUAL BEGINS": name = "ritual"
-        case "THE AWAKENING! CTHULHU RISES": name = "awakening"
-        case "THE EYE OPENS · STRIKE IT!": name = "eyeOpen"
-        case "CANDLES LIT": name = "candlesLit"
-        case "SIGILS BROKEN": name = "sigilsBroken"
-        case "KICKBACK": name = "kickback"
-        case "SKILL SHOT": name = "skillShot"
-        default:
-            if text.hasPrefix("CLUE ") { name = "clue" }
-            else if text.hasPrefix("TOME I:") { name = "tome1" }
-            else if text.hasPrefix("TOME II:") { name = "tome2" }
-            else if text.hasPrefix("TOME III:") { name = "tome3" }
-            else if text.hasPrefix("NECRONOMICON READ") { name = "tome1Read" }
-            else if text.hasPrefix("PNAKOTIC READ") { name = "tome2Read" }
-            else if text.hasPrefix("CAPTAIN'S LOG READ") { name = "tome3Read" }
-            else if text.hasPrefix("CANDLE ") { name = "candle" }
-            else if text.hasPrefix("THE SUMMONING!") { name = "summoning" }
-            else if text.hasPrefix("TENTACLE CUT") { name = "tentacleCut" }
-            else if text.hasPrefix("EYE STRUCK") { name = "eyeStruck" }
-            else if text.hasPrefix("CTHULHU BANISHED!") { name = "banished" }
-            else { name = nil }
-        }
-        if let name { lab.objective(name, now: gameTime) }
-    }
+
 
     /// At game over (or after the cap) the game is recorded; the next one starts 2 s later.
     fileprivate func checkPlayLabGame(_ now: TimeInterval) {

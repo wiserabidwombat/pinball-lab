@@ -290,5 +290,9 @@ final class NlVaultRoom: NlRoom {
     func robotWanted(saveNeeds: [String]) -> [String] {
         breached ? ["uplink"] : [1, 2, 0, 3].filter { !down.contains($0) }.map { "block\($0 + 1)" }
     }
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] {
+        breached ? [PlayGoal(name: "uplink", shots: ["uplink"])]
+            : [PlayGoal(name: "breachVault", shots: [1, 2, 0, 3].filter { !down.contains($0) }.map { "block\($0 + 1)" })]
+    }
     #endif
 }

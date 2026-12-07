@@ -13,6 +13,12 @@ final class QfStack {
     let node = SKNode()
     private(set) var slices: [SKSpriteNode] = []
     private let voxel: CGFloat
+    private var shadow: SKShapeNode!
+    /// T9 M3 v7: how much of the stack stands above the ground (0 = sunk out of sight, 1 = whole). Props rise out of
+    /// the ground and sink back instead of fading (an alpha fade showed every slice through the others): the stack
+    /// is lowered by (1 − grown) of its height and the slices below the ground are hidden. (Tried first: the
+    /// sprite-stacking skill's bottom-up "slice bloom" — mid-way its compressed upper slices drew as stripes.)
+    private(set) var grown: CGFloat = 1
 
     /// `sheet`: one row of `count` slices, each `voxelsX` x `voxelsY` voxels; `voxel` pt per voxel.
     init(sheet name: String, count: Int, voxelsX: Int, voxelsY: Int, voxel: CGFloat = 2, at centre: CGPoint) {
@@ -30,7 +36,7 @@ final class QfStack {
             slices.append(s)
         }
         // a soft shadow on the floor, down and to the right of the base (moonlight from the top left)
-        let shadow = SKShapeNode(ellipseOf: CGSize(width: size.width * 1.15, height: size.height * 0.9))
+        shadow = SKShapeNode(ellipseOf: CGSize(width: size.width * 1.15, height: size.height * 0.9))
         shadow.fillColor = SKColor(white: 0, alpha: 0.45)
         shadow.strokeColor = .clear
         shadow.position = CGPoint(x: 3, y: -4)
@@ -40,15 +46,34 @@ final class QfStack {
         update(camera: centre, viewHalfHeight: 1)
     }
 
+    /// Grows the stack up out of the ground (`to` 1) or sinks it back (`to` 0) over `duration` seconds; the slices move
+    /// on the next update(). Instant when `duration` is 0.
+    func grow(to target: CGFloat, duration: TimeInterval) {
+        node.removeAction(forKey: "grow")
+        guard duration > 0 else { grown = target; return }
+        let from = grown
+        let a = SKAction.customAction(withDuration: duration) { [weak self] _, t in
+            let f = CGFloat(t) / CGFloat(duration)
+            let e = f * f * (3 - 2 * f)                                  // smoothstep: a gentle start and settle
+            self?.grown = from + (target - from) * e
+        }
+        a.timingMode = .linear
+        node.run(a, withKey: "grow")
+    }
+
     /// Call once a frame after the camera moves. `camera` is the view's centre in world pt.
     func update(camera: CGPoint, viewHalfHeight: CGFloat) {
         var world = node.position
         if let parent = node.parent, let scene = node.scene { world = parent.convert(node.position, to: scene) }
         let rx = (world.x - camera.x) / max(viewHalfHeight, 1)
         let ry = (world.y - camera.y) / max(viewHalfHeight, 1)
+        let sunk = (1 - grown) * CGFloat(slices.count)          // slices below the ground
         for (k, s) in slices.enumerated() {
-            let z = CGFloat(k) * voxel
+            s.isHidden = CGFloat(k) < sunk
+            let z = max(CGFloat(k) - sunk, 0) * voxel
             s.position = CGPoint(x: Self.parallax * z * rx, y: Self.lean * z + Self.parallax * z * ry)
         }
+        shadow.alpha = min(grown * 2, 1)
+        shadow.setScale(0.6 + 0.4 * grown)
     }
 }

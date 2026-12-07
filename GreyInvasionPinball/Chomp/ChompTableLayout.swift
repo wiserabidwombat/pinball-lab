@@ -589,14 +589,16 @@ enum ChompTableLayout {
     /// its top a roof sloping from the loop wall's top (147, 1180) down to the housing (12.5°), so nothing rests on it.
     static var rampIsland: [CGPoint] {
         [CGPoint(x: 147, y: 1060), CGPoint(x: 197, y: 1060), CGPoint(x: 197, y: 1000), CGPoint(x: 228, y: 1000),
-         CGPoint(x: 228, y: 1020), CGPoint(x: 231, y: 1080), CGPoint(x: 282, y: 1080), CGPoint(x: 305, y: 1100),
-         CGPoint(x: 305, y: roofY(305)), CGPoint(x: 147, y: roofY(147)), CGPoint(x: 147, y: 1060)]
+         CGPoint(x: 228, y: 1020), CGPoint(x: 231, y: 1080), CGPoint(x: 282, y: 1080), CGPoint(x: 280, y: 1020),
+         CGPoint(x: 296, y: 1004.5), CGPoint(x: 305, y: 1000), CGPoint(x: 305, y: 1100),
+         CGPoint(x: 395, y: 1100), CGPoint(x: 395, y: roofY(395)), CGPoint(x: 147, y: roofY(147)),
+         CGPoint(x: 147, y: 1060)]
     }
 
     // MARK: Milestone 3 v9: the fishing reel
-    /// One roof over the island, the boat housing and the reel's blocks (M3 v9): from the loop wall's top (147, 1185)
-    /// down to (510, 1150) at 5.5°, where a ball rolls off into the open right side (the real mid flipper lane).
-    static func roofY(_ x: CGFloat) -> CGFloat { 1185 - 35 * (x - 147) / 363 }
+    /// One roof over the island, the boat housing and the reel's blocks (M3 v9): raised to y 1275 (above the outer
+    /// arch) so no pocket exists above the boat housing for balls falling out of the right ramp or scatter drops.
+    static func roofY(_ x: CGFloat) -> CGFloat { 1275 }
     /// p. 40 (and the manual's "Fishing Reel Spinner Top Assembly"): a keyhole lane right of the boat — mouth x 426–500
     /// at y ~980, sides to x 433 / 499, a round end centre (466, 1100) r 48 — under a spinning disc (r 42) the passing
     /// ball turns ("stronger shots to the reel mean more spins"). The blue plastic either side is solid.
@@ -614,7 +616,7 @@ enum ChompTableLayout {
     static var reelLeftBlock: [CGPoint] {
         [CGPoint(x: 395, y: 1000), CGPoint(x: 395, y: 978), CGPoint(x: 426, y: 978), CGPoint(x: 433, y: 1043),
          CGPoint(x: 433, y: 1065)] + reelArc(reelLeftAngle, 60)      // M5 v3c: over the top to the right block (60°)
-            + [CGPoint(x: 522, y: 1200), CGPoint(x: 480, y: 1242), CGPoint(x: 420, y: 1242),
+            + [CGPoint(x: 522, y: 1200), CGPoint(x: 480, y: 1238), CGPoint(x: 420, y: 1242),
                CGPoint(x: 395, y: roofY(395)), CGPoint(x: 395, y: 1000)]
         // M5 v4c (Play Lab 01-32-23Z, 2 stuck at (486, 1169)): the space above the roof WAS reachable — balls falling
         // back out of the right ramp's low U, and balls coming round the turn, drop inside the turn onto the roof

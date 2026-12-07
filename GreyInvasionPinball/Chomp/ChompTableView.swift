@@ -48,6 +48,8 @@ struct ChompTableView: View {
                 choiceOverlay
             case .playing where game.wizardChoice:           // M5 v16: start the wizard or keep chumming
                 wizardChoiceOverlay
+            case .playing where game.huntChoice != nil:      // M6 v2: pick a rival shark
+                huntChoiceOverlay
             case .playing where isPaused:
                 pauseOverlay
             case .playing where game.isGameOver:
@@ -123,13 +125,13 @@ struct ChompTableView: View {
         case .menu:
             startGame()
         case .playing:
-            guard !game.multiballChoice, !game.wizardChoice else { return }   // v11b / v16: the cards answer with their buttons
+            guard !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil else { return }   // v11b / v16 / M6 v2: the cards answer with their buttons
             if isPaused { setPaused(false) } else if game.isGameOver { startGame() }
         }
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver, !game.multiballChoice, !game.wizardChoice else { return }   // v11 / v16
+        guard screen == .playing, !game.isGameOver, !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil else { return }   // v11 / v16 / M6 v2
         setPaused(!isPaused)
     }
 
@@ -365,6 +367,28 @@ struct ChompTableView: View {
             Text("Keep playing; a full stink line lights it again")
                 .font(.orbitron(12))
                 .foregroundStyle(.white.opacity(0.6))
+        }
+    }
+
+    /// M6 v2: the lit right ramp — pick the rival shark to hunt (the real table's bounty hunt choice).
+    private var huntChoiceOverlay: some View {
+        overlayCard {
+            Text("Rival Sharks")
+                .font(.orbitron(24, .black))
+            Text("Pick a bounty")
+                .font(.orbitron(15))
+                .foregroundStyle(.white.opacity(0.75))
+            ForEach(game.huntChoice ?? [], id: \.self) { raw in
+                if let shark = ChompHunts.Shark(rawValue: raw) {
+                    overlayButton(shark.title.capitalized, prominent: raw == game.huntChoice?.first) {
+                        scene.chooseHunt(raw); setPaused(false)
+                    }
+                    .padding(.top, 6)
+                    Text(shark.gag)
+                        .font(.orbitron(11))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
         }
     }
 

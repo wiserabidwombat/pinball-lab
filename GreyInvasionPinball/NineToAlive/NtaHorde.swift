@@ -64,6 +64,15 @@ final class NtaHorde {
         return "BARRICADE! HORDE STALLED \(Int(stallLeft.rounded()))s"
     }
 
+    /// T10 Roof round 2 (Aaron 2026-12-03): a flare lit on the Roof stalls the horde this long (it adds to a barricade's
+    /// stall, up to the same cap).
+    static let flareSeconds: Double = 5
+
+    /// T10 Roof round 2: a flare was lit.
+    func flareStall() {
+        stallLeft = min(stallLeft + Self.flareSeconds, Self.barricadeMaxSeconds)
+    }
+
     /// Whether a drain on `floor` costs a ball: on the Lobby, or into a floor the horde holds.
     func drainCostsBall(_ floor: Int) -> Bool {
         floor == 0 || floor - 1 <= level

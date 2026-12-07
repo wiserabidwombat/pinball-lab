@@ -95,6 +95,9 @@ final class ShotLab {
         /// Outcomes: drain, stuck, moving (still going at 20 s), gone (taken by a scoop or lock). `flipFreed` marks a
         /// ball that rested until the flip moved it. tools/shotlab_stuck.py groups and maps the spots.
         case scatter
+        /// Dedicated post-pass sweep: cradle start on one lower flipper, flip late, raise the other lower flipper to
+        /// catch it. Outcome is "pass" when settled in the receiving cradle.
+        case pass
         var delayRange: ClosedRange<Double> {
             switch self {
             case .scatter: return 0...0
@@ -102,6 +105,7 @@ final class ShotLab {
             case .inlane, .hold: return 0.30...0.90   // release at the inlane top → the ball reaches the flipper ~0.4–0.6 s later
             case .drop: return 0.10...0.50            // release 160 pt up → on the flipper after ~0.25 s
             case .holdfast: return 0.02...0.50        // a 1000 pt/s release reaches the flipper in ~0.2 s
+            case .pass: return 0.40...0.75
             }
         }
         /// Raise and hold at the delay (a catch attempt) rather than flip.
@@ -154,6 +158,7 @@ final class ShotLab {
         let trials: [Trial]
         var start: String = "cradle"     // round 15: every trial in a file shares one start
         var overrides: [String: Double]? = LabOverrides.recorded   // round 18: what-if overrides this run used
+        var seed: UInt64? = nil
     }
 
     // MARK: Settings
@@ -245,8 +250,11 @@ final class ShotLab {
     private var leftFlippers = false
     private var lastBall: CGPoint?
     private var holdSettledSince: TimeInterval?       // round 15c: the held ball has been still at the cradle since
+    private var passSettledSince: TimeInterval?       // post-pass: the ball has been still in the receiving cradle since
     private let probes: [Probe]
     let startKind: StartKind
+    let seed: UInt64
+    private var rng: LabRNG
     private(set) var trials: [Trial] = []
     private var frames = 0
     private var startedAt: CFTimeInterval?          // real time (the lab clock runs slow at times)
@@ -255,12 +263,19 @@ final class ShotLab {
     private var restPoint: CGPoint = .zero
     private var flipTestAt: TimeInterval?
     private var flipTestReleased = false
+    private var consecutiveLateDrains = 0
+    private var lastSweepKey: (flipper: Int, speed: Double)?
 
     /// `only`: flipper names to sweep (nil = all; the launch argument `-shotlab-flippers` when there is one).
     init(host: ShotLabHost, only: [String]? = ShotLab.launchFlippers,
-         start: StartKind = ShotLab.launchStart.flatMap { StartKind(rawValue: $0) } ?? .cradle) {
+         start: StartKind = ShotLab.launchStart.flatMap { StartKind(rawValue: $0) } ?? .cradle,
+         seed: UInt64? = nil) {
         self.host = host
-        flippers = host.shotLabFlippers
+        let s = seed ?? LabRNG.launchSeed ?? UInt64.random(in: 1...UInt64.max)
+        self.seed = s
+        var rng = LabRNG(seed: s)
+        let specs = host.shotLabFlippers
+        flippers = specs
         probes = host.shotLabProbes
         majorEvents = host.shotLabMajorEvents
         startKind = start
@@ -271,29 +286,32 @@ final class ShotLab {
             for speed in Self.passes {
                 for _ in 0..<Self.launchDrops {
                     plan.append((0, 0, speed))
-                    let a = CGFloat.random(in: 0..<(2 * .pi)), v = CGFloat.random(in: 0...600)
-                    scatterDrops.append((CGPoint(x: CGFloat.random(in: 15...585), y: CGFloat.random(in: 60...1285)),
+                    let a = CGFloat.random(in: 0..<(2 * .pi), using: &rng), v = CGFloat.random(in: 0...600, using: &rng)
+                    scatterDrops.append((CGPoint(x: CGFloat.random(in: 15...585, using: &rng), y: CGFloat.random(in: 60...1285, using: &rng)),
                                          CGVector(dx: cos(a) * v, dy: sin(a) * v)))
                 }
             }
+            self.rng = rng
             return
         }
         let range = start == .cradle ? host.shotLabCradleDelays
+            : start == .pass ? 0.40...max(0.75, host.shotLabCradleDelays.upperBound)
             : (start == .inlane || start == .hold) ? (host.shotLabInlaneDelays ?? start.delayRange) : start.delayRange
         let steps = Int(((range.upperBound - range.lowerBound) / Self.delayStep).rounded())
-        var chosen = flippers.indices.filter { i in only.map { $0.contains(flippers[i].name.lowercased()) } ?? true }
-        if chosen.isEmpty { chosen = Array(flippers.indices) }
+        var chosen = specs.indices.filter { i in only.map { $0.contains(specs[i].name.lowercased()) } ?? true }
+        if chosen.isEmpty { chosen = Array(specs.indices) }
         // Round 15: the moving starts only exist for flippers with an inlane (the lower pair).
-        if start != .cradle { chosen = chosen.filter { flippers[$0].starts != nil } }
+        if start != .cradle { chosen = chosen.filter { specs[$0].starts != nil } }
         for speed in Self.passes {
             for f in chosen {
                 for i in 0...steps {
                     // A little jitter (± half a step) so frame timing samples every phase.
-                    let jitter = Double.random(in: -0.5...0.5) * Self.delayStep
+                    let jitter = Double.random(in: -0.5...0.5, using: &rng) * Self.delayStep
                     plan.append((f, range.lowerBound + Double(i) * Self.delayStep + jitter, speed))
                 }
             }
         }
+        self.rng = rng
     }
 
     /// The physics speed the scene should run this frame: the pass's speed from the flipper drop to
@@ -334,6 +352,10 @@ final class ShotLab {
         if startedAt == nil { startedAt = CACurrentMediaTime() }
         guard index < plan.count else { return false }
         let step = plan[index]
+        if lastSweepKey?.flipper != step.flipper || lastSweepKey?.speed != step.speed {
+            consecutiveLateDrains = 0
+            lastSweepKey = (step.flipper, step.speed)
+        }
         let spec = flippers[step.flipper]
 
         switch stage {
@@ -342,6 +364,7 @@ final class ShotLab {
             current = Trial(flipper: spec.name, plannedDelay: step.delay)
             current?.start = startKind.rawValue
             leftFlippers = false
+            passSettledSince = nil
             if startKind == .scatter, index < scatterDrops.count {
                 let d = scatterDrops[index]
                 for f in flippers.indices { host.shotLabSetFlipper(f, pressed: false) }
@@ -356,7 +379,7 @@ final class ShotLab {
                 noteStep(step.speed)
                 break
             }
-            if startKind != .cradle, let starts = spec.starts {
+            if startKind != .cradle, startKind != .pass, let starts = spec.starts {
                 // Round 15: a moving start — flippers at rest, the ball released now, the delay counted from here.
                 for f in flippers.indices { host.shotLabSetFlipper(f, pressed: false) }
                 let s = startKind.usesInlaneRelease ? starts.inlane : starts.drop
@@ -439,6 +462,18 @@ final class ShotLab {
                 }
                 break
             }
+            if startKind == .pass, now - at >= 0.15,
+               let other = flippers.indices.first(where: { $0 != step.flipper && flippers[$0].starts != nil }) {
+                host.shotLabSetFlipper(other, pressed: true)
+                let otherSpec = flippers[other]
+                let still = hypot(ball.velocity.dx, ball.velocity.dy) < 70
+                    && hypot(ball.position.x - otherSpec.cradle.x, ball.position.y - otherSpec.cradle.y) < 28
+                if still { passSettledSince = passSettledSince ?? now } else { passSettledSince = nil }
+                if let s = passSettledSince, now - s >= 0.25 {
+                    finishTrial("pass", now: now, seconds: now - at)
+                    break
+                }
+            }
             // T5 M5 v2: the timeout is checked first. It used to come last in this chain, after "still above
             // leftFlippersY", so a ball that never came back down (Table 05's loft flipper, up at y 985) never
             // timed out and the lab stalled on its first loft trial.
@@ -446,9 +481,9 @@ final class ShotLab {
                 finishTrial("none", now: now, seconds: now - at)
             } else if ball.position.y < Self.drainY {
                 finishTrial("drain", now: now, seconds: now - at)
-            } else if ball.position.y > Self.leftFlippersY {
+            } else if startKind != .pass, ball.position.y > Self.leftFlippersY {
                 leftFlippers = true
-            } else if leftFlippers, ball.position.y < Self.returnY, ball.velocity.dy < 0 {
+            } else if startKind != .pass, leftFlippers, ball.position.y < Self.returnY, ball.velocity.dy < 0 {
                 finishTrial("none", now: now, seconds: now - at)       // came back without hitting a shot
             }
 
@@ -543,14 +578,30 @@ final class ShotLab {
     }
 
     private func finishTrial(_ outcome: String, now: TimeInterval, seconds: Double? = nil) {
+        var lateDrain = false
         if var trial = current {
             trial.outcome = outcome
             if let seconds { trial.seconds = seconds }
+            lateDrain = (startKind == .cradle || startKind == .pass)
+                && trial.plannedDelay >= 0.55 && outcome == "drain"
+                && trial.crossings.isEmpty && trial.events.isEmpty
             trials.append(trial)
         }
         current = nil
         for f in flippers.indices { host.shotLabSetFlipper(f, pressed: false) }
+        let finishedStep = index < plan.count ? plan[index] : nil
         index += 1
+        if lateDrain {
+            consecutiveLateDrains += 1
+            if consecutiveLateDrains >= 10, let prev = finishedStep {
+                while index < plan.count && plan[index].flipper == prev.flipper && plan[index].speed == prev.speed {
+                    index += 1
+                }
+                consecutiveLateDrains = 0
+            }
+        } else {
+            consecutiveLateDrains = 0
+        }
         stage = .start
     }
 
@@ -562,7 +613,7 @@ final class ShotLab {
         let stamp = ISO8601DateFormatter().string(from: Date())
         let results = Results(table: host.shotLabTableName, date: stamp, fps: (fps * 10).rounded() / 10,
                               delayStep: Self.delayStep, passes: Self.passes,
-                              majorEvents: majorEvents.sorted(), trials: trials, start: startKind.rawValue)
+                              majorEvents: majorEvents.sorted(), trials: trials, start: startKind.rawValue, seed: seed)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(results) else { return "couldn't encode results" }

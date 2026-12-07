@@ -109,6 +109,15 @@ extension LabTable {
                 LabStat(label: "Goal", value: "Fight the Haunted Forest's monsters, loot what you can, and leave before your HP runs out"),
                 LabStat(label: "Art", value: "Coming later: dark pixel art lit only by lanterns"),
             ]
+        case .naturalist:
+            // T11 M1: the field station in grey box.
+            return [
+                LabStat(label: "Table size", value: "640 × 1360 points at real ball size"),
+                LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
+                LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
+                LabStat(label: "Goal", value: "Lure creatures out of four habitats, stun them and catch them for the field journal"),
+                LabStat(label: "Art", value: "Coming later: a naturalist's sketchbook in ink and watercolour"),
+            ]
         case .alive:
             // T10 M1: the Lobby in grey box, on Neon Labyrinth's cells.
             return [
@@ -202,6 +211,10 @@ extension LabTable {
                 LabNote(title: "Ramps with height", detail: "The ramps, the Moon and Saturn shift against the floor as the camera moves, so the raised parts read as raised."),
                 LabNote(title: "A hidden planet", detail: "Finish a tour and Pluto lights for that one ball."),
             ]
+        case .naturalist:
+            return [
+                LabNote(title: "Four habitats, one station", detail: "A pond, a cave, a grove and the sky meet round the station cabin, each with its own lane, with the specimen scoop in the middle."),
+            ]
         case .alive:
             return [
                 LabNote(title: "A tower of tables", detail: "Each floor is its own one-screen table. Solve the floor to open the stairs; a drain drops you a floor."),
@@ -274,6 +287,10 @@ extension LabTable {
                 LabNote(title: "Count where points come from", detail: "Combos first made half of every score. Tracking each award's share brought them down to about a fifth, so the tour matters most."),
                 LabNote(title: "Stop the game for the show", detail: "The camera followed the ball and missed the launch. Now play freezes, keeps the ball's speed and carries on after."),
                 LabNote(title: "Picture it from the game", detail: "The How to Play pictures are the game itself, posed in each goal, with the shots drawn on."),
+            ]
+        case .naturalist:
+            return [
+                LabNote(title: "Feeds you can catch", detail: "Angled inlane guides slow the ball onto the flipper (about 340 pt/s instead of 620 with curved ones), so a held flipper can trap it."),
             ]
         case .alive:
             return [

@@ -3313,17 +3313,20 @@ extension TourTableScene: PlayLabHost {
         let rest = TourTableLayout.flipperRestAngle
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: TourTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
-                                 shots: [("rocket", 0.330), ("ketK", 0.385), ("ketE", 0.444), ("saturn", 0.500),
-                                         ("rightOrbit", 0.530)],
-                                 shots60: [("rocket", 0.366), ("ketT", 0.450), ("rightOrbit", 0.525)],
-                                 inlane: [("ketT", 36, 51), ("rocket", 80, 91)],
-                                 inlane60: [("rocket", 24, 35), ("saturn", 44, 47)]),
+                                 shots: PlayLabWindows.shots(table: "Grand Tour", flipper: "left", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Grand Tour", flipper: "left", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Grand Tour", flipper: "left", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Grand Tour", flipper: "left", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Grand Tour", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Grand Tour", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: TourTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 shots: [("rocket", 0.330), ("moon", 0.458), ("leftOrbit", 0.508), ("roc", 0.534)],
-                                 shots60: [("rocket", 0.350), ("moon", 0.450), ("leftOrbit", 0.492), ("roc", 0.525)],
-                                 inlane: [("moon", 24, 51), ("leftOrbit", 56, 63), ("roc", 64, 79)],
-                                 inlane60: [("rocket", 24, 35), ("leftOrbit", 44, 55), ("roc", 60, 63), ("ketE", 72, 75)])]
+                                 shots: PlayLabWindows.shots(table: "Grand Tour", flipper: "right", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Grand Tour", flipper: "right", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Grand Tour", flipper: "right", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Grand Tour", flipper: "right", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Grand Tour", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Grand Tour", flipper: "right", sixty: true))]
     }
 
     func playLabStartGame(variant: Int) -> String {

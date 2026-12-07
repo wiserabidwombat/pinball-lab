@@ -34,6 +34,7 @@ for devs in d['devices'].values():
 print('')")
 [ -n "$UDID" ] || { echo "No simulator named '$DEVICE' (set DEVICE=...)"; xcrun simctl list devices available | grep iPhone; exit 1; }
 xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b 2>/dev/null || true
 open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$UDID" || true
 
 if [ -z "${SKIP_BUILD:-}" ]; then
@@ -54,6 +55,7 @@ APP=$(find "$DERIVED/Build/Products" -name "*.app" -path "*iphonesimulator*" | h
 echo "▶ Installing $APP"
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+sleep 1
 
 ARGS=(-shotlab "$TABLE")
 [ -n "$SCENARIO" ] && ARGS+=(-shotlab-scenario "$SCENARIO")
@@ -66,9 +68,44 @@ ARGS=(-shotlab "$TABLE")
 [ -n "${OVERRIDE:-}" ] && ARGS+=(-override "$OVERRIDE") && echo "▶ Overrides: $OVERRIDE"
 # Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame (4× real time; no screenshots in this mode).
 [ -n "${FAST:-}" ] && ARGS+=(-lab-fast "$FAST") && echo "▶ Fast-forward: $FAST steps per frame"
+# Deterministic seed: SEED=42 → reproducible Shot Lab RNG (recorded in results.seed).
+[ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
+[ -n "${RULES_SCRIPT:-}" ] && ARGS+=(-ruleslab-script "$RULES_SCRIPT")
 echo "▶ Launching the Shot Lab: ${ARGS[*]} (the app quits by itself when the results are saved)"
 BEFORE=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
-xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" | grep -E "SHOT LAB" || true
+if [ "$SCENARIO" = "ruleslab" ]; then
+  LOG=$(mktemp)
+  trap 'rm -f "$LOG"' EXIT
+  set +e
+  xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" > "$LOG" 2>&1
+  RC=$?
+  if ! grep -q "^RULES DONE " "$LOG"; then
+    echo "▶ Retrying launch (no RULES DONE, rc=$RC)…"
+    xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+    sleep 2
+    xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" > "$LOG" 2>&1
+    RC=$?
+  fi
+  set -e
+  grep -E "SHOT LAB|RULES " "$LOG" || tail -20 "$LOG"
+  exit "$RC"
+fi
+
+for ATTEMPT in 1 2; do
+  set +e
+  xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" | grep -E "SHOT LAB|RULES "
+  RC=${PIPESTATUS[0]}
+  set -e
+  AFTER=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
+  if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
+    break
+  fi
+  if [ "$ATTEMPT" = "1" ]; then
+    echo "▶ Retrying launch (no results yet, rc=$RC)…"
+    xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+    sleep 2
+  fi
+done
 
 AFTER=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
 if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then

@@ -195,6 +195,8 @@ final class NlCellFloor: SKNode {
     func showBanner(_ text: String) { column?.showBanner(text) }
     func sfx(_ s: MonSound) { column?.sfx(s) }
     func labEvent(_ name: String) { column?.labEvent(name) }
+    /// T8 M7 v3: the Core was breached on this cell (the 4 × 4 unlock).
+    func coreBreached() { column?.coreBreached() }
     /// T8 M6 v1: the balls in play (all cells), and a second ball for this cell (up from below, as a new ball).
     var ballsInPlay: Int { column?.ballsInPlayCount ?? 0 }
     func extraBall() { column?.extraBall(on: self) }

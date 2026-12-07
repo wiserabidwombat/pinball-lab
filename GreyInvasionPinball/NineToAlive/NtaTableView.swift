@@ -280,6 +280,13 @@ struct NtaTableView: View {
             overlayButton("Resume", prominent: true) { setPaused(false) }
                 .padding(.top, 8)
             volumeRow
+            #if DEBUG
+            // T10 Roof round 2: straight to the Roof (no ball lost), to test it without climbing seven floors.
+            overlayButton("Skip to the Roof") {
+                scene.debugSkip(to: NtaColumn.floorCount - 1)
+                setPaused(false)
+            }
+            #endif
             overlayButton("Restart", action: startGame)
             overlayButton("Menu", action: goToMenu)
         }

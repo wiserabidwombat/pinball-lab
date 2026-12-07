@@ -477,7 +477,6 @@ final class TableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String) {
         #if DEBUG
         playLab?.banner(text)
-        labObjective(forBanner: text)
         #endif
         game.banner = text
         bannerClearAt = gameTime + TableLayout.bannerSeconds
@@ -513,7 +512,12 @@ final class TableScene: SKScene, RendererHostedScene {
         let combo = shotMade(Points.orbit, at: now)
         rampHaptic.impactOccurred(intensity: 0.7)
         sfx(.orbit)
-        if combo { showBanner("COMBO") }
+        if combo {
+            #if DEBUG
+            playLab?.objective("combo", now: gameTime)
+            #endif
+            showBanner("COMBO")
+        }
         handle(campaign.shotMade(.orbit, canStart: false))
     }
 
@@ -660,15 +664,24 @@ final class TableScene: SKScene, RendererHostedScene {
         case .none:
             break
         case .waveLit:
+            #if DEBUG
+            playLab?.objective("hangarLit", now: gameTime)
+            #endif
             showBanner("HANGAR LIT")
             bigHaptic.impactOccurred()
         case .waveStarted(let wave):
             sfx(wave == 4 ? .mothership : .waveStart)
             if wave == 4 {
+                #if DEBUG
+                playLab?.objective("mothership", now: gameTime)
+                #endif
                 showBanner("MOTHERSHIP!")
                 dimTable()                               // the lights dip as it arrives
                 startMothership(at: gameTime)
             } else {
+                #if DEBUG
+                if wave == 1 { playLab?.objective("wave1", now: gameTime) }
+                #endif
                 showBanner("WAVE \(wave): \(Campaign.name(of: wave))")
             }
             lamps.play(.sweep, at: gameTime)
@@ -676,7 +689,12 @@ final class TableScene: SKScene, RendererHostedScene {
         case .progress(let points, let banner, let shipDown):
             award(points)
             if shipDown { addShipDown() }
-            if !banner.isEmpty { showBanner(banner) }
+            if !banner.isEmpty {
+                #if DEBUG
+                if banner == "CORE OPEN! SHOOT A RAMP" { playLab?.objective("coreOpen", now: gameTime) }
+                #endif
+                showBanner(banner)
+            }
             switch banner {
             case "SCOUT DOWN": sfx(.scoutDown)
             case "COW SAVED": sfx(.cowSaved)
@@ -688,6 +706,9 @@ final class TableScene: SKScene, RendererHostedScene {
             award(points)                                // includes the clear / destroy bonus
             sfx(wave == 4 ? .mothershipBoom : .waveCleared)
             addShipDown()
+            #if DEBUG
+            playLab?.objective(wave == 4 ? "mothershipDestroyed" : "wave\(wave)Cleared", now: gameTime)
+            #endif
             showBanner(wave == 4 ? "MOTHERSHIP DESTROYED! INVASION \(campaign.invasion)" : "WAVE \(wave) CLEARED")
             if wave == 4 {
                 invaders.mothershipBlowsUp()
@@ -710,6 +731,9 @@ final class TableScene: SKScene, RendererHostedScene {
             sfx(.coreHit)
             fx(CGPoint(x: 284, y: 1226), Effects.alienGreen, count: 40, speed: 300, life: 0.7, size: 0.4)
             cameraRig.shake(strength: 8, duration: 0.45)
+            #if DEBUG
+            playLab?.objective("coreHit", now: gameTime)
+            #endif
             showBanner("CORE HIT! \(hitsLeft) TO GO")
             lamps.play(.flash, at: gameTime)
             bigHaptic.impactOccurred()
@@ -723,6 +747,9 @@ final class TableScene: SKScene, RendererHostedScene {
             sfx(.extraBall)
             fx(TableLayout.hangarCenter, Effects.gold, count: 40, speed: 300, life: 0.8, size: 0.4)
             cameraRig.shake(strength: 5, duration: 0.35)
+            #if DEBUG
+            playLab?.objective("extraBall", now: gameTime)
+            #endif
             showBanner("EXTRA BALL")
             lamps.play(.flash, at: gameTime)
             bigHaptic.impactOccurred()
@@ -1044,8 +1071,14 @@ final class TableScene: SKScene, RendererHostedScene {
                     cameraRig.shake(strength: 8, duration: 0.45)
                     sfx(.jackpot)
                     lamps.play(.flash, at: gameTime)
+                    #if DEBUG
+                    playLab?.objective("jackpot", now: gameTime)
+                    #endif
                     showBanner("JACKPOT")
                 } else if combo {
+                    #if DEBUG
+                    playLab?.objective("combo", now: gameTime)
+                    #endif
                     showBanner("COMBO")
                 }
                 handle(campaign.shotMade(ramp === tractorBeam ? .rightRamp : .leftRamp, canStart: false))
@@ -1126,6 +1159,9 @@ final class TableScene: SKScene, RendererHostedScene {
         award(Points.ballLocked)
         fx(TableLayout.abductionCenter, Effects.beamWhite, count: 24, speed: 160, life: 0.6)
         sfx(.lock)
+        #if DEBUG
+        playLab?.objective("lock", now: gameTime)
+        #endif
         showBanner("BALL LOCKED")
         bigHaptic.impactOccurred()
         abductionScoop?.flash()
@@ -1156,6 +1192,9 @@ final class TableScene: SKScene, RendererHostedScene {
         award(Points.multiballStart)
         cameraRig.shake(strength: 6, duration: 0.4)
         sfx(.multiball)
+        #if DEBUG
+        playLab?.objective("multiball", now: gameTime)
+        #endif
         showBanner("MULTIBALL")
         lamps.play(.sweep, at: now)
         bigHaptic.impactOccurred()
@@ -1220,6 +1259,9 @@ final class TableScene: SKScene, RendererHostedScene {
             if bankResetAt == nil, dropTargets.allSatisfy({ $0.isDown }) {
                 award(Points.fighterBank)
                 setKickback(lit: true)
+                #if DEBUG
+                playLab?.objective("kickbackLit", now: gameTime)
+                #endif
                 showBanner("KICKBACK LIT")
                 handle(campaign.fighterBankCompleted())   // Wave 2: on to the Defense Cannon
                 rampHaptic.impactOccurred()
@@ -1432,6 +1474,9 @@ final class TableScene: SKScene, RendererHostedScene {
                 fx(lane.position, Effects.gold, count: 30, speed: 260, life: 0.7, size: 0.35)
                 sfx(.skillShot)
                 cameraRig.shake(strength: 4, duration: 0.3)
+                #if DEBUG
+                playLab?.objective("skillShot", now: gameTime)
+                #endif
                 showBanner("SKILL SHOT")
             }
         }
@@ -1973,18 +2018,20 @@ extension TableScene: PlayLabHost {
         // shots60: the 60 Hz pass's windows (16.7 ms steps, same run).
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: TableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
-                                 shots: [("hangar", 0.301), ("rightRamp", 0.447), ("abduction", 0.503), ("fighter", 0.528)],
-                                 shots60: [("hangar", 0.376), ("rightRamp", 0.432), ("abduction", 0.458), ("fighter", 0.502)],
-                                 // Round 9b: inlane feeds (shotlab-grey-invasion-inlane-2026-10-27T20-52-34Z): the shot a flip
-                                 // makes with the ball this far (pt) from the pivot. The 60 Hz hangar (the crook) is left out.
-                                 inlane: [("rightRamp", 32, 49), ("fighter", 62, 70)],
-                                 inlane60: [("rightRamp", 31, 46), ("fighter", 55, 75)]),
+                                 shots: PlayLabWindows.shots(table: "Grey Invasion", flipper: "left", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Grey Invasion", flipper: "left", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Grey Invasion", flipper: "left", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Grey Invasion", flipper: "left", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Grey Invasion", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Grey Invasion", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: TableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 shots: [("hangar", 0.300), ("leftRamp", 0.446), ("orbit", 0.490)],
-                                 shots60: [("hangar", 0.369), ("leftRamp", 0.416), ("orbit", 0.484)],
-                                 inlane: [("leftRamp", 32, 51), ("orbit", 54, 64)],
-                                 inlane60: [("leftRamp", 32, 38), ("orbit", 47, 53), ("abduction", 64, 67)])]
+                                 shots: PlayLabWindows.shots(table: "Grey Invasion", flipper: "right", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Grey Invasion", flipper: "right", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Grey Invasion", flipper: "right", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Grey Invasion", flipper: "right", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Grey Invasion", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Grey Invasion", flipper: "right", sixty: true))]
     }
 
     func playLabStartGame(variant: Int) -> String {
@@ -2035,8 +2082,7 @@ extension TableScene: PlayLabHost {
         }, wanted: robotWanted(), lanes: lanesResetAt == nil && !rollovers.isEmpty
             ? PlayRobotView.Lanes(xs: rollovers.map { $0.position.x }, y: rollovers[0].position.y, lit: rollovers.map { $0.isLit })
             : nil,
-           // Round 7b: the plunge sweep of 2026-10-24 (both rates): lane 2 at 0.63, lane 1 at 0.65, lane 0 unreachable.
-           skillPlunge: skillLane.flatMap { [1: 0.65, 2: 0.63][$0] })
+           skillPlunge: PlayLabWindows.skillPlunge(table: "Grey Invasion", lane: skillLane, sixty: lab.robot?.pass == .hz60))
         guard let cmd = lab.frame(view) else { return }
         if let direction = cmd.nudge { applyNudge(direction) }       // round 8b: the robot nudges
         if cmd.left != robotLeft || cmd.right != robotRight {
@@ -2091,32 +2137,7 @@ extension TableScene: PlayLabHost {
         return w
     }
 
-    /// Banners double as the objective record: the first of each per game is what the report shows.
-    fileprivate func labObjective(forBanner text: String) {
-        guard let lab = playLab else { return }
-        let name: String?
-        switch text {
-        case "HANGAR LIT": name = "hangarLit"
-        case "WAVE 1: SCOUT SAUCERS": name = "wave1"
-        case "WAVE 1 CLEARED": name = "wave1Cleared"
-        case "WAVE 2 CLEARED": name = "wave2Cleared"
-        case "WAVE 3 CLEARED": name = "wave3Cleared"
-        case "MOTHERSHIP!": name = "mothership"
-        case "CORE OPEN! SHOOT A RAMP": name = "coreOpen"
-        case "EXTRA BALL": name = "extraBall"
-        case "BALL LOCKED": name = "lock"
-        case "MULTIBALL": name = "multiball"
-        case "JACKPOT": name = "jackpot"
-        case "KICKBACK LIT": name = "kickbackLit"
-        case "SKILL SHOT": name = "skillShot"
-        case "COMBO": name = "combo"
-        default:
-            if text.hasPrefix("CORE HIT!") { name = "coreHit" }
-            else if text.hasPrefix("MOTHERSHIP DESTROYED!") { name = "mothershipDestroyed" }
-            else { name = nil }
-        }
-        if let name { lab.objective(name, now: gameTime) }
-    }
+
 
     /// At game over (or after the cap) the game is recorded; the next one starts 2 s later.
     fileprivate func checkPlayLabGame(_ now: TimeInterval) {

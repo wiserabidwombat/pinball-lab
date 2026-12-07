@@ -223,6 +223,7 @@ final class NlCoreRoom: NlRoom {
         cell.sfx(.superJackpot)
         cell.haptic(1)
         cell.labEvent("coreBreach")
+        cell.coreBreached()                                // T8 M7 v3: the 4 × 4 unlock
         pendingExtraBall = true
         return "CORE BREACHED · JACKPOT \(Self.breachPoints.formatted()) · MULTIBALL"
     }
@@ -269,5 +270,6 @@ final class NlCoreRoom: NlRoom {
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     func robotWanted(saveNeeds: [String]) -> [String] { ["coreHit"] }
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] { [PlayGoal(name: "coreHit", shots: ["coreHit"])] }
     #endif
 }

@@ -1,0 +1,246 @@
+{
+ "table": "neon",
+ "date": "2026-12-06T20-02-15Z",
+ "fast": "8",
+ "seed": "12345",
+ "stuck": {
+  "drops": 80,
+  "stuck": 1,
+  "moving": 2,
+  "freed": 0,
+  "spots": [
+   [
+    275,
+    1056,
+    1,
+    226
+   ]
+  ],
+  "file": "shotlab-neon-scatter-2026-12-06T20-03-24Z.json"
+ },
+ "windows": {
+  "trials": 402,
+  "shots": {
+   "left": {
+    "block2": {
+     "trials": 51,
+     "mid": 0.433,
+     "lo": 0.275,
+     "hi": 0.783
+    },
+    "block1": {
+     "trials": 15,
+     "mid": 0.308,
+     "lo": 0.283,
+     "hi": 0.375
+    },
+    "block3": {
+     "trials": 31,
+     "mid": 0.592,
+     "lo": 0.525,
+     "hi": 0.775
+    },
+    "block4": {
+     "trials": 11,
+     "mid": 0.65,
+     "lo": 0.633,
+     "hi": 0.767
+    }
+   },
+   "right": {
+    "block3": {
+     "trials": 49,
+     "mid": 0.433,
+     "lo": 0.275,
+     "hi": 0.783
+    },
+    "block4": {
+     "trials": 15,
+     "mid": 0.308,
+     "lo": 0.283,
+     "hi": 0.342
+    },
+    "block2": {
+     "trials": 33,
+     "mid": 0.583,
+     "lo": 0.517,
+     "hi": 0.775
+    },
+    "block1": {
+     "trials": 10,
+     "mid": 0.658,
+     "lo": 0.642,
+     "hi": 0.767
+    }
+   }
+  },
+  "drains": {
+   "left": 55,
+   "right": 55
+  },
+  "file": "shotlab-neon-2026-12-06T20-08-31Z.json"
+ },
+ "play": {
+  "games": 8,
+  "drains_per_min": 1.12,
+  "lo": 0.7,
+  "hi": 1.54,
+  "skills": {
+   "beginner": {
+    "games": 2,
+    "drains_per_min": 1.07,
+    "lo": 0.21,
+    "hi": 1.92,
+    "seconds_per_ball": 56,
+    "verdict": "in range",
+    "median_score": 71670.0
+   },
+   "intermediate": {
+    "games": 2,
+    "drains_per_min": 0.96,
+    "lo": 0.25,
+    "hi": 2.65,
+    "seconds_per_ball": 73,
+    "verdict": "in range",
+    "median_score": 54610.0
+   },
+   "advanced": {
+    "games": 2,
+    "drains_per_min": 1.77,
+    "lo": 0.35,
+    "hi": 3.19,
+    "seconds_per_ball": 34,
+    "verdict": "short",
+    "median_score": 29610.0
+   },
+   "expert": {
+    "games": 2,
+    "drains_per_min": 1.02,
+    "lo": 0.31,
+    "hi": 1.72,
+    "seconds_per_ball": 79,
+    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
+    "median_score": 215940.0
+   }
+  },
+  "incidents": [],
+  "objectives": [
+   "block1",
+   "block2",
+   "block3",
+   "block4",
+   "breach",
+   "uplink",
+   "exitLeft",
+   "exitTop",
+   "exitRight",
+   "ramp",
+   "switchLeft",
+   "switchRight",
+   "rails",
+   "derail",
+   "coreHit",
+   "coreBreach",
+   "fromBelow",
+   "fromAbove",
+   "fromLeft",
+   "fromRight",
+   "kickback",
+   "saveLit",
+   "outlaneSave",
+   "floorDown",
+   "floorUp",
+   "tilt",
+   "core",
+   "deadEnd",
+   "cellLeft",
+   "cellRight"
+  ],
+  "reached": [
+   "block1",
+   "block2",
+   "block3",
+   "block4",
+   "breach",
+   "cellLeft",
+   "cellRight",
+   "core",
+   "deadEnd",
+   "derail",
+   "exitLeft",
+   "exitRight",
+   "exitTop",
+   "floorDown",
+   "floorUp",
+   "fromAbove",
+   "fromBelow",
+   "fromLeft",
+   "fromRight",
+   "kickback",
+   "rails",
+   "ramp",
+   "saveLit",
+   "switchLeft",
+   "switchRight",
+   "uplink"
+  ],
+  "unreached": [
+   "coreHit",
+   "coreBreach",
+   "outlaneSave",
+   "tilt"
+  ],
+  "aims": {
+   "block2": [
+    18,
+    11
+   ],
+   "block3": [
+    5,
+    3
+   ],
+   "block4": [
+    2,
+    2
+   ],
+   "rails": [
+    9,
+    4
+   ],
+   "ramp": [
+    9,
+    3
+   ],
+   "uplink": [
+    4,
+    4
+   ],
+   "block1": [
+    10,
+    4
+   ],
+   "switchLeft": [
+    20,
+    6
+   ],
+   "switchRight": [
+    3,
+    1
+   ],
+   "coreHit": [
+    1,
+    0
+   ]
+  },
+  "intent": {},
+  "flags": [
+   "objective 'coreHit' was never reached by an advanced or expert robot",
+   "objective 'coreBreach' was never reached by an advanced or expert robot",
+   "objective 'outlaneSave' was never reached by an advanced or expert robot",
+   "objective 'tilt' was never reached by an advanced or expert robot"
+  ],
+  "file": "playlab-neon-2026-12-06T20-08-52Z.json"
+ },
+ "table_name": "Neon",
+ "minutes": 12.9
+}

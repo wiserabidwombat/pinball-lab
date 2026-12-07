@@ -115,6 +115,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     fileprivate var shotLabTime: TimeInterval = 0
     /// T9 M3 v4: the Play Lab (shared PlayLab): robot players at four skills play whole games.
     fileprivate var playLab: PlayLab?
+    var playLabLit: Set<String>? = nil
     fileprivate var playLabNextAt: TimeInterval?
     fileprivate var playLabStarting = false
     fileprivate var robotLeft = false
@@ -122,6 +123,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
     fileprivate var watchSpots: [ObjectIdentifier: (CGPoint, TimeInterval)] = [:]
     fileprivate var labDrains = 0
     fileprivate var robotCradles: [CGPoint] = []          // worked out once (the watchdog asks every frame)
+    fileprivate var rulesLab: RulesLab?                     // Rules Lab
+    fileprivate var rulesHold = false                       // holds both flippers up (parked balls' cradles)
     #endif
     private var rides: [Ride] = []
     private var slingshots: [QfSlingshot] = []
@@ -173,6 +176,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private var witchStartAt: TimeInterval?
     private var witchMarker: SKShapeNode!
     private var lanternLamps: [SKShapeNode] = []
+    private var lanternStacks: [QfStack] = []                   // M3 v7: grown and sunk instead of faded
     private var gravestone: SKShapeNode!
     private var graveUp = false
     private var graveWanted = false
@@ -266,7 +270,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M3 v6c"
+    static let buildTagText = "T9 M3 v7"
 
     init(game: QfGameState, settings: GameSettings) {
         self.game = game
@@ -812,6 +816,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
             let ls = QfStack(sheet: "qf_stack_lantern", count: 48, voxelsX: 19, voxelsY: 27, voxel: 1.05, at: .zero)
             lamp.addChild(ls.node)
             stacks.append(ls)
+            ls.grow(to: 0, duration: 0)                         // M3 v7: grows up when her fight starts
+            lanternStacks.append(ls)
             lamp.zPosition = -16
             lamp.alpha = 0
             addChild(lamp)
@@ -846,6 +852,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
                          at: CGPoint(x: 300, y: 568))
         stone.addChild(gs.node)                                  // M2 v7: a sprite-stacked grave on its physics footprint
         stacks.append(gs)
+        gs.grow(to: 0, duration: 0)                              // M3 v7: rises out of the ground instead of fading
         graveStack = gs
         addChild(stone)
         gravestone = stone
@@ -872,7 +879,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
                                    && $0.position.y > 548 - r && $0.position.y < 587 + r }) { return false }
         gravestone.physicsBody = Self.gravestoneBody()
         gravestone.removeAllActions()
-        gravestone.run(.fadeIn(withDuration: 0.25))
+        gravestone.alpha = 1                                     // M3 v7: no fade (it showed the slices through each other)
+        graveStack?.grow(to: 1, duration: 0.35)
         graveUp = true
         graveHits = 0
         return true
@@ -881,7 +889,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private func sinkGravestone() {
         gravestone.physicsBody = nil
         gravestone.removeAllActions()
-        gravestone.run(.fadeAlpha(to: 0, duration: 0.3))
+        graveStack?.grow(to: 0, duration: 0.3)                   // M3 v7: sinks into the ground
         graveUp = false
     }
 
@@ -890,7 +898,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         witch.active = true
         witch.lantern = Int.random(in: 0..<3)
         witch.moveAt = gameTime + QfTableLayout.witchMoveEvery
-        for lamp in lanternLamps { lamp.removeAllActions(); lamp.run(.fadeIn(withDuration: 0.4)) }
+        for lamp in lanternLamps { lamp.removeAllActions(); lamp.alpha = 1 }          // M3 v7: the lanterns grow up
+        for ls in lanternStacks { ls.grow(to: 1, duration: 0.45) }
         placeWitchMarker()
         witchMarker.removeAllActions()
         witchMarker.alpha = 1
@@ -913,7 +922,11 @@ final class QfTableScene: SKScene, RendererHostedScene {
         witch.active = false
         witch.banishPending = false
         witchStartAt = nil
-        for lamp in lanternLamps { lamp.removeAllActions(); lamp.run(.fadeOut(withDuration: 0.4)) }
+        for ls in lanternStacks { ls.grow(to: 0, duration: 0.4) }                   // M3 v7: and sink back
+        for lamp in lanternLamps {
+            lamp.removeAllActions()
+            lamp.run(.sequence([.wait(forDuration: 0.4), .fadeOut(withDuration: 0.1)]))
+        }
         witchMarker.removeAllActions()
         witchMarker.run(.fadeOut(withDuration: 0.3))
         graveWanted = false
@@ -1313,6 +1326,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         game.banner = text
         bannerClearAt = gameTime + QfTableLayout.bannerSeconds
         #if DEBUG
+        rulesLog(text)
         labObjective(forBanner: text)
         #endif
     }
@@ -1402,6 +1416,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         #if DEBUG
         left = left || robotLeft
         right = right || robotRight
+        if rulesHold { left = true; right = true }
         #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
         if left && !leftFlipper.isPressed { sfx(.flipper) }
@@ -1515,6 +1530,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         updateGamepad()
         #if DEBUG
         updatePlayLab(now)
+        updateRulesLab(now)
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
@@ -2426,6 +2442,7 @@ extension QfTableScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLog("event:" + name)
         if Self.playLabShotObjectives.contains(name) { playLab?.objective(name, now: gameTime) }
         #endif
     }
@@ -2588,21 +2605,37 @@ extension QfTableScene: PlayLabHost {
         let rest = QfTableLayout.flipperRestAngle
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: QfTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
-                                 shots: Self.robotLeftShots, inlane: Self.robotLeftInlane, feedCatchSpeed: 300, tipLead: 0.05),
+                                 shots: Self.robotLeftShots, shots60: Self.robotLeftShots60,
+                                 inlane: Self.robotLeftInlane, inlane60: Self.robotLeftInlane60,
+                                 feedCatchSpeed: 300, tipLead: 0.05,
+                                 passDelay: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: QfTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 shots: Self.robotRightShots, inlane: Self.robotRightInlane, feedCatchSpeed: 300, tipLead: 0.05)]
+                                 shots: Self.robotRightShots, shots60: Self.robotRightShots60,
+                                 inlane: Self.robotRightInlane, inlane60: Self.robotRightInlane60,
+                                 feedCatchSpeed: 300, tipLead: 0.05,
+                                 passDelay: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "right", sixty: true))]
     }
     /// T9 M3 v5: inlane feeds (ShotLab/shotlab-quest---flipper-inlane-2026-11-27T20-50-18Z, 120 Hz): the shot a flip makes
     /// with the ball this far (pt) from the pivot, rolling down from the inlane. Bands of 4+ trials only.
     static let robotLeftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
-        [("log", 31.5, 33.0), ("bark", 42.6, 50.0), ("trunk", 42.6, 50.0), ("eastLantern", 71.3, 73.8)]
+        PlayLabWindows.inlane(table: "Quest & Flipper", flipper: "left", sixty: false)
     static let robotRightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] =
-        [("oldRoad", 31.0, 32.3), ("bark", 41.3, 53.2), ("trunk", 41.3, 53.2), ("orbit", 61.9, 66.6)]
+        PlayLabWindows.inlane(table: "Quest & Flipper", flipper: "right", sixty: false)
     static let robotLeftShots: [(name: String, delay: Double)] =
-        [("log", 0.612), ("bark", 0.746), ("trunk", 0.746), ("oldRoad", 0.817), ("eastLantern", 0.878)]
+        PlayLabWindows.shots(table: "Quest & Flipper", flipper: "left", sixty: false)
     static let robotRightShots: [(name: String, delay: Double)] =
-        [("oldRoad", 0.526), ("bark", 0.748), ("trunk", 0.748), ("log", 0.803), ("orbit", 0.847), ("well", 0.885)]
+        PlayLabWindows.shots(table: "Quest & Flipper", flipper: "right", sixty: false)
+    static let robotLeftInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] =
+        PlayLabWindows.inlane(table: "Quest & Flipper", flipper: "left", sixty: true)
+    static let robotRightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] =
+        PlayLabWindows.inlane(table: "Quest & Flipper", flipper: "right", sixty: true)
+    static let robotLeftShots60: [(name: String, delay: Double)] =
+        PlayLabWindows.shots(table: "Quest & Flipper", flipper: "left", sixty: true)
+    static let robotRightShots60: [(name: String, delay: Double)] =
+        PlayLabWindows.shots(table: "Quest & Flipper", flipper: "right", sixty: true)
 
     func playLabStartGame(variant: Int) -> String {
         game.isRobot = true
@@ -2667,6 +2700,19 @@ extension QfTableScene: PlayLabHost {
 
     /// The shots the table wants, most wanted first: the exit when it's lit, the Witch's lantern in her fight, else
     /// the Treant (bark, then the trunk), then the searches.
+    var playLabGoals: [PlayGoal]? {
+        var g: [PlayGoal] = []
+        if exitLit { g.append(PlayGoal(name: "escape", shots: ["oldRoad"])) }
+        if witch.active {
+            g.append(PlayGoal(name: "witch", shots: [["well", "trunk", "eastLantern"][witch.lantern]]))
+        } else if bark.allSatisfy({ $0.isDown }) {
+            g.append(PlayGoal(name: "treant", shots: ["trunk"]))
+        } else {
+            g.append(PlayGoal(name: "bark", shots: ["bark"]))
+        }
+        return g
+    }
+
     private func robotWanted() -> [String] {
         var want: [String] = []
         if exitLit { want.append("oldRoad") }
@@ -2677,6 +2723,7 @@ extension QfTableScene: PlayLabHost {
         } else {
             want.append("bark")
         }
+        playLabLit = Set(want)
         for s in ["log", "orbit", "well", "eastLantern", "oldRoad"] where !want.contains(s) { want.append(s) }
         return want
     }
@@ -2783,6 +2830,120 @@ extension QfTableScene: PlayLabHost {
         game.isRobot = false
         if leftFlipper != nil { updateFlippers() }
         physicsWorld.speed = isAttractMode ? 0 : 1
+    }
+}
+
+// MARK: - Rules Lab (`-shotlab quest -shotlab-scenario ruleslab`, tools/shotlab_run.sh quest ruleslab).
+extension QfTableScene {
+    static let rulesScripts: [String: [RulesStep]] = {
+        var s: [String: [RulesStep]] = [:]
+        let cal: [(String, String)] = [
+            ("bark0", "bark"), ("bark1", "bark"), ("bark2", "bark"), ("trunk", "trunk"),
+            ("eastLantern", "eastLantern"), ("oldRoad", "oldRoad"),
+            ("spinner", "spinner"), ("orbit", "orbit"), ("log", "log"), ("well", "well")
+        ]
+        s["calibrate"] = cal.flatMap { c -> [RulesStep] in [.wait(0.6), .shot(c.0), .expect("event:" + c.1)] }
+        s["treant"] = [
+            .wait(0.6), .shot("bark0"), .shot("bark1"), .shot("bark2"), .expect("BARK BROKEN"),
+            .shot("trunk"), .expect("TRUNK −"),
+            .shot("trunk"), .expect("TRUNK −"),
+            .shot("trunk"), .expect("TREANT FELLED"),
+            .wait(1.4), .expect("THE FOREST GATE OPENS")
+        ]
+        s["witch"] = [
+            .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
+            .shot("witchLit"), .expect("WITCH −")
+        ]
+        s["escape"] = [
+            .wait(0.4), .act("lightExit"),
+            .shot("oldRoad"), .expect("THE FOREST GATE"), .expect("YOU LEAVE THE FOREST")
+        ]
+        return s
+    }()
+
+    func rulesCannon(_ name: String) -> (CGPoint, CGVector)? {
+        func at(_ c: CGPoint, normal n: CGVector, back: CGFloat = 60, speed: CGFloat = 1500) -> (CGPoint, CGVector) {
+            (CGPoint(x: c.x + n.dx * back, y: c.y + n.dy * back), CGVector(dx: -n.dx * speed, dy: -n.dy * speed))
+        }
+        switch name {
+        case "bark0", "bark1", "bark2":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: QfForestLayout.barkCenters[i].x, y: QfForestLayout.treantMouthY), CGVector(dx: 0, dy: 1500))
+        case "trunk":
+            return (CGPoint(x: QfForestLayout.centerX, y: 920), CGVector(dx: 0, dy: 2000))
+        case "eastLantern":
+            let (a, b) = QfForestLayout.lanternFace
+            let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            return at(mid, normal: QfForestLayout.lanternNormal)
+        case "oldRoad":
+            return (CGPoint(x: QfForestLayout.rampCenterX, y: QfForestLayout.rampMouthY - 20), CGVector(dx: 0, dy: 1700))
+        case "spinner":
+            let (a, b) = QfForestLayout.spinnerLine
+            return (CGPoint(x: (a.x + b.x) / 2, y: a.y - 50), CGVector(dx: 0, dy: 1200))
+        case "orbit":
+            return (CGPoint(x: QfForestLayout.orbitMadeLine.0.x - 42, y: 1295), CGVector(dx: 1200, dy: 0))
+        case "log":
+            return (CGPoint(x: QfForestLayout.logHole.x, y: 785), CGVector(dx: 0, dy: 1500))
+        case "well":
+            return (CGPoint(x: 130, y: 550), CGVector(dx: -900, dy: 950))
+        case "witchLit":
+            return rulesCannon(["well", "trunk", "eastLantern"][witch.lantern])
+        default: return nil
+        }
+    }
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    private func rulesPlaceBall(replacing old: QfBall?, at p: CGPoint, velocity v: CGVector) {
+        if let old { removeBall(old) }
+        let ball = QfBall(at: p)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = v
+    }
+
+    private func rulesPark() {
+        let spots = shotLabFlippers.map(\.cradle)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            if i < spots.count {
+                rulesPlaceBall(replacing: b, at: spots[i], velocity: .zero)
+            } else if b.physicsBody?.isDynamic == true {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: QfTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLog(_ entry: String) { rulesLab?.log(entry) }
+
+    func updateRulesLab(_ now: TimeInterval) {
+        rulesLab?.update(now: now)
+    }
+}
+
+extension QfTableScene: RulesLabHost {
+    var rulesLabBallCount: Int { balls.count }
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        guard let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        rulesPlaceBall(replacing: ball, at: point, velocity: velocity)
+        return true
+    }
+    func rulesLabParkBalls() { rulesPark() }
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+    func rulesLabAct(_ a: String) {
+        switch a {
+        case "startWitch": startWitch()
+        case "lightExit": setExitLit(true)
+        default: print("RULES unknown act \(a)")
+        }
     }
 }
 #endif

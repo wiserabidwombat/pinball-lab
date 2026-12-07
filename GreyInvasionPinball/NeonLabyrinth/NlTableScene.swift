@@ -115,7 +115,8 @@ struct NlColumn {
             case .left: return cell % w == 0 || !open.contains([cell - 1, NlExit.right.rawValue])
             }
         }
-        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: 3, height: 3)) }
+        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
+                                                            width: neonGridSize, height: neonGridSize)) }
         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
         return column
     }
@@ -141,15 +142,22 @@ struct NlColumn {
         column.mazeSeed = maze.seed
         column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
         column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
-                                                            width: maze.width, height: maze.height)) }
+                                                            width: neonGridSize, height: neonGridSize)) }
         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
         return column
     }
 
     /// T8 M7 v1: the first game's maze (built with the table, so pressing Play doesn't rebuild it).
     static func neonFirstMaze() -> NlColumn {
-        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: 3, height: 3))
+        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: neonGridSize, height: neonGridSize))
     }
+
+    /// T8 M7 v3 (Aaron 2026-12-02: "For now it's 3x3. When they beat that, they unlock 4 x 4."): the size of the
+    /// next generated maze, saved. 3 until a Core breach on a 3 × 3 maze unlocks 4 (`NlTableScene.coreBreached`).
+    /// Read each time a maze is made, so an unlock (or the DEBUG switch) applies from the next maze built.
+    static let neonGridSizeKey = "neon.gridSize"
+    static var neonGridSize: Int { UserDefaults.standard.integer(forKey: neonGridSizeKey) == 4 ? 4 : 3 }
+    static func setNeonGridSize(_ n: Int) { UserDefaults.standard.set(n == 4 ? 4 : 3, forKey: neonGridSizeKey) }
 }
 
 final class NlTableScene: SKScene, RendererHostedScene {
@@ -259,6 +267,8 @@ final class NlTableScene: SKScene, RendererHostedScene {
     /// T8 M7 v2: when to build the next maze (game seconds): 0.6 s after the game's last drain (after its shake, under
     /// the game-over card), or at once on going to the Menu with the maze played. Cleared by a new game.
     private var buildNextMazeAt: TimeInterval?
+    /// T8 M7 v3: the 4 × 4 unlock banner, shown after the Core breach's own banner.
+    private var unlockBannerAt: TimeInterval?
     private var floors: [NlCellFloor] = []
     private var activeFloor = 0
     /// The floor the ball is on (the one input and the camera follow).
@@ -307,6 +317,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     fileprivate var shotLabTime: TimeInterval = 0
     /// M1 v2: the Play Lab (shared PlayLab): the run, when its next game starts.
     private var playLab: PlayLab?
+    var playLabLit: Set<String>? = nil
     private var playLabNextAt: TimeInterval?
     private var playLabStarting = false
     /// The Play Lab's watchdog: where each ball was last seen moving, and when.
@@ -367,7 +378,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M7 v2"
+    static let buildTagText = "T8 M7 v3"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -725,7 +736,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
             speed = Int(hypot(v.dx, v.dy) / 10) * 10
         }
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\nmax \(fpsWorstEver) ms \(fpsWorstWhere)\(slowText)\n" : ""
-        let maze = column.mazeSeed.map { " · maze \($0)" } ?? ""
+        let maze = column.mazeSeed.map { " · maze \($0) \(column.width)×\(floors.count / max(1, column.width))" } ?? ""
         let text = "\(fps)\(Self.buildTagText)\(maze) · \(speed) · \(room.tagText) · \(column.width > 1 ? "cell \(column.cellName(activeFloor))" : "floor \(activeFloor + 1)/\(floors.count)") · drains \(drains)"
         if buildTag.text != text {
             buildTag.text = text
@@ -1023,6 +1034,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
         buildNextMazeAt = nil
         nextBallAt = nil
         bannerClearAt = nil
+        unlockBannerAt = nil
         targetLastHit = [:]
         for f in floors {
             f.kickbackLit = true
@@ -1215,6 +1227,10 @@ final class NlTableScene: SKScene, RendererHostedScene {
         if let due = bannerClearAt, now >= due {
             bannerClearAt = nil
             game.banner = nil
+        }
+        if let at = unlockBannerAt, now >= at {           // T8 M7 v3
+            unlockBannerAt = nil
+            showBanner("GRID EXPANDED · 4 × 4 MAZES UNLOCKED")
         }
 
         // The drain: a floor ball across its floor's drain line drops to the floor below (FROM ABOVE there), unless the
@@ -1481,6 +1497,16 @@ private extension SKShapeNode {
 }
 
 extension NlTableScene {
+    /// T8 M7 v3: a Core breach (from NlCoreRoom). On a generated 3 × 3 maze, in a player's game, the first one unlocks
+    /// 4 × 4 mazes (saved; from the next maze built) and says so after the breach banner. Robot games and the hand-made
+    /// test maze (Shot Lab) never unlock.
+    func coreBreached() {
+        guard column.mazeSeed != nil, column.width == 3, !game.isRobot, NlColumn.neonGridSize == 3 else { return }
+        NlColumn.setNeonGridSize(4)
+        unlockBannerAt = gameTime + NlTableLayout.bannerSeconds
+        labEvent("gridUnlock")
+    }
+
     /// A shot event for the labs (a no-op in play and in Release builds).
     func labEvent(_ name: String) {
         #if DEBUG
@@ -1684,13 +1710,23 @@ extension NlTableScene: PlayLabHost {
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: NlTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: leftRest, rightButton: false, upper: false,
                                  shots: labUnique(labRooms.flatMap(\.leftShots)),
-                                 inlane: labUnique(labRooms.flatMap(\.leftInlane)), feedCatchSpeed: 300,
-                                 cradleStillSpeed: Self.labCradleStill),
+                                 shots60: labUnique(labRooms.flatMap(\.leftShots60)),
+                                 inlane: labUnique(labRooms.flatMap(\.leftInlane)),
+                                 inlane60: labUnique(labRooms.flatMap(\.leftInlane60)),
+                                 feedCatchSpeed: 300,
+                                 cradleStillSpeed: Self.labCradleStill,
+                                 passDelay: PlayLabWindows.passDelay(table: column.labName, flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: column.labName, flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: NlTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: rightRest, rightButton: true, upper: false,
                                  shots: labUnique(labRooms.flatMap(\.rightShots)),
-                                 inlane: labUnique(labRooms.flatMap(\.rightInlane)), feedCatchSpeed: 300,
-                                 cradleStillSpeed: Self.labCradleStill)]
+                                 shots60: labUnique(labRooms.flatMap(\.rightShots60)),
+                                 inlane: labUnique(labRooms.flatMap(\.rightInlane)),
+                                 inlane60: labUnique(labRooms.flatMap(\.rightInlane60)),
+                                 feedCatchSpeed: 300,
+                                 cradleStillSpeed: Self.labCradleStill,
+                                 passDelay: PlayLabWindows.passDelay(table: column.labName, flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: column.labName, flipper: "right", sixty: true))]
     }
 
     // The robot's shot delays and inlane bands are the rooms' (each from its own Shot Lab). T8 M6 v4: the flippers are
@@ -1859,10 +1895,18 @@ extension NlTableScene: PlayLabHost {
         showBanner("WATCHDOG · \(kind == "stuck" ? "STUCK BALL" : "BALL OFF THE TABLE") AT \(Int(x)), \(Int(y))")
     }
 
+    var playLabGoals: [PlayGoal]? {
+        let need = floor.targets.map(\.name).filter { !floor.targetsHitForSave.contains($0) }.compactMap { room.targetEvents[$0] }
+        let g = room.robotGoals(saveNeeds: floor.saveLit ? [] : need)
+        return g.isEmpty ? nil : g
+    }
+
     /// The shots the table wants, most wanted first: the room decides, given the targets still needed for the save.
     private func robotWanted() -> [String] {
         let need = floor.targets.map(\.name).filter { !floor.targetsHitForSave.contains($0) }.compactMap { room.targetEvents[$0] }
-        return room.robotWanted(saveNeeds: floor.saveLit ? [] : need)
+        let saveNeeds = floor.saveLit ? [] : need
+        playLabLit = room.robotLit(saveNeeds: saveNeeds)
+        return room.robotWanted(saveNeeds: saveNeeds)
     }
 
     /// Banners that double as objectives.

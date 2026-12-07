@@ -1,0 +1,224 @@
+{
+ "table": "quest",
+ "date": "2026-12-07T01-10-43Z",
+ "fast": "8",
+ "seed": "12345",
+ "stuck": {
+  "drops": 80,
+  "stuck": 4,
+  "moving": 0,
+  "freed": 0,
+  "spots": [
+   [
+    596,
+    135,
+    2,
+    440
+   ],
+   [
+    276,
+    1017,
+    1,
+    34
+   ],
+   [
+    434,
+    305,
+    1,
+    19
+   ]
+  ],
+  "file": "shotlab-quest---flipper-scatter-2026-12-07T01-11-48Z.json"
+ },
+ "windows": {
+  "trials": 380,
+  "shots": {
+   "left": {
+    "log": {
+     "trials": 40,
+     "mid": 0.608,
+     "lo": 0.525,
+     "hi": 0.908
+    },
+    "bark": {
+     "trials": 23,
+     "mid": 0.75,
+     "lo": 0.708,
+     "hi": 0.9
+    },
+    "oldRoad": {
+     "trials": 4,
+     "mid": 0.821,
+     "lo": 0.817,
+     "hi": 0.825
+    },
+    "eastLantern": {
+     "trials": 5,
+     "mid": 0.883,
+     "lo": 0.875,
+     "hi": 0.892
+    }
+   },
+   "right": {
+    "well": {
+     "trials": 4,
+     "mid": 0.887,
+     "lo": 0.392,
+     "hi": 0.892
+    },
+    "oldRoad": {
+     "trials": 36,
+     "mid": 0.529,
+     "lo": 0.417,
+     "hi": 0.633
+    },
+    "bark": {
+     "trials": 25,
+     "mid": 0.733,
+     "lo": 0.425,
+     "hi": 0.9
+    },
+    "eastLantern": {
+     "trials": 3,
+     "mid": 0.642,
+     "lo": 0.642,
+     "hi": 0.642
+    },
+    "log": {
+     "trials": 7,
+     "mid": 0.808,
+     "lo": 0.8,
+     "hi": 0.817
+    },
+    "orbit": {
+     "trials": 11,
+     "mid": 0.85,
+     "lo": 0.833,
+     "hi": 0.867
+    }
+   }
+  },
+  "drains": {
+   "left": 46,
+   "right": 46
+  },
+  "file": "shotlab-quest---flipper-2026-12-07T01-17-19Z.json"
+ },
+ "play": {
+  "games": 8,
+  "drains_per_min": 1.97,
+  "lo": 1.35,
+  "hi": 2.59,
+  "skills": {
+   "beginner": {
+    "games": 2,
+    "drains_per_min": 1.85,
+    "lo": 0.7,
+    "hi": 3.0,
+    "seconds_per_ball": 36,
+    "verdict": "in range",
+    "median_score": 56035.0
+   },
+   "intermediate": {
+    "games": 2,
+    "drains_per_min": 2.45,
+    "lo": 0.93,
+    "hi": 3.97,
+    "seconds_per_ball": 25,
+    "verdict": "short, but 1 of 2 games hit the cap",
+    "median_score": 42500.0
+   },
+   "advanced": {
+    "games": 2,
+    "drains_per_min": 1.89,
+    "lo": 0.58,
+    "hi": 3.2,
+    "seconds_per_ball": 39,
+    "verdict": "short, but 1 of 2 games hit the cap",
+    "median_score": 52550.0
+   },
+   "expert": {
+    "games": 2,
+    "drains_per_min": 1.81,
+    "lo": 0.74,
+    "hi": 2.88,
+    "seconds_per_ball": 34,
+    "verdict": "cap too low to tell (a ball can show at most ~87 s; raise CAP)",
+    "median_score": 104565.0
+   }
+  },
+  "incidents": [],
+  "objectives": [
+   "wisp",
+   "log",
+   "orbit",
+   "well",
+   "eastLantern",
+   "oldRoad",
+   "ghost",
+   "drifter",
+   "barkBroken",
+   "rootsGrab",
+   "treantFelled",
+   "exitLit",
+   "witchRises",
+   "gravestoneSunk",
+   "witchBanished",
+   "escaped",
+   "tilt"
+  ],
+  "reached": [
+   "barkBroken",
+   "drifter",
+   "eastLantern",
+   "escaped",
+   "exitLit",
+   "ghost",
+   "gravestoneSunk",
+   "log",
+   "oldRoad",
+   "orbit",
+   "rootsGrab",
+   "treantFelled",
+   "well",
+   "witchBanished",
+   "witchRises"
+  ],
+  "unreached": [
+   "wisp",
+   "tilt"
+  ],
+  "aims": {
+   "bark": [
+    45,
+    21
+   ],
+   "oldRoad": [
+    19,
+    2
+   ],
+   "trunk": [
+    15,
+    7
+   ]
+  },
+  "intent": {
+   "goal": 78,
+   "ignored": 1
+  },
+  "flags": [
+   "objective 'wisp' was never reached by an advanced or expert robot",
+   "objective 'tilt' was never reached by an advanced or expert robot",
+   "shot 'oldRoad' made 1/18 (6%) by experts"
+  ],
+  "file": "playlab-quest---flipper-2026-12-07T01-17-38Z.json"
+ },
+ "rules": {
+  "pass": 10,
+  "fail": 0,
+  "done": true,
+  "failures": []
+ },
+ "table_name": "Quest & Flipper",
+ "minutes": 12.4
+}

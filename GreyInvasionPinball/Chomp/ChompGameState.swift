@@ -62,6 +62,9 @@ final class ChompGameState {
     var multiballChoice = false
     /// M5 v16: the lit center ramp was shot — the view asks SAY CHEESE, KEVIN! or KEEP CHUMMING (scene paused).
     var wizardChoice = false
+    /// M6 v2: the lit right ramp was shot — the view asks which rival shark to hunt (ChompHunts.Shark raw values;
+    /// scene paused).
+    var huntChoice: [Int]?
     /// The mission and goal (from the rules milestone); shown dim when there's no banner.
     var status: String?
     /// M5 v1: Beach Junk (the real table's gear) lit and not yet collected. Skill shots 2 and 3 light one; collecting
@@ -115,6 +118,7 @@ final class ChompGameState {
         bonusText = nil
         multiballChoice = false
         wizardChoice = false
+        huntChoice = nil
         status = nil
         beachJunkLit = 0
         smackBonus = 0

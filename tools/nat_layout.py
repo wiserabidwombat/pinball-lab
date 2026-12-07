@@ -82,7 +82,11 @@ INLANE_W = 50.0
 GUIDE_POST_R = 5.0
 GUIDE_X = WALL_L + OUTLANE_W + GUIDE_POST_R            # 75
 GUIDE_TOP_Y = 470.0
-GUIDE_END_L = (PIVOT_L[0] + (FLIP_RP + 1) * math.sin(FLIP_REST), PIVOT_L[1] + (FLIP_RP + 1) * math.cos(FLIP_REST))
+# M1 v1 (the 9 to Alive session's T10 M3 v3 finding on the shared kit, 2026-11-25): an end on the REST flipper's
+# top-edge normal (60 deg round the pivot) sits 3.1 pt inside the RAISED flipper, so a ball rolling onto a held flipper
+# was squeezed through the guide. At 105 deg round the pivot, r + 1 out, it clears the flipper at every angle.
+GUIDE_END_ANGLE = math.radians(105)
+GUIDE_END_L = (PIVOT_L[0] + (FLIP_RP + 1) * math.cos(GUIDE_END_ANGLE), PIVOT_L[1] + (FLIP_RP + 1) * math.sin(GUIDE_END_ANGLE))
 # M1 r2 (Aaron 2026-11-24: "instead of curved can we have the traditional angled feeds? The curved ones make it very
 # difficult to catch a ball as the ball doesn't slow down"): a straight vertical guide, a sharp (rubber-lined) corner,
 # then a straight slant to just above the pivot. The slant is 20 deg (Neon's kit: 32 deg with an r 120 bend).

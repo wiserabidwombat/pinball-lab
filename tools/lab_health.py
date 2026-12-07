@@ -25,13 +25,16 @@ ACCEPTED = os.path.join(ROOT, "tools", "lab_accepted")
 SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 # The file-name slug of each runner name (others are their own slug): only this table's results are read, since other
 # sessions may be running other tables' labs at the same time.
-SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight", "grandtour": "grand-tour"}
+SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight",
+         "grandtour": "grand-tour", "quest": "quest---flipper"}
+ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest")
+RULES_TABLES = {"chomp", "quest"}
 
 
 # ---------------------------------------------------------------- running the labs
 
 def run(cmd, env):
-    """Runs a runner script, echoing its lines; returns its output."""
+    """Runs a runner script, echoing its lines; returns its output. Exits immediately if xcodebuild fails."""
     print("  $ " + " ".join(cmd), flush=True)
     p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = []
@@ -39,8 +42,12 @@ def run(cmd, env):
         out.append(line)
         if line.startswith("▶") or "Build failed" in line or "error:" in line:
             print("    " + line.rstrip(), flush=True)
-    p.wait()
-    return "".join(out)
+    rc = p.wait()
+    text = "".join(out)
+    if rc != 0 and "Build failed" in text:
+        print("  ABORTING: build failed (refusing to continue with a stale binary)", flush=True)
+        sys.exit(1)
+    return text
 
 
 def newest(pattern, since, want=lambda d: True):
@@ -105,10 +112,23 @@ def play_summary(d):
         skills[k] = dict(games=len(gs), drains_per_min=round(r["per_min"], 2), lo=round(r["per_min_lo"], 2),
                          hi=round(r["per_min_hi"], 2), seconds_per_ball=round(balls[k]["median"]) if k in balls else None,
                          verdict=balls[k]["verdict"] if k in balls else "", median_score=statistics.median(g["score"] for g in gs))
-    reached = sorted({n for g in games if g["skill"] in ("advanced", "expert") for n in g.get("objectives", {})})
+    aim_games = [g for g in games if g["skill"] in ("advanced", "expert")]
+    reached = sorted({n for g in aim_games for n in g.get("objectives", {})})
+    objectives = [o["name"] for o in a["objectives"]] or a["names"]
+    aims = {}
+    intent = collections.Counter()
+    for g in aim_games:
+        for k, v in g.get("aims", {}).items():
+            if k.startswith(("pass@", "feed>")):
+                continue
+            cur = aims.setdefault(k, [0, 0])
+            cur[0] += v[0]; cur[1] += v[1]
+        for k, v in g.get("intent", {}).items():
+            intent[k] += v
+    unreached = [o for o in objectives if o not in reached] if len(aim_games) >= 2 else []
     return dict(games=len(games), drains_per_min=round(rate, 2), lo=round(lo, 2), hi=round(hi, 2), skills=skills,
                 incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s) for _, s, i in a["incidents"]],
-                objectives=[o["name"] for o in a["objectives"]] or a["names"], reached=reached, flags=a["flags"])
+                objectives=objectives, reached=reached, unreached=unreached, aims=aims, intent=dict(intent), flags=a["flags"])
 
 
 # ---------------------------------------------------------------- the comparison
@@ -148,30 +168,29 @@ def compare(now, old):
                 out.append(("WARN", f"more stuck balls at the known spots: {so['stuck']} → {s['stuck']} of {s['drops']}"))
             else:
                 out.append(("OK", f"stuck balls: {s['stuck']} of {s['drops']} (accepted {so['stuck']} of {so['drops']}), no new spot"))
-    w, wo = now.get("windows"), (old or {}).get("windows")
-    if w:
-        n_shots = sum(len(v) for v in w["shots"].values())
-        if wo is None:
-            out.append(("NOTE", f"shot windows: {n_shots} shots from {len(w['shots'])} flippers (nothing accepted to compare with)"))
-        else:
-            bad = False
-            for fl in sorted(set(w["shots"]) | set(wo["shots"])):
-                a, b = w["shots"].get(fl, {}), wo["shots"].get(fl, {})
-                for shot in sorted(set(a) | set(b)):
-                    x, y = a.get(shot), b.get(shot)
-                    if y and not x and y["trials"] >= 3:
-                        out.append(("FAIL", f"shot gone: {shot} from the {fl} flipper (was {y['trials']} flips, {y['lo']}–{y['hi']} s)")); bad = True
-                    elif x and not y and x["trials"] >= 3:
-                        out.append(("NOTE", f"new shot: {shot} from the {fl} flipper ({x['trials']} flips, {x['lo']}–{x['hi']} s)"))
-                    elif x and y:
-                        if abs(x["trials"] - y["trials"]) >= 3 and abs(x["trials"] - y["trials"]) > 0.4 * y["trials"]:
-                            out.append(("WARN", f"{shot} from the {fl} flipper: window {y['trials']} → {x['trials']} flips")); bad = True
-                        elif (x["lo"] > y["hi"] + 0.01 or x["hi"] < y["lo"] - 0.01) and min(x["trials"], y["trials"]) >= 3:
-                            # Windows often come in two bands, so the middle jumps about: only a window that no
-                            # longer overlaps the accepted one has moved.
-                            out.append(("WARN", f"{shot} from the {fl} flipper: window moved {y['lo']}–{y['hi']} → {x['lo']}–{x['hi']} s")); bad = True
-            if not bad:
-                out.append(("OK", f"shot windows: {n_shots} shots, none gone or moved"))
+    for label, key in (("shot", "windows"), ("inlane", "inlane"), ("pass", "pass")):
+        w, wo = now.get(key), (old or {}).get(key)
+        if w:
+            n_shots = sum(len(v) for v in w["shots"].values())
+            if wo is None:
+                out.append(("NOTE", f"{label} windows: {n_shots} from {len(w['shots'])} flippers (nothing accepted to compare with)"))
+            else:
+                bad = False
+                for fl in sorted(set(w["shots"]) | set(wo["shots"])):
+                    a, b = w["shots"].get(fl, {}), wo["shots"].get(fl, {})
+                    for shot in sorted(set(a) | set(b)):
+                        x, y = a.get(shot), b.get(shot)
+                        if y and not x and y["trials"] >= 3:
+                            out.append(("FAIL", f"{label} gone: {shot} from the {fl} flipper (was {y['trials']} flips, {y['lo']}–{y['hi']} s)")); bad = True
+                        elif x and not y and x["trials"] >= 3:
+                            out.append(("NOTE", f"new {label}: {shot} from the {fl} flipper ({x['trials']} flips, {x['lo']}–{x['hi']} s)"))
+                        elif x and y:
+                            if abs(x["trials"] - y["trials"]) >= 3 and abs(x["trials"] - y["trials"]) > 0.4 * y["trials"]:
+                                out.append(("WARN", f"{label} {shot} from the {fl} flipper: window {y['trials']} → {x['trials']} flips")); bad = True
+                            elif (x["lo"] > y["hi"] + 0.01 or x["hi"] < y["lo"] - 0.01) and min(x["trials"], y["trials"]) >= 3:
+                                out.append(("WARN", f"{label} {shot} from the {fl} flipper: window moved {y['lo']}–{y['hi']} → {x['lo']}–{x['hi']} s")); bad = True
+                if not bad:
+                    out.append(("OK", f"{label} windows: {n_shots}, none gone or moved"))
     p, po = now.get("play"), (old or {}).get("play")
     if p:
         if p["incidents"]:
@@ -194,6 +213,33 @@ def compare(now, old):
             if k in p["skills"] and p["skills"][k]["seconds_per_ball"] is not None:
                 sk = p["skills"][k]
                 out.append(("NOTE", f"{k}: {sk['seconds_per_ball']} s a ball — {sk['verdict']}"))
+        for shot, (tried, made) in sorted(p.get("aims", {}).items()):
+            if tried >= 5 and made == 0:
+                out.append(("WARN", f"0%-hit aim: {shot} (0/{tried} in advanced/expert)"))
+        unreached = p.get("unreached", [])
+        if unreached:
+            shown = ", ".join(unreached[:8]) + ("…" if len(unreached) > 8 else "")
+            out.append(("NOTE", f"{len(unreached)} objective(s) not reached by advanced/expert: {shown}"))
+        intent = p.get("intent", {})
+        total_intent = sum(intent.get(k, 0) for k in ("goal", "lit", "feeder", "ignored"))
+        if total_intent >= 15:
+            ignored = intent.get("ignored", 0)
+            pct = ignored / total_intent
+            if pct > 0.25:
+                out.append(("WARN", f"high ignored-lit rate: {100 * pct:.0f}% ({ignored}/{total_intent} aimed flips)"))
+            else:
+                out.append(("OK", f"intent: {intent.get('goal', 0)} goal, {intent.get('lit', 0)} lit, "
+                                  f"{intent.get('feeder', 0)} feeder, {ignored} ignored"))
+    r = now.get("rules")
+    if r:
+        if r.get("fail", 0) > 0 or not r.get("done"):
+            details = "; ".join(r.get("failures", [])[:4])
+            msg = f"rules lab: {r.get('pass', 0)} passed, {r.get('fail', 0)} failed"
+            if details:
+                msg += f" ({details})"
+            out.append(("FAIL", msg))
+        else:
+            out.append(("OK", f"rules lab: {r.get('pass', 0)} passed, 0 failed"))
     return out
 
 
@@ -212,31 +258,20 @@ def show(table, checks, summary_path=None):
 
 # ---------------------------------------------------------------- main
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("table", nargs="?")
-    ap.add_argument("--accept", action="store_true", help="save this run as the table's accepted results")
-    ap.add_argument("--only", default="stuck,windows,play", help="which steps: stuck,windows,play")
-    ap.add_argument("--compare", nargs=2, metavar=("NOW", "ACCEPTED"), help="compare two saved summaries; no run")
-    args = ap.parse_args()
-    if args.compare:
-        now, old = (json.load(open(f)) for f in args.compare)
-        sys.exit(show(now.get("table", "?"), compare(now, old)))
-    if not args.table:
-        ap.error("table (greyinvasion, cthulhu, monsoon, lamplight, grandtour, chomp, …)")
-    steps = set(args.only.split(","))
-    env = dict(os.environ)
-    env.setdefault("FAST", "8")
-    drops, games = env.get("DROPS", "80"), env.get("GAMES", "2")
-    env["DROPS"] = drops
+def run_table(table, steps, args, env, games):
     t_start = time.time()
-    summary = dict(table=args.table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), fast=env["FAST"])
+    summary = dict(table=table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), fast=env["FAST"], seed=env["SEED"])
     name = None
-    slug = SLUGS.get(args.table, args.table)
+    slug = SLUGS.get(table, table)
+    run_rules = "rules" in steps and table in RULES_TABLES
+    active_steps = [k for k in ("stuck", "windows", "inlane", "pass", "play") if k in steps] + (["rules"] if run_rules else [])
+    total_steps = len(active_steps)
+    step_idx = 0
     if "stuck" in steps:
-        print("▶ 1/3 the stuck-ball finder", flush=True)
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} the stuck-ball finder", flush=True)
         t0 = time.time()
-        run(["tools/shotlab_run.sh", args.table, "", "", "scatter"], env)
+        run(["tools/shotlab_run.sh", table, "", "", "scatter"], env)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-scatter-*.json", t0)
         if d:
@@ -244,45 +279,128 @@ def main():
         else:
             summary["stuck_error"] = "no scatter result"
     if "windows" in steps:
-        print("▶ 2/3 the shot windows", flush=True)
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} the shot windows", flush=True)
         t0 = time.time()
-        run(["tools/shotlab_run.sh", args.table], env)
+        run(["tools/shotlab_run.sh", table], env)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-2*.json", t0, lambda d: d.get("start", "cradle") == "cradle")
         if d:
             summary["windows"] = windows_summary(d); summary["windows"]["file"] = os.path.basename(f); name = name or d.get("table")
         else:
             summary["windows_error"] = "no Shot Lab result"
-    if "play" in steps:
-        print("▶ 3/3 robot games", flush=True)
+    if "inlane" in steps:
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} the inlane windows", flush=True)
         t0 = time.time()
-        out = run(["tools/playlab_run.sh", args.table, games, "120"], env)
+        run(["tools/shotlab_run.sh", table, "", "", "inlane"], env)
+        env["SKIP_BUILD"] = "1"
+        f, d = newest(f"shotlab-{slug}-inlane-*.json", t0, lambda d: d.get("start") == "inlane")
+        if d:
+            summary["inlane"] = windows_summary(d); summary["inlane"]["file"] = os.path.basename(f); name = name or d.get("table")
+        else:
+            summary["inlane_error"] = "no inlane Shot Lab result"
+    if "pass" in steps:
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} the post-pass windows", flush=True)
+        t0 = time.time()
+        run(["tools/shotlab_run.sh", table, "", "", "pass"], env)
+        env["SKIP_BUILD"] = "1"
+        f, d = newest(f"shotlab-{slug}-pass-*.json", t0, lambda d: d.get("start") == "pass")
+        if d:
+            summary["pass"] = windows_summary(d); summary["pass"]["file"] = os.path.basename(f); name = name or d.get("table")
+        else:
+            summary["pass_error"] = "no pass Shot Lab result"
+    if "play" in steps:
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} robot games (seed {env['SEED']})", flush=True)
+        t0 = time.time()
+        out = run(["tools/playlab_run.sh", table, games, "120"], env)
+        env["SKIP_BUILD"] = "1"
         rep = [l.split("▶ Report: ", 1)[1].strip() for l in out.splitlines() if l.startswith("▶ Report: ")]
         if rep and os.path.isfile(os.path.join(ROOT, rep[-1])):
             d = json.load(open(os.path.join(ROOT, rep[-1])))
             summary["play"] = play_summary(d); summary["play"]["file"] = os.path.basename(rep[-1]); name = name or d.get("table")
         else:
             summary["play_error"] = "no Play Lab report"
+    if run_rules:
+        step_idx += 1
+        print(f"▶ {step_idx}/{total_steps} rules lab", flush=True)
+        out = run(["tools/shotlab_run.sh", table, "ruleslab"], env)
+        env["SKIP_BUILD"] = "1"
+        passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
+        fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
+        done = any(l.startswith("RULES DONE ") for l in out.splitlines())
+        summary["rules"] = {"pass": passes, "fail": len(fails), "done": done, "failures": fails}
     summary["table_name"] = name
     summary["minutes"] = round((time.time() - t_start) / 60, 1)
-    path = os.path.join(ROOT, "ShotLab", f"health-{args.table}-{summary['date']}.json")
+    path = os.path.join(ROOT, "ShotLab", f"health-{table}-{summary['date']}.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     json.dump(summary, open(path, "w"), indent=1)
-    acc_path = os.path.join(ACCEPTED, args.table + ".json")
+    acc_path = os.path.join(ACCEPTED, table + ".json")
     old = json.load(open(acc_path)) if os.path.isfile(acc_path) else None
     checks = compare(summary, old)
-    for k in ("stuck_error", "windows_error", "play_error"):
+    for k in ("stuck_error", "windows_error", "inlane_error", "pass_error", "play_error"):
         if k in summary:
             checks.append(("FAIL", f"{k.split('_')[0]} step produced nothing: {summary[k]}"))
-    rc = show(name or args.table, checks, path)
+    rc = show(name or table, checks, path)
     print(f"  took {summary['minutes']} min" + ("" if old else " · no accepted results yet: rerun with --accept to save these"))
-    if args.accept and any(k in summary for k in ("stuck_error", "windows_error", "play_error")):
+    if args.accept and any(k in summary for k in ("stuck_error", "windows_error", "inlane_error", "pass_error", "play_error")):
         print("  NOT accepted: a step produced nothing (an incomplete reference would hide later problems)")
     elif args.accept:
         os.makedirs(ACCEPTED, exist_ok=True)
         json.dump(summary, open(acc_path, "w"), indent=1)
         print(f"  accepted → {os.path.relpath(acc_path, ROOT)}")
-    sys.exit(rc)
+    return rc, name or table, checks, summary["minutes"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("table", nargs="?")
+    ap.add_argument("--all", action="store_true", help="run health checks on all 8 tables")
+    ap.add_argument("--accept", action="store_true", help="save this run as the table's accepted results")
+    ap.add_argument("--only", default="stuck,windows,play,rules", help="which steps: stuck,windows,inlane,pass,play,rules")
+    ap.add_argument("--all-windows", action="store_true", help="include inlane and pass sweeps in addition to default steps")
+    ap.add_argument("--refresh", action="store_true", help="run lab_refresh.py first to refresh sweeps and generated Swift tables")
+    ap.add_argument("--compare", nargs=2, metavar=("NOW", "ACCEPTED"), help="compare two saved summaries; no run")
+    args = ap.parse_args()
+    if args.compare:
+        now, old = (json.load(open(f)) for f in args.compare)
+        sys.exit(show(now.get("table", "?"), compare(now, old)))
+    if args.all or args.table == "all":
+        tables = list(ALL_TABLES)
+    elif args.table:
+        tables = [args.table]
+    else:
+        ap.error("table (greyinvasion, cthulhu, monsoon, lamplight, grandtour, chomp, neon, quest, or --all)")
+    steps = set(args.only.split(","))
+    if args.all_windows:
+        steps |= {"inlane", "pass"}
+    env = dict(os.environ)
+    env.setdefault("FAST", "8")
+    env.setdefault("SEED", "12345")
+    drops, games = env.get("DROPS", "80"), env.get("GAMES", "2")
+    env["DROPS"] = drops
+    if args.refresh:
+        print("▶ Refreshing calibrations via tools/lab_refresh.py", flush=True)
+        refresh_arg = "--all" if len(tables) > 1 else tables[0]
+        rc = subprocess.call([sys.executable, "tools/lab_refresh.py", refresh_arg], cwd=ROOT, env=env)
+        if rc != 0:
+            sys.exit(rc)
+        env["SKIP_BUILD"] = "1"
+    results = []
+    for idx, table in enumerate(tables, 1):
+        if len(tables) > 1:
+            print(f"\n=== [{idx}/{len(tables)}] Health check · {table} ===", flush=True)
+        results.append(run_table(table, steps, args, env, games))
+    if len(results) > 1:
+        print("\n== Batch health summary ==")
+        for rc, label, checks, mins in results:
+            fails = sum(1 for lv, _ in checks if lv == "FAIL")
+            warns = sum(1 for lv, _ in checks if lv == "WARN")
+            status = "FAILED" if fails else "WARN" if warns else "PASSED"
+            print(f"  {label:20} {status:6}  ({fails} failed, {warns} warnings, {mins} min)")
+    sys.exit(1 if any(r[0] != 0 for r in results) else 0)
 
 
 if __name__ == "__main__":

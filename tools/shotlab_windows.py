@@ -4,15 +4,24 @@ middle of each band — the numbers a Play Lab host puts in PlayRobotFlipper.sho
 
     python3 tools/shotlab_windows.py ShotLab/shotlab-the-lamplight-2026-10-17T02-41-51Z.json [--shot fireplace]
     python3 tools/shotlab_windows.py ShotLab/shotlab-….json --map map.svg [--art table.png --art-rect -40 -75 680 1405]
+    python3 tools/shotlab_windows.py --swift [--dir ShotLab] [--out GreyInvasionPinball/PlayLabWindows.swift] [--min-trials 3]
 
 Plan 2 round 17, `--map`: a window map — per pass and flipper, one ray per trial from where the ball was at the flip
 through its first 60 pt off the flipper, out to the table edge, coloured by outcome (needs a Shot Lab run made after
 round 17: the trials carry `flipPoint` and `launch`).
 """
 import collections
+import glob
 import html
 import json
+import os
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_OUT = os.path.join(ROOT, "GreyInvasionPinball", "PlayLabWindows.swift")
+DEFAULT_DIR = os.path.join(ROOT, "ShotLab")
+FLIPPER_ORDER = ["left", "right", "upper", "loft", "pier"]
+SKIP_TAGS = ("-scatter-", "-hold-", "-holdfast-", "-drop-", "-odds")
 
 MAP_COLORS = {"none": "#5c5c5c", "drain": "#d1403a", "launched": "#e0a63a", "cradled": "#7fd17f", "pass": "#c08cff"}
 MAP_PALETTE = ["#4fc3f7", "#ffd54f", "#81c784", "#ff8a65", "#ba68c8", "#4db6ac", "#f06292", "#aed581", "#9575cd",
@@ -43,8 +52,7 @@ def window_map(d, out_path, art=None, rect=(-40, -75, 680, 1405)):
         return False
     passes = [(lbl, lo, hi) for lbl, lo, hi in (("120 Hz", 0, 12), ("60 Hz", 12, 99))
               if any(lo <= t["physicsStepMs"] < hi for t in trials)]
-    order = ["left", "right", "upper", "loft"]
-    flippers = sorted({t["flipper"] for t in trials}, key=lambda f: order.index(f) if f in order else 9)
+    flippers = sorted({t["flipper"] for t in trials}, key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9)
     shots = sorted({t["outcome"] for t in trials} - set(MAP_COLORS))
     color = dict(MAP_COLORS)
     for i, s in enumerate(shots):
@@ -77,7 +85,7 @@ def window_map(d, out_path, art=None, rect=(-40, -75, 680, 1405)):
                            f'<text x="{lx + 18}" y="{ly - 3}" fill="#ccc">{html.escape(label)}</text>')
                 lx += 30 + 13 * len(label)
             # misses first, so the made shots draw on top
-            for t in sorted(tt, key=lambda t: t["outcome"] in ("none", "drain")) [::-1]:
+            for t in sorted(tt, key=lambda t: t["outcome"] in ("none", "drain"))[::-1]:
                 fx, fy = t["flipPoint"]
                 lx1, ly1 = t["launch"][0], t["launch"][1]
                 ex, ey = ray_end(fx, fy, lx1, ly1)
@@ -119,8 +127,319 @@ def bands(trials):
     return merged
 
 
+def best_delays(pass_trials, min_trials=1):
+    """Per flipper: [(shot, mid_delay)] for the widest qualifying band of each made shot."""
+    out = {}
+    for fl in sorted({t["flipper"] for t in pass_trials},
+                     key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
+        tt = [t for t in pass_trials if t["flipper"] == fl]
+        mids = collections.defaultdict(list)
+        for a, b, o, n in bands(tt):
+            if o in ("none", "invalid", "drain") or "/" in o or n < min_trials:
+                continue
+            mids[o].append((n, (a + b) / 2, b - a))
+        if mids:
+            best = {k: round(max(v)[1], 3) for k, v in mids.items()}
+            out[fl] = sorted(best.items(), key=lambda kv: kv[1])
+    return out
+
+
+def best_inlanes(pass_trials, min_trials=1):
+    """Per flipper: [(shot, lo, hi)] of flipAlong distances for the widest qualifying band of each made shot."""
+    out = {}
+    for fl in sorted({t["flipper"] for t in pass_trials},
+                     key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
+        tt = [t for t in pass_trials if t["flipper"] == fl]
+        mids = collections.defaultdict(list)
+        for a, b, o, n in bands(tt):
+            if o in ("none", "invalid", "drain") or "/" in o or n < min_trials:
+                continue
+            mids[o].append((n, a, b))
+        entries = []
+        for o, cand in mids.items():
+            _, a, b = max(cand)
+            alongs = [t["flipAlong"] for t in tt
+                      if a <= round(t["plannedDelay"], 3) <= b and t["outcome"] == o and "flipAlong" in t]
+            if alongs:
+                lo, hi = round(min(alongs), 1), round(max(alongs), 1)
+                if hi > lo:
+                    entries.append((o, lo, hi))
+        if entries:
+            out[fl] = sorted(entries, key=lambda x: x[1])
+    return out
+
+
+def best_pass(pass_trials, min_trials=1):
+    """Per flipper: midpoint delay of the widest qualifying 'pass' band."""
+    out = {}
+    for fl in sorted({t["flipper"] for t in pass_trials},
+                     key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
+        tt = [t for t in pass_trials if t["flipper"] == fl]
+        cands = []
+        for a, b, o, n in bands(tt):
+            if o == "pass" and n >= min_trials:
+                cands.append((n, (a + b) / 2, b - a))
+        if cands:
+            out[fl] = round(max(cands)[1], 3)
+    return out
+
+
+DEFAULT_SKILL_PLUNGE = {
+    "Grey Invasion": {"1": 0.65, "2": 0.63},
+    "Monsoon": {"1": 0.65, "2": 0.63},
+    "Cthulhu Rising": {"1": 0.65, "2": 0.63},
+    "Chomp": {"skillShot": 0.08},
+}
+
+
+def best_plunge_bands(plunges):
+    """From a list of PlayPlunge dicts, return {lane_or_skillShot_str: midpoint_power}."""
+    by_power = collections.defaultdict(list)
+    for pl in plunges:
+        by_power[round(float(pl["power"]), 3)].append(pl)
+    powers = sorted(by_power)
+    if not powers:
+        return {}
+    out = {}
+    lanes = sorted({pl["lane"] for pl in plunges if pl.get("lane", -1) >= 0})
+    for lane in lanes:
+        cands = []
+        run = []
+        for p in powers + [None]:
+            pls = by_power[p] if p is not None else []
+            hit = p is not None and sum(1 for pl in pls if pl.get("lane") == lane) * 2 >= len(pls)
+            if hit:
+                run.append(p)
+            elif run:
+                cands.append((len(run), (run[0] + run[-1]) / 2))
+                run = []
+        if cands:
+            out[str(lane)] = round(max(cands)[1], 3)
+    # Also check skillShot flag directly (e.g., Chomp where skillShot is a bumper hit rather than a top lane)
+    cands = []
+    run = []
+    for p in powers + [None]:
+        pls = by_power[p] if p is not None else []
+        hit = p is not None and sum(1 for pl in pls if pl.get("skillShot")) * 2 >= len(pls)
+        if hit:
+            run.append(p)
+        elif run:
+            cands.append((len(run), (run[0] + run[-1]) / 2))
+            run = []
+    if cands:
+        out["skillShot"] = round(max(cands)[1], 3)
+    return out
+
+
+def generate_swift(shotlab_dir, out_path, min_trials=3):
+    latest = {}  # (table, start) -> (date, path, data)
+    for path in sorted(glob.glob(os.path.join(shotlab_dir, "shotlab-*.json"))):
+        name = os.path.basename(path)
+        if any(tag in name for tag in SKIP_TAGS):
+            continue
+        try:
+            with open(path) as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        table = d.get("table", "")
+        if not table or " (" in table or d.get("overrides") or not d.get("trials"):
+            continue
+        start = d.get("start", "cradle")
+        if start not in ("cradle", "inlane", "pass"):
+            continue
+        key = (table, start)
+        stamp = str(d.get("date", ""))
+        if key not in latest or stamp >= latest[key][0]:
+            latest[key] = (stamp, path, d)
+
+    # Also scan playlab-*.json for plunge sweeps
+    latest_plunge = {}  # table -> (date, data)
+    for path in sorted(glob.glob(os.path.join(shotlab_dir, "playlab-*.json"))):
+        try:
+            with open(path) as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        table = d.get("table", "")
+        if not table or " (" in table or (d.get("build") or {}).get("overrides"):
+            continue
+        games = d.get("games", [])
+        if not any(g.get("plunges") for g in games):
+            continue
+        stamp = str(d.get("date", ""))
+        if table not in latest_plunge or stamp >= latest_plunge[table][0]:
+            latest_plunge[table] = (stamp, d)
+
+    shots_120, shots_60, inlane_120, inlane_60 = {}, {}, {}, {}
+    pass_120, pass_60 = {}, {}
+    plunge_120, plunge_60 = {}, {}
+    tables = sorted({k[0] for k in latest})
+    for table in tables:
+        if (table, "cradle") in latest:
+            trials = latest[(table, "cradle")][2]["trials"]
+            p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
+            p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
+            if p120:
+                d120 = best_delays(p120, min_trials=min_trials)
+                if d120:
+                    shots_120[table] = d120
+            if p60:
+                d60 = best_delays(p60, min_trials=min_trials)
+                if d60:
+                    shots_60[table] = d60
+        if (table, "inlane") in latest:
+            trials = latest[(table, "inlane")][2]["trials"]
+            p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
+            p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
+            if p120:
+                i120 = best_inlanes(p120, min_trials=min_trials)
+                if i120:
+                    inlane_120[table] = i120
+            if p60:
+                i60 = best_inlanes(p60, min_trials=min_trials)
+                if i60:
+                    inlane_60[table] = i60
+        if (table, "pass") in latest:
+            trials = latest[(table, "pass")][2]["trials"]
+            p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
+            p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
+            if p120:
+                ps120 = best_pass(p120, min_trials=min_trials)
+                if ps120:
+                    pass_120[table] = ps120
+            if p60:
+                ps60 = best_pass(p60, min_trials=min_trials)
+                if ps60:
+                    pass_60[table] = ps60
+
+    for table, (_, d) in latest_plunge.items():
+        pls120 = [pl for g in d.get("games", []) if g.get("pass", "hz120") == "hz120" for pl in g.get("plunges", [])]
+        pls60 = [pl for g in d.get("games", []) if g.get("pass") == "hz60" for pl in g.get("plunges", [])]
+        b120 = best_plunge_bands(pls120)
+        b60 = best_plunge_bands(pls60)
+        if b120:
+            plunge_120[table] = b120
+        if b60:
+            plunge_60[table] = b60
+
+    for table, defaults in DEFAULT_SKILL_PLUNGE.items():
+        if table not in plunge_120:
+            plunge_120[table] = dict(defaults)
+
+    def emit_shots(lines, var_name, data):
+        if not data:
+            lines.append(f"    static let {var_name}: [String: [String: [(name: String, delay: Double)]]] = [:]")
+            return
+        lines.append(f"    static let {var_name}: [String: [String: [(name: String, delay: Double)]]] = [")
+        for table in sorted(data):
+            lines.append(f'        "{table}": [')
+            for fl in sorted(data[table], key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
+                pairs = ", ".join(f'("{k}", {v:.3f})' for k, v in data[table][fl])
+                lines.append(f'            "{fl}": [{pairs}],')
+            lines.append("        ],")
+        lines.append("    ]")
+
+    def emit_inlanes(lines, var_name, data):
+        if not data:
+            lines.append(f"    static let {var_name}: [String: [String: [(name: String, lo: CGFloat, hi: CGFloat)]]] = [:]")
+            return
+        lines.append(f"    static let {var_name}: [String: [String: [(name: String, lo: CGFloat, hi: CGFloat)]]] = [")
+        for table in sorted(data):
+            lines.append(f'        "{table}": [')
+            for fl in sorted(data[table], key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
+                triples = ", ".join(f'("{k}", {lo:g}, {hi:g})' for k, lo, hi in data[table][fl])
+                lines.append(f'            "{fl}": [{triples}],')
+            lines.append("        ],")
+        lines.append("    ]")
+
+    def emit_passes(lines, var_name, data):
+        if not data:
+            lines.append(f"    static let {var_name}: [String: [String: Double]] = [:]")
+            return
+        lines.append(f"    static let {var_name}: [String: [String: Double]] = [")
+        for table in sorted(data):
+            pairs = ", ".join(f'"{fl}": {data[table][fl]:.3f}'
+                              for fl in sorted(data[table], key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9))
+            lines.append(f'        "{table}": [{pairs}],')
+        lines.append("    ]")
+
+    def emit_plunges(lines, var_name, data):
+        if not data:
+            lines.append(f"    static let {var_name}: [String: [String: CGFloat]] = [:]")
+            return
+        lines.append(f"    static let {var_name}: [String: [String: CGFloat]] = [")
+        for table in sorted(data):
+            pairs = ", ".join(f'"{k}": {v:g}' for k, v in sorted(data[table].items()))
+            lines.append(f'        "{table}": [{pairs}],')
+        lines.append("    ]")
+
+    lines = [
+        "// GENERATED by tools/shotlab_windows.py --swift — do not edit by hand; run the tool again.",
+        "// Per table and flipper: 120 Hz / 60 Hz cradle shot delays (seconds), inlane flipAlong ranges (points),",
+        "// post-pass delays (seconds), and skill-plunge powers.",
+        "#if DEBUG",
+        "import Foundation",
+        "import CoreGraphics",
+        "",
+        "nonisolated enum PlayLabWindows {",
+    ]
+    emit_shots(lines, "shots", shots_120)
+    lines.append("")
+    emit_shots(lines, "shots60", shots_60)
+    lines.append("")
+    emit_inlanes(lines, "inlane", inlane_120)
+    lines.append("")
+    emit_inlanes(lines, "inlane60", inlane_60)
+    lines.append("")
+    emit_passes(lines, "passDelay", pass_120)
+    lines.append("")
+    emit_passes(lines, "passDelay60", pass_60)
+    lines.append("")
+    emit_plunges(lines, "skillPlunge", plunge_120)
+    lines.append("")
+    emit_plunges(lines, "skillPlunge60", plunge_60)
+    lines += [
+        "",
+        "    static func shots(table: String, flipper: String, sixty: Bool) -> [(name: String, delay: Double)] {",
+        "        let primary = (sixty ? shots60[table]?[flipper] : nil) ?? []",
+        "        return primary.isEmpty ? (shots[table]?[flipper] ?? []) : primary",
+        "    }",
+        "",
+        "    static func inlane(table: String, flipper: String, sixty: Bool) -> [(name: String, lo: CGFloat, hi: CGFloat)] {",
+        "        (sixty ? inlane60[table]?[flipper] : inlane[table]?[flipper]) ?? []",
+        "    }",
+        "",
+        "    static func passDelay(table: String, flipper: String, sixty: Bool) -> Double? {",
+        "        if sixty, let d = passDelay60[table]?[flipper] { return d }",
+        "        return passDelay[table]?[flipper]",
+        "    }",
+        "",
+        "    static func skillPlunge(table: String, lane: String, sixty: Bool) -> CGFloat? {",
+        "        if sixty, let p = skillPlunge60[table]?[lane] { return p }",
+        "        return skillPlunge[table]?[lane]",
+        "    }",
+        "",
+        "    static func skillPlunge(table: String, lane: Int?, sixty: Bool) -> CGFloat? {",
+        "        guard let lane else { return nil }",
+        "        return skillPlunge(table: table, lane: String(lane), sixty: sixty)",
+        "    }",
+        "}",
+        "#endif",
+        "",
+    ]
+    with open(out_path, "w") as f:
+        f.write("\n".join(lines))
+    print(f"wrote {os.path.relpath(out_path, ROOT)} ({len(tables)} tables)")
+
+
 def main():
     argv = sys.argv[1:]
+    def flag(name):
+        if name not in argv:
+            return False
+        argv.remove(name)
+        return True
     def opt(name, n=1):
         if name not in argv:
             return None
@@ -128,10 +447,17 @@ def main():
         vals = argv[i + 1:i + 1 + n]
         del argv[i:i + 1 + n]
         return vals if n > 1 else vals[0]
+    swift = flag("--swift")
+    swift_dir = opt("--dir") or DEFAULT_DIR
+    swift_out = opt("--out") or DEFAULT_OUT
+    min_trials = int(opt("--min-trials") or 3)
     only = opt("--shot")
     map_out = opt("--map")
     art = opt("--art")
     rect = opt("--art-rect", 4)
+    if swift:
+        generate_swift(swift_dir, swift_out, min_trials=min_trials)
+        return
     args = [a for a in argv if not a.startswith("--")]
     d = json.load(open(args[0]))
     if d.get("overrides"):          # plan 2 round 18: a what-if run
@@ -147,7 +473,7 @@ def main():
         if not pass_trials:
             continue
         print(f"\n== {label} pass ({min(t['physicsStepMs'] for t in pass_trials):.1f}–{max(t['physicsStepMs'] for t in pass_trials):.1f} ms steps)")
-        for fl in sorted({t["flipper"] for t in pass_trials}, key=lambda f: ["left", "right", "upper", "loft"].index(f) if f in ("left", "right", "upper", "loft") else 9):
+        for fl in sorted({t["flipper"] for t in pass_trials}, key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
             tt = [t for t in pass_trials if t["flipper"] == fl]
             if not tt:
                 continue

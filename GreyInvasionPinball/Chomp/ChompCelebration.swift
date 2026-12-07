@@ -9,6 +9,9 @@
 // jackpots stay lit; when it drains to one ball the game ends, with the end-of-ball bonus one last time. Not built yet:
 // the other perks (fireworks, bounty hunts, Say Ah!) and the regular celebration multiballs. The massive super's
 // value isn't given: here the super × 2 (p).
+// M6 v2: the regular CELEBRATION multiball (after a rival shark is captured) plays here too: the same green jackpots
+// and supers with the same game-long jackpot value, no new balls, no perks, and its end doesn't end the game; each
+// bounty collected adds +1x to SUPER CELEBRATION's super jackpot multiplier (rulesheet).
 import Foundation
 
 @MainActor
@@ -17,7 +20,7 @@ final class ChompCelebration {
         case score(Int, String?)
         case note(String)
         case startMultiball(Int)
-        case multiballOver
+        case multiballOver(endsGame: Bool)
     }
 
     static let title = "SUPER CELEBRATION"
@@ -34,17 +37,34 @@ final class ChompCelebration {
     private(set) var bumperPerk = false
     private(set) var stayLit = false
     private(set) var total = 0
+    /// M6 v2: false = the regular celebration after a capture.
+    private(set) var superMode = false
+    /// M6 v2: rival-shark bounties collected this game (+1x each to the super's multiplier in SUPER CELEBRATION).
+    var bounties = 0
+    var superActive: Bool { active && superMode }
 
     var jackpotValue: Int { Self.jackpotBase + Self.jackpotStep * jackpotsScored }
     private var unlit: Int { ChompShot.beach.count - lit.count }
     var superLit: Bool { active && unlit >= 2 }
     var massiveLit: Bool { active && lit.isEmpty }
 
-    func newGame() { active = false; lit = []; jackpotsScored = 0; total = 0; bumperPerk = false; stayLit = false }
+    func newGame() { active = false; lit = []; jackpotsScored = 0; total = 0; bumperPerk = false; stayLit = false; superMode = false; bounties = 0 }
+
+    /// M6 v2: the regular celebration multiball — the balls already in play (the bounty multiball's).
+    func startRegular() -> [Effect] {
+        active = true
+        superMode = false
+        lit = Set(ChompShot.beach)
+        bumperPerk = false
+        stayLit = false
+        total = 0
+        return [.score(0, "CELEBRATION MULTIBALL · GREEN JACKPOTS")]
+    }
 
     /// `rescuePlayed` / `searchPlayed`: the perks earned from the two beach multiballs this game.
     func start(rescuePlayed: Bool, searchPlayed: Bool) -> [Effect] {
         active = true
+        superMode = true
         lit = Set(ChompShot.beach)
         bumperPerk = rescuePlayed
         stayLit = searchPlayed
@@ -69,17 +89,19 @@ final class ChompCelebration {
         }
         guard s == .boat else { return [] }
         if massiveLit {
-            let pay = jackpotValue * (unlit + 1) * Self.massiveFactor
+            let pay = jackpotValue * (unlit + 1 + bonusX) * Self.massiveFactor
             total += pay
             lit = Set(ChompShot.beach)
             return [.score(pay, "MASSIVE SUPER JACKPOT · \(ChompCameos.millions(pay))")]
         }
         guard superLit else { return [] }
-        let pay = jackpotValue * (unlit + 1)
+        let pay = jackpotValue * (unlit + 1 + bonusX)
         total += pay
         if let back = ChompShot.beach.filter({ !lit.contains($0) }).randomElement() { lit.insert(back) }
         return [.score(pay, "SUPER JACKPOT · \(ChompCameos.millions(pay))")]
     }
+
+    private var bonusX: Int { superMode ? bounties : 0 }
 
     /// The Rescue perk: every pop bumper hit scores 10M.
     func bumperHit() -> [Effect] {
@@ -92,7 +114,8 @@ final class ChompCelebration {
         guard active else { return [] }
         active = false
         lit = []
-        return [.multiballOver, .score(0, "THE CREW HEADS HOME · \(ChompCameos.millions(total))")]
+        if !superMode { return [.multiballOver(endsGame: false), .score(0, "CELEBRATION OVER · \(ChompCameos.millions(total))")] }
+        return [.multiballOver(endsGame: true), .score(0, "THE CREW HEADS HOME · \(ChompCameos.millions(total))")]
     }
 
     /// Lamp state for a shot: green = a jackpot, gold = the super / massive super at the boat.
@@ -106,7 +129,7 @@ final class ChompCelebration {
 
     func statusText() -> String? {
         guard active else { return nil }
-        let sj = massiveLit ? " · MASSIVE SUPER AT THE BOAT" : superLit ? " · SUPER \(ChompCameos.millions(jackpotValue * (unlit + 1)))" : ""
-        return "\(Self.title) · JACKPOT \(ChompCameos.millions(jackpotValue))" + sj
+        let sj = massiveLit ? " · MASSIVE SUPER AT THE BOAT" : superLit ? " · SUPER \(ChompCameos.millions(jackpotValue * (unlit + 1 + bonusX)))" : ""
+        return "\(superMode ? Self.title : "CELEBRATION") · JACKPOT \(ChompCameos.millions(jackpotValue))" + sj
     }
 }

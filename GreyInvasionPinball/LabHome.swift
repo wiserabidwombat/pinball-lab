@@ -6,7 +6,7 @@ import Foundation
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
 enum LabTable: String, CaseIterable, Identifiable {
-    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive
+    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return 8
         case .quest: return 9
         case .alive: return 10
+        case .naturalist: return 11
         }
     }
 
@@ -37,6 +38,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return "Neon Labyrinth"
         case .quest: return "Quest & Flipper"
         case .alive: return "9 to Alive"
+        case .naturalist: return "The Naturalist"
         }
     }
 
@@ -52,6 +54,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return "Nov 2026 · table eight"
         case .quest: return "Nov 2026 · table nine"
         case .alive: return "Nov 2026 · table ten"
+        case .naturalist: return "Nov 2026 · table eleven"
         }
     }
 
@@ -77,6 +80,8 @@ enum LabTable: String, CaseIterable, Identifiable {
             return "A pixel-art fantasy roguelite. Fight the Haunted Forest's monsters, search for loot and choose when to leave. Drains cost HP. Being built now."
         case .alive:
             return "Goofy office zombies are climbing the tower. Solve each floor to reach the stairs and climb to the roof before the horde catches up. Being built now."
+        case .naturalist:
+            return "A field station where four habitats meet. Lure strange creatures out, stun them and catch them for your field journal. Being built now."
         }
     }
 
@@ -93,6 +98,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return ["A maze of tables", "One-screen cells", "In progress"]
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
+        case .naturalist: return ["Four habitats", "Catch creatures", "Field journal", "In progress"]
         }
     }
 
@@ -108,6 +114,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return Color(red: 0.10, green: 0.85, blue: 1.0)
         case .quest: return Color(red: 1.0, green: 0.72, blue: 0.30)
         case .alive: return Color(red: 0.65, green: 0.79, blue: 0.34)
+        case .naturalist: return Color(red: 0.56, green: 0.80, blue: 0.46)
         }
     }
 
@@ -124,6 +131,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return nil                      // grey box until the art milestone
         case .quest: return nil                     // grey box until the art milestone
         case .alive: return nil                     // grey box until the art milestone
+        case .naturalist: return nil                // grey box until the art milestone
         }
     }
 
@@ -148,6 +156,7 @@ struct PinballLabRoot: View {
         case "neon": return .neon                    // Table 08 (opens the table; no labs yet)
         case "quest": return .quest                  // Table 09 (opens the table; no labs yet)
         case "alive": return .alive                  // Table 10 (opens the table; -playlab / -shotlab alive start the labs)
+        case "naturalist": return .naturalist        // Table 11 (opens the table; no labs yet)
         default: return nil
         }
         #else
@@ -178,6 +187,8 @@ struct PinballLabRoot: View {
                 QfTableView(onExit: { playing = nil })
             case .some(.alive):
                 NtaTableView(onExit: { playing = nil })
+            case .some(.naturalist):
+                NatTableView(onExit: { playing = nil })
             case .none:
                 LabHomeView { table in playing = table }
             }

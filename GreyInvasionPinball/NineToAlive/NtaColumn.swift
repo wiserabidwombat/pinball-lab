@@ -5,16 +5,32 @@
 // a drain on the Lobby or into a floor the horde holds costs a ball, and the next ball comes up on the same floor with
 // the horde knocked back one. Above the horde a drain drops the ball one floor.
 // The run's real column (Lobby, six shuffled floors, Roof) comes as the floors are built.
+// T10 Roof round 2: the top floor is the Roof (NtaRoofRoom); the floors under it are still Lobbies.
 import CoreGraphics
+import Foundation
 
 @MainActor
 enum NtaColumn {
     /// How many floors a run has.
     static let floorCount = 8
 
+    /// T10 Roof round 2 (DEBUG labs): `-ntaRoofOnly` plays a column of just the Roof, so the Play Lab robot can play
+    /// HELP, the helicopter and the ladder without climbing seven floors. Always false in release builds.
+    #if DEBUG
+    static let roofOnly = ProcessInfo.processInfo.arguments.contains("-ntaRoofOnly")
+    #else
+    static let roofOnly = false
+    #endif
+
     static func test(horde: NtaHorde) -> NlColumn {
         var column = NlColumn(makeRooms: {
-                                  (0..<floorCount).map { _ in
+                                  // T10 Roof round 2: the top floor is the Roof.
+                                  (0..<(roofOnly ? 1 : floorCount)).map { i -> NlRoom in
+                                      if roofOnly || i == floorCount - 1 {
+                                          let roof = NtaRoofRoom()
+                                          roof.horde = horde
+                                          return roof
+                                      }
                                       let room = NtaLobbyRoom()
                                       room.horde = horde
                                       return room

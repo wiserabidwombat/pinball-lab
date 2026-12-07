@@ -2722,24 +2722,24 @@ extension LmpTableScene: PlayLabHost {
                                  // 2026-10-26: mail 0.486 → 0.467 (120 Hz) and 0.445 → 0.450 (60 Hz), the mail hits in the
                                  // 10-26 Shot Labs (2026-10-26T15-20 and the books-down 16-23); 0.486 was 19 ms late, the
                                  // robot's "1/18 mail aims" at 120 Hz.
-                                 shots: [("bookTarget", 0.322), ("fireplace", 0.307), ("ramp", 0.441), ("mail", 0.467),
-                                         ("rightLoop", 0.502)],
-                                 shots60: [("bookTarget", 0.333), ("fireplace", 0.325), ("ramp", 0.425), ("mail", 0.450),
-                                           ("rightLoop", 0.490)],
-                                 // Round 9b: inlane feeds (shotlab-the-lamplight-inlane-2026-10-27T21-30-34Z): the shot a flip
-                                 // makes with the ball this far (pt) from the pivot. Thin here: the Lamplight's feeds scatter
-                                 // (mail by the side route at many spots). The 60 Hz bookTarget (the crook) is left out.
-                                 inlane: [("ramp", 30, 38), ("mail", 61, 65)],
-                                 inlane60: [("mail", 32, 37), ("cat", 40, 44), ("fireplace", 61, 67)]),
+                                 shots: PlayLabWindows.shots(table: "The Lamplight", flipper: "left", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "The Lamplight", flipper: "left", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "The Lamplight", flipper: "left", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "The Lamplight", flipper: "left", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "The Lamplight", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "The Lamplight", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: LmpTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 shots: [("bookTarget", 0.322), ("fireplace", 0.307), ("kettle", 0.433), ("leftLoop", 0.494)],
-                                 shots60: [("bookTarget", 0.334), ("fireplace", 0.325), ("kettle", 0.416), ("leftLoop", 0.459)],
-                                 inlane: [("kettle", 30, 45), ("leftLoop", 48, 56)],
-                                 inlane60: [("mail", 32, 38), ("leftLoop", 40, 46)]),
+                                 shots: PlayLabWindows.shots(table: "The Lamplight", flipper: "right", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "The Lamplight", flipper: "right", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "The Lamplight", flipper: "right", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "The Lamplight", flipper: "right", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "The Lamplight", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "The Lamplight", flipper: "right", sixty: true)),
                 PlayRobotFlipper(name: "loft", pivot: specs[2].pivot, length: LmpTableLayout.loftFlipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[2].cradle, rightButton: true, upper: true,
-                                 shots: [("windowSeat", 0.345)], shots60: [("windowSeat", 0.332)])]
+                                 shots: PlayLabWindows.shots(table: "The Lamplight", flipper: "loft", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "The Lamplight", flipper: "loft", sixty: true))]
     }
 
     /// The cozy pieces rotate: 3 of them per game, a different three each time (one rotation per piece).
@@ -2792,7 +2792,8 @@ extension LmpTableScene: PlayLabHost {
         }
         let view = PlayRobotView(now: now, balls: balls.map { b in
             PlayRobotView.Ball(position: b.position, velocity: b.physicsBody?.velocity ?? .zero, isUpper: b.isUpper,
-                               isHeld: b.heldIn != nil || b.ride != nil, onPlunger: isOnPlunger(b))
+                               isHeld: b.heldIn != nil || b.ride != nil, onPlunger: isOnPlunger(b),
+                               id: ObjectIdentifier(b).hashValue)
         }, wanted: robotWanted())
         guard let cmd = lab.frame(view) else { return }
         if let direction = cmd.nudge { applyNudge(direction) }       // round 8b: the robot nudges

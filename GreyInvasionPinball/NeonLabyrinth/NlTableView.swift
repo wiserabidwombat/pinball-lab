@@ -13,6 +13,9 @@ struct NlTableView: View {
     @State private var scene: NlTableScene
     @State private var screen: Screen = .menu
     @State private var isPaused = false
+    #if DEBUG
+    @State private var debugGrid = NlColumn.neonGridSize     // T8 M7 v3: the DEBUG next-maze size switch
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
     /// Neon cyan, the table's accent (route / neutral in its colour language).
@@ -313,6 +316,27 @@ struct NlTableView: View {
                     }
                 }
             }
+            // T8 M7 v3: the next maze's size (saved; 3 × 3 locks 4 × 4 again). Applies from the next maze built: at
+            // game over, or behind the Menu.
+            HStack(spacing: 6) {
+                Text("NEXT MAZE")
+                    .font(.orbitron(11, .bold))
+                    .foregroundStyle(.white.opacity(0.6))
+                ForEach([3, 4], id: \.self) { n in
+                    Button {
+                        NlColumn.setNeonGridSize(n)
+                        debugGrid = n
+                    } label: {
+                        Text("\(n)×\(n)")
+                            .font(.orbitron(13, .bold))
+                            .frame(width: 52, height: 36)
+                            .background(.white.opacity(debugGrid == n ? 0.35 : 0.12), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                }
+            }
+            .padding(.top, 4)
         }
         .padding(.top, 6)
     }

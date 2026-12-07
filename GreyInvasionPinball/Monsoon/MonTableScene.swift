@@ -837,6 +837,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         award(MonPoints.rampShot)
         rampHaptic.impactOccurred()
         sfx(.helix)
+        #if DEBUG
+        playLab?.objective("helix", now: gameTime)
+        #endif
         showBanner("HELIX")
         lamps.play(.sweep, at: gameTime)            // placeholder trigger (M8: Monsoon / Superbloom start)
         shotEvent("helix")
@@ -908,6 +911,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         if let cap = captive, cap.reachedTop(at: now, length: MonTableLayout.captiveLength) {
             award(MonPoints.captiveTop)
             shotEvent("captiveTop")
+            #if DEBUG
+            playLab?.objective("captiveTop", now: gameTime)
+            #endif
             if superbloomOn { bloomShot(at: cap.ball.convert(.zero, to: self)) }
             paintWash(.saguaros, units: 1, at: cap.ball.convert(.zero, to: self))
             showBanner("CAPTIVE BALL")
@@ -1103,6 +1109,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
             setSkillLane(nil)
             if hit {
                 game.add(MonPoints.skillShot)
+                #if DEBUG
+                playLab?.objective("skillShot", now: gameTime)
+                #endif
                 rampHaptic.impactOccurred()
                 Effects.burst(in: self, at: lane.position, color: SKColor(red: 1.0, green: 0.82, blue: 0.45, alpha: 1),
                               count: 30, speed: 260, lifetime: 0.7)
@@ -1125,7 +1134,13 @@ final class MonTableScene: SKScene, RendererHostedScene {
         if complete {
             rampHaptic.impactOccurred()
             lanesResetAt = now + 0.6
+            #if DEBUG
+            playLab?.objective("lanesComplete", now: gameTime)
+            #endif
             if game.raiseMultiplier() {
+                #if DEBUG
+                playLab?.objective("multiplier", now: gameTime)
+                #endif
                 showBanner("\(game.multiplier)X")
                 sfx(.lanesComplete)
             } else {
@@ -1330,6 +1345,12 @@ final class MonTableScene: SKScene, RendererHostedScene {
         if units >= 0.5 { award(MonPoints.wash * cycle); sfx(.wash) }
         guard regionUnits[region.rawValue] >= need - 0.001 else { return }
         paintedRegions.insert(region)
+        #if DEBUG
+        if let obj = ([MonRegion.sky: "skyPainted", .mesas: "mesasPainted", .saguaros: "saguarosPainted",
+                       .arroyo: "arroyoPainted", .desert: "desertPainted"])[region] {
+            playLab?.objective(obj, now: gameTime)
+        }
+        #endif
         paint.fill(region, to: 1)
         paintSplash(region, at: point, size: 1, big: true)
         award(MonPoints.regionPainted * cycle)
@@ -1343,6 +1364,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         if paintedRegions.count >= monsoonNextAt, !monsoonLit, !monsoonOn, !superbloomLit,
            paintedRegions.count < 5 || wildflowers < MonTableLayout.wildflowersNeeded {
             monsoonLit = true
+            #if DEBUG
+            playLab?.objective("monsoonLit", now: gameTime)
+            #endif
             showBanner("MONSOON IS LIT · SHOOT THE ARROYO")
             sfx(.monsoonLit)
             lamps.play(.sweep, at: gameTime)
@@ -1393,6 +1417,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         multiballSaveUntil = gameTime + MonTableLayout.monsoonBallSaveSeconds
         setDiverter(toHelix: true)
         rain.particleBirthRate = MonTableLayout.monsoonRainRate     // M10 v4: heavier (was 140)
+        #if DEBUG
+        playLab?.objective("monsoon", now: gameTime)
+        #endif
         showBanner("MONSOON!")
         sfx(.monsoonStart)
         lamps.play(.sweep, at: gameTime)
@@ -1444,6 +1471,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         let spot = paint.randomPoint(in: .desert) ?? point
         paint.addWash(at: spot, region: .desert, amount: 0.08)
         sfx(.jackpot)
+        #if DEBUG
+        playLab?.objective("wildflower", now: gameTime)
+        #endif
         showBanner("\(name) JACKPOT · WILDFLOWERS \(min(wildflowers, MonTableLayout.wildflowersNeeded))/\(MonTableLayout.wildflowersNeeded)")
         lamps.play(.flash, at: gameTime)
         cameraRig.shake(strength: 5, duration: 0.35)
@@ -1487,6 +1517,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
                 Effects.burst(in: self, at: p, color: Self.wallColor, count: 18, speed: 240, lifetime: 0.4)
                 cameraRig.shake(strength: 3, duration: 0.25)
                 sfx(.kickback)
+                #if DEBUG
+                playLab?.objective("kickback", now: gameTime)
+                #endif
                 showBanner("KICKBACK")
                 return
             }
@@ -1544,6 +1577,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
               wildflowers >= MonTableLayout.wildflowersNeeded else { return false }
         superbloomLit = true
         monsoonLit = false
+        #if DEBUG
+        playLab?.objective("superbloomLit", now: gameTime)
+        #endif
         showBanner("SUPERBLOOM IS LIT · SHOOT THE ARROYO")
         sfx(.superbloomLit)
         lamps.play(.sweep, at: gameTime)
@@ -1561,6 +1597,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         multiballSaveUntil = gameTime + MonTableLayout.superbloomBallSaveSeconds
         setDiverter(toHelix: true)
         petals.particleBirthRate = 45
+        #if DEBUG
+        playLab?.objective("superbloom", now: gameTime)
+        #endif
         showBanner("SUPERBLOOM!")
         sfx(.superbloomStart)
         lamps.play(.sweep, at: gameTime)
@@ -1572,6 +1611,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
     /// A lit shot during Superbloom.
     private func bloomShot(at point: CGPoint) {
         award(MonPoints.bloomShot * cycle)
+        #if DEBUG
+        playLab?.objective("bloom", now: gameTime)
+        #endif
         showBanner("BLOOM \((MonPoints.bloomShot * cycle).formatted())")
         sfx(.bloom)
         Effects.burst(in: self, at: point, color: SKColor(red: 1.0, green: 0.55, blue: 0.80, alpha: 1),
@@ -1581,6 +1623,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
     /// The helix during Superbloom.
     private func superJackpot(at point: CGPoint) {
         award(MonPoints.superJackpot * cycle)
+        #if DEBUG
+        playLab?.objective("superJackpot", now: gameTime)
+        #endif
         showBanner("SUPER JACKPOT \((MonPoints.superJackpot * cycle).formatted())")
         sfx(.superJackpot)
         lamps.play(.flash, at: gameTime)
@@ -1597,6 +1642,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         setDiverter(toHelix: false)
         petals.particleBirthRate = 0
         for region in MonRegion.allCases { paint.fill(region, to: 1) }   // every last corner in color
+        #if DEBUG
+        playLab?.objective("paintingFinished", now: gameTime)
+        #endif
         showBanner("THE PAINTING IS FINISHED")
         sfx(.paintingFinished)
         lamps.play(.flash, at: now)
@@ -1613,6 +1661,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         wildflowers = 0
         monsoonNextAt = 3
         monsoonLit = false
+        #if DEBUG
+        playLab?.objective("newSketch", now: gameTime)
+        #endif
         showBanner("A NEW SKETCH · AWARDS × \(cycle)")
         sfx(.newSketch)
         lamps.play(.sweep, at: gameTime)
@@ -1859,7 +1910,6 @@ final class MonTableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String) {
         #if DEBUG
         playLab?.banner(text)
-        labObjective(forBanner: text)
         #endif
         game.banner = text
         bannerClearAt = gameTime + MonTableLayout.bannerSeconds
@@ -2248,6 +2298,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
                     // Outlane save: used up; the ball comes back, nothing lost.
                     outlaneSaveLit = false
                     game.ballSaved()
+                    #if DEBUG
+                    playLab?.objective("outlaneSave", now: gameTime)
+                    #endif
                     showBanner("OUTLANE SAVE"); sfx(.ballSave)
                     rampHaptic.impactOccurred()
                     nextBallAt = now + 0.8
@@ -2634,26 +2687,28 @@ extension MonTableScene: PlayLabHost {
         let rest = MonTableLayout.flipperRestAngle
         return [PlayRobotFlipper(name: "left", pivot: specs[0].pivot, length: MonTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
-                                 shots: [("arroyo", 0.312), ("mesaRamp", 0.450), ("standup", 0.522)],
-                                 shots60: [("arroyo", 0.407), ("mesaRamp", 0.432), ("standup", 0.501)],
-                                 // Round 9b: inlane feeds (shotlab-monsoon-inlane-2026-10-27T20-18-22Z): the shot a flip
-                                 // makes with the ball this far (pt) from the pivot. The 60 Hz arroyo (the crook) is left out.
-                                 inlane: [("mesaRamp", 32, 49), ("standup", 62, 71)],
-                                 inlane60: [("mesaRamp", 31, 43), ("standup", 55, 75)]),
+                                 shots: PlayLabWindows.shots(table: "Monsoon", flipper: "left", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Monsoon", flipper: "left", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Monsoon", flipper: "left", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Monsoon", flipper: "left", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Monsoon", flipper: "left", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Monsoon", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: MonTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
-                                 shots: [("orbit", 0.492), ("captiveTop", 0.517)],
-                                 shots60: [("arroyo", 0.373), ("orbit", 0.467)],
-                                 inlane: [("orbit", 54, 60)],
-                                 inlane60: [("orbit", 46, 53), ("captiveTop", 55, 59)]),
+                                 shots: PlayLabWindows.shots(table: "Monsoon", flipper: "right", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Monsoon", flipper: "right", sixty: true),
+                                 inlane: PlayLabWindows.inlane(table: "Monsoon", flipper: "right", sixty: false),
+                                 inlane60: PlayLabWindows.inlane(table: "Monsoon", flipper: "right", sixty: true),
+                                 passDelay: PlayLabWindows.passDelay(table: "Monsoon", flipper: "right", sixty: false),
+                                 passDelay60: PlayLabWindows.passDelay(table: "Monsoon", flipper: "right", sixty: true)),
                 // Round 6a (Aaron: the robot never used the upper flipper): back in, with the post-assist Shot Lab
                 // (21-32): from its cradle the one solid window is the raindrop LANES (0.302–0.331 at 120 Hz,
                 // 0.370–0.427 at 60 Hz). Its arroyo/standup bands are 3–5 trials and went 0/38 in run 8 (6b: gone), so
                 // the lanes are its only shot. Listed, it also makes reactive flips and catches.
                 PlayRobotFlipper(name: "upper", pivot: specs[2].pivot, length: MonTableLayout.upperFlipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[2].cradle, rightButton: true, upper: false,
-                                 shots: [("lane", 0.450)],
-                                 shots60: [("lane", 0.398)])]
+                                 shots: PlayLabWindows.shots(table: "Monsoon", flipper: "upper", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Monsoon", flipper: "upper", sixty: true))]
     }
 
     func playLabStartGame(variant: Int) -> String {
@@ -2705,8 +2760,7 @@ extension MonTableScene: PlayLabHost {
         }, wanted: robotWanted(), lanes: lanesResetAt == nil && !rollovers.isEmpty
             ? PlayRobotView.Lanes(xs: rollovers.map { $0.position.x }, y: rollovers[0].position.y, lit: rollovers.map { $0.isLit })
             : nil,
-           // Round 7b: the plunge sweep of 2026-10-24 (both rates): lane 2 at 0.63, lane 1 at 0.65, lane 0 unreachable.
-           skillPlunge: skillLane.flatMap { [1: 0.65, 2: 0.63][$0] })
+           skillPlunge: PlayLabWindows.skillPlunge(table: "Monsoon", lane: skillLane, sixty: lab.robot?.pass == .hz60))
         guard let cmd = lab.frame(view) else { return }
         if let direction = cmd.nudge { applyNudge(direction) }       // round 8b: the robot nudges
         if cmd.left != robotLeft || cmd.right != robotRight {
@@ -2722,6 +2776,41 @@ extension MonTableScene: PlayLabHost {
 
     /// The shots the table wants, most wanted first: what the arrows say (fast-blink before blink), then the shots
     /// worth taking anyway. (The mesa ramp arrow fast-blinks in Monsoon: that flip is the helix jackpot.)
+    var playLabGoals: [PlayGoal]? {
+        var g: [PlayGoal] = []
+        if superbloomOn {
+            g.append(PlayGoal(name: "superbloom", shots: ["mesaRamp", "arroyo", "orbit", "standup", "captiveTop"]))
+            return g
+        }
+        if monsoonOn {
+            g.append(PlayGoal(name: "monsoonJackpot", shots: ["mesaRamp"]))
+            return g
+        }
+        if superbloomLit {
+            g.append(PlayGoal(name: "superbloomLit", shots: ["arroyo"]))
+            return g
+        }
+        if monsoonLit {
+            g.append(PlayGoal(name: "monsoonLit", shots: ["arroyo"]))
+        }
+        var unpainted: [String] = []
+        if !paintedRegions.contains(.mesas) { unpainted.append("mesaRamp") }
+        if !paintedRegions.contains(.arroyo) { unpainted.append("arroyo") }
+        if !paintedRegions.contains(.sky) { unpainted.append("orbit") }
+        if !paintedRegions.contains(.saguaros) {
+            unpainted.append("standup")
+            unpainted.append("captiveTop")
+        }
+        if !unpainted.isEmpty { g.append(PlayGoal(name: "paintRegions", shots: unpainted)) }
+        if lanesResetAt == nil, rollovers.contains(where: { !$0.isLit }) {
+            g.append(PlayGoal(name: "lanes", shots: ["lane"]))
+        }
+        if !kickbackLit, standups.contains(where: { !$0.isLit }) {
+            g.append(PlayGoal(name: "kickback", shots: ["standup"]))
+        }
+        return g
+    }
+
     private func robotWanted() -> [String] {
         let arrows: [(lamp: String, shot: String)] = [("orbit", "orbit"), ("mesaRamp", "mesaRamp"),
                                                       ("saguaros", "standup"), ("captive", "captiveTop"),
@@ -2736,37 +2825,7 @@ extension MonTableScene: PlayLabHost {
         return w
     }
 
-    /// Banners double as the objective record: the first of each per game is what the report shows.
-    fileprivate func labObjective(forBanner text: String) {
-        guard let lab = playLab else { return }
-        let name: String?
-        switch text {
-        case "SKY PAINTED": name = "skyPainted"
-        case "MESAS PAINTED": name = "mesasPainted"
-        case "SAGUAROS PAINTED": name = "saguarosPainted"
-        case "ARROYO PAINTED": name = "arroyoPainted"
-        case "DESERT PAINTED": name = "desertPainted"
-        case "MONSOON IS LIT · SHOOT THE ARROYO": name = "monsoonLit"
-        case "MONSOON!": name = "monsoon"
-        case "SUPERBLOOM IS LIT · SHOOT THE ARROYO": name = "superbloomLit"
-        case "SUPERBLOOM!": name = "superbloom"
-        case "THE PAINTING IS FINISHED": name = "paintingFinished"
-        case "LANES COMPLETE": name = "lanesComplete"
-        case "KICKBACK": name = "kickback"
-        case "OUTLANE SAVE": name = "outlaneSave"
-        case "SKILL SHOT": name = "skillShot"
-        case "CAPTIVE BALL": name = "captiveTop"
-        case "HELIX": name = "helix"
-        default:
-            if text.contains("JACKPOT · WILDFLOWERS") { name = "wildflower" }
-            else if text.hasPrefix("SUPER JACKPOT") { name = "superJackpot" }
-            else if text.hasPrefix("BLOOM ") { name = "bloom" }
-            else if text.hasPrefix("A NEW SKETCH") { name = "newSketch" }
-            else if text.hasSuffix("X"), Int(text.dropLast()) != nil { name = "multiplier" }
-            else { name = nil }
-        }
-        if let name { lab.objective(name, now: gameTime) }
-    }
+
 
     /// At game over (or after the cap) the game is recorded; the next one starts 2 s later.
     fileprivate func checkPlayLabGame(_ now: TimeInterval) {

@@ -95,6 +95,8 @@ fi
 [ -n "${FAST:-}" ] && ARGS+=(-lab-fast "$FAST") && echo "▶ Fast-forward: $FAST steps per frame"
 # The custom skill's profile: CUSTOM="base=advanced,sigma=0.013,catch=0.86" … custom (tools/playlab_calibrate.py prints it).
 [ -n "${CUSTOM:-}" ] && ARGS+=(-playlab-custom "$CUSTOM") && echo "▶ Custom skill: $CUSTOM"
+# Deterministic seed: SEED=42 → reproducible robot RNG (recorded in build.seed).
+[ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
 echo "▶ Launching the Play Lab: ${ARGS[*]} (the app quits by itself when the report is saved)"
 # Round 5: this table's reports only (other tables may be playing on other devices at the same time), and only one
 # written after this launch (a marker file's mtime).

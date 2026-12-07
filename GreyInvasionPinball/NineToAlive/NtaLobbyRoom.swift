@@ -583,11 +583,10 @@ final class NtaLobbyRoom: NlRoom {
     // Inlane: shotlab-alive-inlane-2026-11-25T21-50-52Z, 4 pt bins of the ball's distance from the pivot at the flip.
     // (M3 v2, the first angled-feed run: cradle door 0.362, stairs 0.622, desk 0.734/0.752/0.769; right stairs 0.620,
     // door 0.726; inlane stairs 40–43, deskB 52–55, deskA 56–59, door 52–55.)
-    let leftShots: [(name: String, delay: Double)] = [("door", 0.315), ("stairs", 0.613), ("deskB", 0.710),
-                                                       ("deskA", 0.725), ("deskR", 0.744), ("zombiePam", 0.772)]
-    let rightShots: [(name: String, delay: Double)] = [("stairs", 0.613), ("door", 0.699), ("zombieGary", 0.746)]
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 40, 43), ("deskB", 52, 55)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("stairs", 40, 43), ("door", 52, 55)]
+    let leftShots: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Alive", flipper: "left", sixty: false)
+    let rightShots: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Alive", flipper: "right", sixty: false)
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Alive", flipper: "left", sixty: false)
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Alive", flipper: "right", sixty: false)
 
     /// The door until the stairs open, then the stairs; then the desk targets still needed for the outlane save.
     func robotWanted(saveNeeds: [String]) -> [String] {
@@ -596,6 +595,20 @@ final class NtaLobbyRoom: NlRoom {
             out.append(s)
         }
         return out
+    }
+    func robotLit(saveNeeds: [String]) -> Set<String> {
+        var s: Set<String> = [stairsOpen ? "stairs" : "door"]
+        for z in zombieCrew where z.isBlocking { s.insert(z.name == "GARY" ? "zombieGary" : "zombiePam") }
+        s.formUnion(saveNeeds)
+        return s
+    }
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] {
+        var g: [PlayGoal] = []
+        let blockers = zombieCrew.filter(\.isBlocking).map { $0.name == "GARY" ? "zombieGary" : "zombiePam" }
+        if !blockers.isEmpty { g.append(PlayGoal(name: "clearZombie", shots: blockers)) }
+        g.append(stairsOpen ? PlayGoal(name: "goUpstairs", shots: ["stairs"]) : PlayGoal(name: "openStairs", shots: ["door"]))
+        if !saveNeeds.isEmpty { g.append(PlayGoal(name: "outlaneSave", shots: saveNeeds)) }
+        return g
     }
     #endif
 }

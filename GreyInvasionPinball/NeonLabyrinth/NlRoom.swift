@@ -64,10 +64,28 @@ protocol NlRoom: AnyObject {
     /// Play Lab: the robot's flip delays and inlane bands for the room's shots (from the room's own Shot Lab).
     var leftShots: [(name: String, delay: Double)] { get }
     var rightShots: [(name: String, delay: Double)] { get }
+    var leftShots60: [(name: String, delay: Double)] { get }
+    var rightShots60: [(name: String, delay: Double)] { get }
     var leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] { get }
     var rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] { get }
+    var leftInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { get }
+    var rightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { get }
     /// Play Lab: the shots the room wants most, first. `saveNeeds` are the targets the cell still needs to light the
     /// outlane save (the room decides where they go in its order).
     func robotWanted(saveNeeds: [String]) -> [String]
+    /// Play Lab: the shots lit right now (before filler) and the room's goals most important first.
+    func robotLit(saveNeeds: [String]) -> Set<String>
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal]
     #endif
 }
+
+#if DEBUG
+extension NlRoom {
+    var leftShots60: [(name: String, delay: Double)] { [] }
+    var rightShots60: [(name: String, delay: Double)] { [] }
+    var leftInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { [] }
+    var rightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { [] }
+    func robotLit(saveNeeds: [String]) -> Set<String> { Set(robotWanted(saveNeeds: saveNeeds)) }
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] { [] }
+}
+#endif

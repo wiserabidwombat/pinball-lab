@@ -1,0 +1,376 @@
+{
+ "table": "chomp",
+ "date": "2026-12-07T00-57-58Z",
+ "fast": "8",
+ "seed": "12345",
+ "stuck": {
+  "drops": 80,
+  "stuck": 13,
+  "moving": 0,
+  "freed": 0,
+  "spots": [
+   [
+    573,
+    135,
+    7,
+    688
+   ],
+   [
+    370,
+    1058,
+    3,
+    221
+   ],
+   [
+    566,
+    56,
+    1,
+    19
+   ],
+   [
+    326,
+    1058,
+    1,
+    112
+   ],
+   [
+    427,
+    348,
+    1,
+    1
+   ]
+  ],
+  "file": "shotlab-chomp-scatter-2026-12-07T00-59-11Z.json"
+ },
+ "windows": {
+  "trials": 421,
+  "shots": {
+   "left": {
+    "chumBucket": {
+     "trials": 12,
+     "mid": 0.233,
+     "lo": 0.2,
+     "hi": 0.642
+    },
+    "centerRamp": {
+     "trials": 4,
+     "mid": 0.258,
+     "lo": 0.225,
+     "hi": 0.292
+    },
+    "boat": {
+     "trials": 17,
+     "mid": 0.467,
+     "lo": 0.408,
+     "hi": 0.5
+    },
+    "buoy": {
+     "trials": 17,
+     "mid": 0.592,
+     "lo": 0.525,
+     "hi": 0.625
+    },
+    "reel": {
+     "trials": 2,
+     "mid": 0.533,
+     "lo": 0.533,
+     "hi": 0.533
+    },
+    "rightRamp": {
+     "trials": 4,
+     "mid": 0.554,
+     "lo": 0.55,
+     "hi": 0.558
+    }
+   },
+   "right": {
+    "boat": {
+     "trials": 7,
+     "mid": 0.233,
+     "lo": 0.217,
+     "hi": 0.642
+    },
+    "chumBucket": {
+     "trials": 10,
+     "mid": 0.475,
+     "lo": 0.267,
+     "hi": 0.5
+    },
+    "centerRamp": {
+     "trials": 33,
+     "mid": 0.408,
+     "lo": 0.3,
+     "hi": 0.475
+    },
+    "waveRamp": {
+     "trials": 2,
+     "mid": 0.508,
+     "lo": 0.508,
+     "hi": 0.508
+    },
+    "harpoonGate": {
+     "trials": 9,
+     "mid": 0.542,
+     "lo": 0.533,
+     "hi": 0.558
+    },
+    "fishPhone": {
+     "trials": 15,
+     "mid": 0.592,
+     "lo": 0.567,
+     "hi": 0.625
+    }
+   },
+   "pier": {
+    "buoy": {
+     "trials": 3,
+     "mid": 0.208,
+     "lo": 0.208,
+     "hi": 0.208
+    },
+    "centerRamp": {
+     "trials": 3,
+     "mid": 0.233,
+     "lo": 0.233,
+     "hi": 0.242
+    },
+    "chumBucket": {
+     "trials": 9,
+     "mid": 0.258,
+     "lo": 0.25,
+     "hi": 0.292
+    },
+    "waveRamp": {
+     "trials": 4,
+     "mid": 0.271,
+     "lo": 0.267,
+     "hi": 0.275
+    },
+    "harpoonGate": {
+     "trials": 7,
+     "mid": 0.317,
+     "lo": 0.308,
+     "hi": 0.333
+    },
+    "fishPhone": {
+     "trials": 9,
+     "mid": 0.367,
+     "lo": 0.35,
+     "hi": 0.375
+    }
+   }
+  },
+  "drains": {
+   "left": 17,
+   "right": 16,
+   "pier": 35
+  },
+  "file": "shotlab-chomp-2026-12-07T01-04-54Z.json"
+ },
+ "play": {
+  "games": 8,
+  "drains_per_min": 2.21,
+  "lo": 1.56,
+  "hi": 3.6,
+  "skills": {
+   "beginner": {
+    "games": 2,
+    "drains_per_min": 4.38,
+    "lo": 1.67,
+    "hi": 7.09,
+    "seconds_per_ball": 23,
+    "verdict": "in range",
+    "median_score": 24975000.0
+   },
+   "intermediate": {
+    "games": 2,
+    "drains_per_min": 3.56,
+    "lo": 1.09,
+    "hi": 6.02,
+    "seconds_per_ball": 22,
+    "verdict": "short",
+    "median_score": 24010000.0
+   },
+   "advanced": {
+    "games": 2,
+    "drains_per_min": 3.04,
+    "lo": 1.45,
+    "hi": 4.64,
+    "seconds_per_ball": 46,
+    "verdict": "short",
+    "median_score": 68150000.0
+   },
+   "expert": {
+    "games": 2,
+    "drains_per_min": 1.12,
+    "lo": 0.49,
+    "hi": 1.75,
+    "seconds_per_ball": 107,
+    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
+    "median_score": 104397500.0
+   }
+  },
+  "incidents": [],
+  "objectives": [
+   "centerRamp",
+   "boat",
+   "chumBucket",
+   "waveRamp",
+   "rightRamp",
+   "reel",
+   "leftLoop",
+   "harpoonGate",
+   "harpoonLane",
+   "fin",
+   "buoy",
+   "fishPhoneBank",
+   "sharkTowerSet",
+   "innerTubeLit",
+   "innerTubeSave",
+   "ballSaved",
+   "tilt",
+   "skillShot1",
+   "skillShot2",
+   "skillShot3",
+   "cameoLit",
+   "cameoStarted",
+   "cameoJackpot",
+   "cameoBackup",
+   "touristSaved",
+   "meltdownStarted",
+   "beachClosed",
+   "extraBall",
+   "stinkLineFull",
+   "flamingo",
+   "kmbStarted",
+   "kmbJackpot",
+   "flipLock",
+   "addABall",
+   "readyFlamingo",
+   "kmbSuper",
+   "taxiStarted",
+   "taxiJackpot",
+   "taxiSuper",
+   "searchStarted",
+   "searchFinJackpot",
+   "searchSharkJackpot",
+   "searchComplete",
+   "victoryStarted",
+   "victoryJackpot",
+   "wizardStarted",
+   "wizardHurryUp",
+   "wizardComplete"
+  ],
+  "reached": [
+   "ballSaved",
+   "beachClosed",
+   "boat",
+   "buoy",
+   "cameoLit",
+   "cameoStarted",
+   "centerRamp",
+   "chumBucket",
+   "fin",
+   "fishPhoneBank",
+   "flamingo",
+   "harpoonGate",
+   "harpoonLane",
+   "innerTubeLit",
+   "kmbStarted",
+   "leftLoop",
+   "meltdownStarted",
+   "reel",
+   "rightRamp",
+   "sharkTowerSet",
+   "skillShot1",
+   "stinkLineFull",
+   "touristSaved",
+   "waveRamp"
+  ],
+  "unreached": [
+   "innerTubeSave",
+   "tilt",
+   "skillShot2",
+   "skillShot3",
+   "cameoJackpot",
+   "cameoBackup",
+   "extraBall",
+   "kmbJackpot",
+   "flipLock",
+   "addABall",
+   "readyFlamingo",
+   "kmbSuper",
+   "taxiStarted",
+   "taxiJackpot",
+   "taxiSuper",
+   "searchStarted",
+   "searchFinJackpot",
+   "searchSharkJackpot",
+   "searchComplete",
+   "victoryStarted",
+   "victoryJackpot",
+   "wizardStarted",
+   "wizardHurryUp",
+   "wizardComplete"
+  ],
+  "aims": {
+   "centerRamp": [
+    88,
+    81
+   ],
+   "chumBucket": [
+    24,
+    15
+   ],
+   "fishPhone": [
+    11,
+    1
+   ],
+   "skillShot": [
+    16,
+    0
+   ]
+  },
+  "intent": {
+   "goal": 33,
+   "ignored": 72,
+   "lit": 18
+  },
+  "flags": [
+   "objective 'innerTubeSave' was never reached by an advanced or expert robot",
+   "objective 'tilt' was never reached by an advanced or expert robot",
+   "objective 'skillShot2' was never reached by an advanced or expert robot",
+   "objective 'skillShot3' was never reached by an advanced or expert robot",
+   "objective 'cameoJackpot' was never reached by an advanced or expert robot",
+   "objective 'cameoBackup' was never reached by an advanced or expert robot",
+   "objective 'extraBall' was never reached by an advanced or expert robot",
+   "objective 'kmbJackpot' was never reached by an advanced or expert robot",
+   "objective 'flipLock' was never reached by an advanced or expert robot",
+   "objective 'addABall' was never reached by an advanced or expert robot",
+   "objective 'readyFlamingo' was never reached by an advanced or expert robot",
+   "objective 'kmbSuper' was never reached by an advanced or expert robot",
+   "objective 'taxiStarted' was never reached by an advanced or expert robot",
+   "objective 'taxiJackpot' was never reached by an advanced or expert robot",
+   "objective 'taxiSuper' was never reached by an advanced or expert robot",
+   "objective 'searchStarted' was never reached by an advanced or expert robot",
+   "objective 'searchFinJackpot' was never reached by an advanced or expert robot",
+   "objective 'searchSharkJackpot' was never reached by an advanced or expert robot",
+   "objective 'searchComplete' was never reached by an advanced or expert robot",
+   "objective 'victoryStarted' was never reached by an advanced or expert robot",
+   "objective 'victoryJackpot' was never reached by an advanced or expert robot",
+   "objective 'wizardStarted' was never reached by an advanced or expert robot",
+   "objective 'wizardHurryUp' was never reached by an advanced or expert robot",
+   "objective 'wizardComplete' was never reached by an advanced or expert robot",
+   "shot 'fishPhone' made 1/8 (12%) by experts"
+  ],
+  "file": "playlab-chomp-2026-12-07T01-05-17Z.json"
+ },
+ "rules": {
+  "pass": 17,
+  "fail": 0,
+  "done": true,
+  "failures": []
+ },
+ "table_name": "Chomp",
+ "minutes": 12.7
+}

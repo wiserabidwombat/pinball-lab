@@ -424,16 +424,17 @@ final class NlSwitchyardRoom: NlRoom {
     // 0.701–0.741; right switchRight 0.259–0.390, ramp 0.517–0.625, switchLeft 0.645–0.678.
     // The cross SWITCH shots aim at the early part of their 0.645–0.68 window: in play (playlab-neon-2026-12-01T01-18-35Z)
     // flips that started 54–56 pt along hit 8 of 10 and 57+ missed nearly all, and the play ball runs 1–2 pt ahead.
-    let leftShots: [(name: String, delay: Double)] = [("switchLeft", 0.325), ("ramp", 0.572),
-                                                       ("switchRight", 0.650), ("rails", 0.721)]
-    let rightShots: [(name: String, delay: Double)] = [("switchRight", 0.325), ("ramp", 0.571),
-                                                        ("switchLeft", 0.650)]
+    let leftShots: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Neon", flipper: "left", sixty: false)
+    let rightShots: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Neon", flipper: "right", sixty: false)
+    let leftShots60: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Neon", flipper: "left", sixty: true)
+    let rightShots60: [(name: String, delay: Double)] = PlayLabWindows.shots(table: "Neon", flipper: "right", sixty: true)
     // Inlane: the same-side SWITCH window is only 35–36 pt, narrower than the robot's timing noise (±9 pt at
     // 450 pt/s), so it isn't live-flipped (Play Lab 2026-11-29: 2 of 34 made); that feed is caught and shot from the
     // cradle instead.
-    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("ramp", 40, 44), ("switchRight", 49, 57),
-                                                                   ("rails", 61, 66)]
-    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = [("ramp", 40, 44), ("switchLeft", 49, 57)]
+    let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Neon", flipper: "left", sixty: false)
+    let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Neon", flipper: "right", sixty: false)
+    let leftInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Neon", flipper: "left", sixty: true)
+    let rightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] = PlayLabWindows.inlane(table: "Neon", flipper: "right", sixty: true)
 
     /// The route first: the ramp when it's open, else the target that lines it up soonest; then the targets the cell
     /// still needs for the outlane save; then the ramp and the rest.
@@ -467,6 +468,39 @@ final class NlSwitchyardRoom: NlRoom {
             out.append(s)
         }
         return out
+    }
+
+    func robotLit(saveNeeds: [String]) -> Set<String> {
+        let headings = (0...2).filter { h in !(NlExit(rawValue: h).map { cell?.walled.contains($0) ?? false } ?? false) }
+        let goal = cell?.robotGoal.map(\.rawValue).flatMap { headings.contains($0) ? $0 : nil }
+        if let aim = goal ?? (routeOpen ? nil : headings.min(by: { cost($0) < cost($1) })),
+           !(routeOpen && turntable == aim) {
+            func hits(_ t: String) -> Int {
+                let tt = t == "switchLeft" ? max(0, turntable - 1) : t == "switchRight" ? min(2, turntable + 1) : turntable
+                let br = t == "rails" ? (bridge + 1) % 3 : bridge
+                return abs(tt - aim) + (aim - br + 3) % 3
+            }
+            return Set(["switchLeft", "switchRight", "rails"].filter { hits($0) < cost(aim) })
+        }
+        return Set(["ramp"] + saveNeeds)
+    }
+
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] {
+        let headings = (0...2).filter { h in !(NlExit(rawValue: h).map { cell?.walled.contains($0) ?? false } ?? false) }
+        let goal = cell?.robotGoal.map(\.rawValue).flatMap { headings.contains($0) ? $0 : nil }
+        if let aim = goal ?? (routeOpen ? nil : headings.min(by: { cost($0) < cost($1) })),
+           !(routeOpen && turntable == aim) {
+            func hits(_ t: String) -> Int {
+                let tt = t == "switchLeft" ? max(0, turntable - 1) : t == "switchRight" ? min(2, turntable + 1) : turntable
+                let br = t == "rails" ? (bridge + 1) % 3 : bridge
+                return abs(tt - aim) + (aim - br + 3) % 3
+            }
+            let helpful = ["switchLeft", "switchRight", "rails"].filter { hits($0) < cost(aim) }.sorted { hits($0) < hits($1) }
+            return [PlayGoal(name: "alignRoute", shots: helpful.isEmpty ? ["ramp"] : helpful)]
+        }
+        var g = [PlayGoal(name: "exit", shots: ["ramp"])]
+        if !saveNeeds.isEmpty { g.append(PlayGoal(name: "save", shots: saveNeeds)) }
+        return g
     }
 
     /// Target hits to line the route up on heading `h`: SWITCH hits to turn the turntable, RAILS hits to step the bridge.

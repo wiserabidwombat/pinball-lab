@@ -92,20 +92,30 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
 
     /// Round 9: whether they let a fast crossing ball hit the resting flipper and bounce to the other side (a dead
     /// bounce) instead of flipping at it.
-    var deadBounces: Bool { style == .expert && LabOverrides.on("Lab.deadBounce") }
+    /// 2026-12-06: OFF by default (`-override "Lab.deadBounce=1"` turns it on). 24 expert games an arm on Grey Invasion and
+    /// Monsoon: with this and the old multiball trap off the expert scored more and drained less on Grey Invasion
+    /// (mean 3.5M → 6.0M, drains/min 1.31 → 1.08) and no worse on Monsoon; nowhere did either habit help.
+    var deadBounces: Bool { style == .expert && LabOverrides.on("Lab.deadBounce", false) }
 
     /// Round 10: whether they pass a cradled ball to the other flipper when the wanted shot is over there.
     var passes: Bool { style == .expert && LabOverrides.on("Lab.postPass") }   // and see PlayRobotFlipper.passDelay
 
     /// Round 11: whether they trap one ball on a flipper during multiball and play the other.
-    var trapsInMultiball: Bool { style == .expert && LabOverrides.on("Lab.mbTrap") }
+    /// 2026-12-06: OFF by default while the new two-ball play is measured (`-override "Lab.mbTrap=1"`). The round-11
+    /// version held one ball and only swatted at the other (one aimed shot at a time); now every flipper has its own
+    /// catch → cradle → shoot sequence, so the free flipper can catch and AIM the loose ball while the other holds.
+    var trapsInMultiball: Bool { style == .expert && LabOverrides.on("Lab.mbTrap", false) }
+
+    /// Two-ball play: lets a free lower flipper on the other button catch and aim a second ball during multiball
+    /// without forcing the first cradled ball to hold indefinitely (`trapsInMultiball`). `-override "Lab.twoBall=0"` turns it off.
+    var playsTwoBalls: Bool { (style == .advanced || style == .expert) && LabOverrides.on("Lab.twoBall") }
 
     /// Beginners often hit both buttons at once.
     var flailChance: Double { style == .beginner ? 0.5 : 0 }
 
     /// How far they pull the plunger (1 = all the way). Better players either go for a full plunge or a
     /// controlled medium one.
-    func plungePower(_ rng: inout SystemRandomNumberGenerator) -> CGFloat {
+    func plungePower<R: RandomNumberGenerator>(_ rng: inout R) -> CGFloat {
         let r = Double.random(in: 0..<1, using: &rng)
         switch self {
         case .beginner: return CGFloat.random(in: 0.2...1, using: &rng)
@@ -114,6 +124,36 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         case .expert: return r < 0.6 ? 0.97 : CGFloat.random(in: 0.6...0.8, using: &rng)
         case .custom: return PlayCustom.base.plungePower(&rng)
         }
+    }
+}
+
+/// Deterministic PRNG for reproducible Play Lab / Shot Lab runs (`-lab-seed <UInt64>`).
+nonisolated struct LabRNG: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        self.state = seed == 0 ? 0x9e37_79b9_7f4a_7c15 : seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9e37_79b9_7f4a_7c15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xbf58_476d_1ce4_e5b9
+        z = (z ^ (z >> 27)) &* 0x94d0_49bb_1331_11eb
+        return z ^ (z >> 31)
+    }
+
+    /// Launch seed (`-lab-seed <UInt64>`), or nil when unseeded.
+    nonisolated static let launchSeed: UInt64? = {
+        guard let s = UserDefaults.standard.string(forKey: "lab-seed")?.trimmingCharacters(in: .whitespaces),
+              !s.isEmpty else { return nil }
+        return UInt64(s)
+    }()
+
+    /// Derives a per-game seed from a base seed and game index so game N is reproducible on its own.
+    static func gameSeed(base: UInt64, index: Int) -> UInt64 {
+        var r = LabRNG(seed: base ^ UInt64(truncatingIfNeeded: index &+ 1))
+        return r.next()
     }
 }
 
@@ -236,10 +276,15 @@ struct PlayRobotFlipper {
     /// tables no timing from 0.46 to 0.66 s passed reliably (Lab.passExplore runs) and games with passes off drained
     /// no faster and scored the same or higher. `-override "Lab.postPass=1"` brings the old guessed ladder back.
     var passDelay: Double? = nil
+    var passDelay60: Double? = nil
 
     /// The shots the robot can aim at on a pass.
     func shots(for pass: PlayPass) -> [(name: String, delay: Double)] {
         pass == .hz60 && !shots60.isEmpty ? shots60 : shots
+    }
+
+    func passDelay(for pass: PlayPass) -> Double? {
+        pass == .hz60 ? (passDelay60 ?? passDelay) : passDelay
     }
 
     /// Round 15c: no fallback — every table's 60 Hz feed windows are measured, so an empty `inlane60` means this
@@ -278,7 +323,7 @@ final class PlayRobot {
     let pass: PlayPass
     private let flippers: [PlayRobotFlipper]
     private let ballRadius: CGFloat
-    private var rng = SystemRandomNumberGenerator()
+    private var rng: LabRNG
     /// 2026-11-29, feeders: where each cradle shot of each lower flipper brings the ball back on this table
     /// (PlayLabReturns, measured by tools/playlab_returns.py), what is lit this frame, and whether the shot picked for
     /// the cradle in hand is a feeder.
@@ -293,7 +338,16 @@ final class PlayRobot {
         case dropped(flipper: Int, flipAt: TimeInterval, target: String)
         case shooting(flipper: Int, until: TimeInterval)
     }
-    private var mode: Mode = .free
+    /// 2026-12-06: one sequence per flipper (it was a single one: one aimed shot at a time on the whole table). A
+    /// second flipper may start its own only in the expert's two-ball play (`canStart` in `step`).
+    private var modes: [Mode]
+    private func isFree(_ m: Mode) -> Bool { if case .free = m { return true }; return false }
+    private func isCradled(_ m: Mode) -> Bool { if case .cradled = m { return true }; return false }
+    private func isFiring(_ m: Mode) -> Bool {
+        switch m { case .dropped, .shooting: return true; default: return false }
+    }
+    /// Whether the shot picked for the cradle on each flipper is a feeder (pickShot sets `pickedFeeder`).
+    private var feederPick: [Bool]
     /// Reactive flips: per flipper, the trigger drawn for the ball now approaching, and how long to hold a flip.
     private var trigger: [Double?]
     private var holdUntil: [TimeInterval]
@@ -307,8 +361,8 @@ final class PlayRobot {
     private(set) var liveCatches = 0
     /// Round 9b⁗: what happened to each inlane feed — aim / none / raise, and for raises caught / launched / dropped.
     private(set) var feeds: [String: Int] = [:]
-    /// Round 9b⁗: the current `.catching` began as a feed raise (so its outcome is tallied in `feeds`).
-    private var catchFromFeed = false
+    /// Round 9b⁗: whether each flipper's current `.catching` began as a feed raise (tallied in `feeds`).
+    private var catchFromFeed: [Bool]
     /// Round 9c′: every feed raise — [along at the press, ball speed at the press, outcome 0/1/2/3].
     private(set) var raiseLog: [[Double]] = []
     private var plungeAt: TimeInterval?
@@ -329,13 +383,13 @@ final class PlayRobot {
     /// should receive it, by when, under which name) and the tally per delay: "pass@0.54" → [tried, made].
     static let passLadder = [0.52, 0.54, 0.56]
     static let passExploreLadder: [Double] = [0.46, 0.48, 0.50, 0.52, 0.54, 0.56, 0.58, 0.60, 0.62, 0.64, 0.66]
-    private var passExploreIndex = Int.random(in: 0..<11)
-    private var pendingPass: (flipper: Int, until: TimeInterval, target: String)?
+    private var passExploreIndex: Int
+    private var pendingPass: [Int: (until: TimeInterval, target: String)] = [:]
     private(set) var passResults: [String: [Int]] = [:]
     /// Round 11: multiball traps — whether the cradle in hand is being held because another ball is loose, and how
     /// many such holds there were.
-    private var trapHeld = false
-    private var trapSince: TimeInterval = 0
+    private var trapHeld: [Bool]
+    private var trapSince: [TimeInterval]
     /// The longest one trap is held. Without a limit, two balls cradled on flippers that share a button (the Lamplight's
     /// loft flipper and its lower right flipper) each kept the other "trapped" for the rest of the game.
     static let trapMaxSeconds: TimeInterval = 8
@@ -345,22 +399,30 @@ final class PlayRobot {
     private(set) var lastNudgeAt: TimeInterval = -.infinity
 
     init(skill: PlaySkill, pass: PlayPass, flippers: [PlayRobotFlipper], ballRadius: CGFloat,
-         returns: [String: [String: PlayReturn]] = [:]) {
+         returns: [String: [String: PlayReturn]] = [:], seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
         self.returns = returns
         self.skill = skill
         self.pass = pass
         self.flippers = flippers
         self.ballRadius = ballRadius
+        var rng = LabRNG(seed: seed)
+        self.passExploreIndex = Int.random(in: 0..<11, using: &rng)
+        self.rng = rng
         trigger = Array(repeating: nil, count: flippers.count)
         holdUntil = Array(repeating: -1, count: flippers.count)
         decidedCatch = Array(repeating: nil, count: flippers.count)
         decidedBounce = Array(repeating: nil, count: flippers.count)
+        modes = Array(repeating: .free, count: flippers.count)
+        feederPick = Array(repeating: false, count: flippers.count)
+        trapHeld = Array(repeating: false, count: flippers.count)
+        trapSince = Array(repeating: 0, count: flippers.count)
         inlaneTarget = Array(repeating: nil, count: flippers.count)
+        catchFromFeed = Array(repeating: false, count: flippers.count)
     }
 
     /// What the robot is doing (for the drain log).
     var modeName: String {
-        switch mode {
+        switch modes.first(where: { !isFree($0) }) ?? .free {
         case .free: return "free"
         case .catching: return "catching"
         case .cradled: return "cradled"
@@ -480,11 +542,13 @@ final class PlayRobot {
         let free = view.balls.filter { !$0.isHeld && !$0.onPlunger }
         let lowerFree = free.filter { !$0.isUpper }
 
-        // The aimed-shot state machine (one ball at a time).
-        switch mode {
+        // The aimed-shot state machine, one per flipper (2026-12-06; one ball at a time unless the expert's two-ball
+        // play is on).
+        for i in flippers.indices {
+        switch modes[i] {
         case .free:
             break
-        case .catching(let i, let since, let steadySince):
+        case .catching(_, let since, let steadySince):
             let f = flippers[i]
             pressed[i] = true
             let near = free.first(where: { $0.isUpper == f.upper && hypot($0.position.x - f.cradle.x, $0.position.y - f.cradle.y) < 26 })
@@ -492,29 +556,30 @@ final class PlayRobot {
                 let s = steadySince ?? now
                 if now - s >= 0.3 {
                     catches += 1
-                    if catchFromFeed { feeds["caught", default: 0] += 1; catchFromFeed = false; resolveRaise(1) }
+                    if catchFromFeed[i] { feeds["caught", default: 0] += 1; catchFromFeed[i] = false; resolveRaise(1) }
                     let (target, delay) = pickShot(f, wanted: view.wanted)
-                    mode = .cradled(flipper: i, dropAt: now + Double.random(in: 0.4...1.0, using: &rng),
+                    feederPick[i] = pickedFeeder
+                    modes[i] = .cradled(flipper: i, dropAt: now + Double.random(in: 0.4...1.0, using: &rng),
                                     target: target, delay: delay)
                 } else {
-                    mode = .catching(flipper: i, since: since, steadySince: s)
+                    modes[i] = .catching(flipper: i, since: since, steadySince: s)
                 }
-            } else if now - since > 2.5 || !free.contains(where: { overFlipper($0, f) || (catchFromFeed && feedComing($0, f)) }) {
-                if catchFromFeed {
+            } else if now - since > 2.5 || !free.contains(where: { overFlipper($0, f) || (catchFromFeed[i] && feedComing($0, f)) }) {
+                if catchFromFeed[i] {
                     // Round 9b⁗: a feed raise that didn't settle — was the ball thrown up the table (the crook-press
                     // shape) or did it just roll off / time out?
                     let b = lowerFree.min(by: { hypot($0.position.x - f.cradle.x, $0.position.y - f.cradle.y)
                                                 < hypot($1.position.x - f.cradle.x, $1.position.y - f.cradle.y) })
                     let launched = b.map { $0.position.y > f.pivot.y + 80 || $0.velocity.dy > 100 } ?? false
                     feeds[launched ? "launched" : "dropped", default: 0] += 1
-                    catchFromFeed = false
+                    catchFromFeed[i] = false
                     resolveRaise(launched ? 2 : 3)
                 }
-                mode = .free
+                modes[i] = .free
             } else {
-                mode = .catching(flipper: i, since: since, steadySince: nil)
+                modes[i] = .catching(flipper: i, since: since, steadySince: nil)
             }
-        case .cradled(let i, let dropAt, let target, let delay):
+        case .cradled(_, let dropAt, let target, let delay):
             // Round 11: multiball sense. The expert keeps the trapped ball while another lower ball is loose — the
             // other flipper plays that one — unless the table's most wanted shot is this flipper's. On release the
             // shot is picked afresh (the table may have moved on while the ball waited).
@@ -528,68 +593,84 @@ final class PlayRobot {
                     }
             }
             let wantedHere = view.wanted.first.map { w in f.shots(for: pass).contains { $0.name == w } } ?? false
-            let trapSpent = trapHeld && now - trapSince > Self.trapMaxSeconds
-            if skill.trapsInMultiball, anotherLoose, !wantedHere, !trapSpent {
-                if !trapHeld { trapHeld = true; trapSince = now; traps += 1 }
+            let trapSpent = trapHeld[i] && now - trapSince[i] > Self.trapMaxSeconds
+            // Two-ball play: one shot at a time. Wait while another flipper is shooting, and with two balls held the
+            // flipper that has the wanted shot goes first (then the lower index).
+            func hasWanted(_ k: Int) -> Bool {
+                view.wanted.first.map { w in flippers[k].shots(for: pass).contains { $0.name == w } } ?? false
+            }
+            let otherFiring = modes.indices.contains { $0 != i && isFiring(modes[$0]) }
+            let otherFirst = modes.indices.contains { k in
+                k != i && isCradled(modes[k]) && (hasWanted(k) != wantedHere ? hasWanted(k) : k < i)
+            }
+            let trapWait = skill.trapsInMultiball && anotherLoose && !wantedHere
+            let pairWait = (skill.playsTwoBalls || skill.trapsInMultiball) && (otherFiring || otherFirst)
+            if (trapWait || pairWait), !trapSpent {
+                if trapWait && !trapHeld[i] { trapHeld[i] = true; trapSince[i] = now; traps += 1 }
                 pressed[i] = true
-                mode = .cradled(flipper: i, dropAt: max(dropAt, now + 0.3), target: target, delay: delay)
+                modes[i] = .cradled(flipper: i, dropAt: max(dropAt, now + 0.3), target: target, delay: delay)
             } else if now >= dropAt {
                 var (target, delay) = (target, delay)
-                if trapHeld { trapHeld = false; (target, delay) = pickShot(f, wanted: view.wanted) }
-                mode = .dropped(flipper: i, flipAt: now + max(0.05, delay + gauss(skill.timingSigma)), target: target)
+                if trapHeld[i] { trapHeld[i] = false; (target, delay) = pickShot(f, wanted: view.wanted); feederPick[i] = pickedFeeder }
+                modes[i] = .dropped(flipper: i, flipAt: now + max(0.05, delay + gauss(skill.timingSigma)), target: target)
             } else {
                 pressed[i] = true
             }
-        case .dropped(let i, let flipAt, let target):
+        case .dropped(_, let flipAt, let target):
             if now >= flipAt {
                 pressed[i] = true
                 if target.hasPrefix("pass@") {
                     // Round 10: a pass, scored by the robot itself (did the other flipper get it?), not as an aim.
                     passResults[target, default: [0, 0]][0] += 1
                     if let j = flippers.indices.first(where: { $0 != i && !flippers[$0].upper }) {
-                        pendingPass = (j, now + 3, target)
+                        pendingPass[j] = (now + 3, target)
                     }
                 } else if target != "none" {                    // a flipper with no shots just flips
                     cmd.aimedAt = target; cmd.aimedFrom = i
-                    if pickedFeeder {
+                    if feederPick[i] {
                         // A feeder: also scored by the robot itself, like a pass — did the other flipper get the ball?
                         cmd.feeder = true
                         passResults["feed>" + target, default: [0, 0]][0] += 1
                         if let j = flippers.indices.first(where: { $0 != i && !flippers[$0].upper && flippers[$0].name != "upper" }) {
-                            pendingPass = (j, now + 8, "feed>" + target)
+                            pendingPass[j] = (now + 8, "feed>" + target)
                         }
                     }
                 }
-                pickedFeeder = false
-                mode = .shooting(flipper: i, until: now + 0.35)
+                feederPick[i] = false
+                modes[i] = .shooting(flipper: i, until: now + 0.35)
             }
-        case .shooting(let i, let until):
-            if now < until { pressed[i] = true } else { mode = .free }
+        case .shooting(_, let until):
+            if now < until { pressed[i] = true } else { modes[i] = .free }
+        }
         }
 
         // Round 10: did the pass arrive? Made when the ball is caught by, or settles over, the other flipper in time.
-        if let pp = pendingPass {
-            let f = flippers[pp.flipper]
+        for (flipperIdx, pp) in pendingPass {
+            let f = flippers[flipperIdx]
             var caught = false
-            if case .catching(let k, _, _) = mode, k == pp.flipper { caught = true }
-            if case .cradled(let k, _, _, _) = mode, k == pp.flipper { caught = true }
+            if case .catching = modes[flipperIdx] { caught = true }
+            if case .cradled = modes[flipperIdx] { caught = true }
             let slowEnough: CGFloat = pp.target.hasPrefix("feed>") ? .infinity : 160    // a feeder only has to arrive
             if caught || lowerFree.contains(where: { inZone($0, f, height: 60) && hypot($0.velocity.dx, $0.velocity.dy) < slowEnough }) {
                 passResults[pp.target, default: [0, 0]][1] += 1
-                pendingPass = nil
+                pendingPass.removeValue(forKey: flipperIdx)
             } else if now > pp.until {
-                pendingPass = nil
+                pendingPass.removeValue(forKey: flipperIdx)
             }
         }
 
         // Reactive flips (and starting a catch) for every flipper not busy with an aimed shot.
-        let busy: Int? = {
-            switch mode {
-            case .free: return nil
-            case .catching(let i, _, _), .cradled(let i, _, _, _), .dropped(let i, _, _), .shooting(let i, _): return i
-            }
-        }()
-        for (i, f) in flippers.enumerated() where i != busy {
+        // A flipper may start a catch when nothing else is going on — or, in the expert's two-ball play, while every
+        // other busy flipper is only HOLDING a ball on a different button (an upper flipper never joins in).
+        func noneBusy() -> Bool { modes.allSatisfy { isFree($0) } }
+        func canStart(_ i: Int) -> Bool {
+            guard isFree(modes[i]) else { return false }
+            let others = modes.indices.filter { $0 != i && !isFree(modes[$0]) }
+            if others.isEmpty { return true }
+            return (skill.playsTwoBalls || skill.trapsInMultiball) && !flippers[i].upper
+                && others.allSatisfy { isCradled(modes[$0]) && flippers[$0].rightButton != flippers[i].rightButton }
+        }
+        for (i, f) in flippers.enumerated() where isFree(modes[i]) {
             if now < holdUntil[i] { pressed[i] = true; continue }
             let approaching = free.filter { inZone($0, f, height: 140) && $0.velocity.dy < 80 }
             guard let b = approaching.min(by: { $0.position.y < $1.position.y }) else {
@@ -601,7 +682,7 @@ final class PlayRobot {
             }
             // Round 9: the dead bounce. A ball coming across low and fast is left to hit the resting flipper and
             // bounce to the other side — hands off this flipper until the ball has left its zone.
-            if skill.deadBounces, !f.upper, busy == nil, decidedBounce[i] == nil {
+            if skill.deadBounces, !f.upper, noneBusy(), decidedBounce[i] == nil {
                 let bounce = isCrossing(b, f) && bounceWorthIt(i, ball: b, wanted: view.wanted)
                 decidedBounce[i] = bounce
                 if bounce { bounces += 1 }
@@ -638,14 +719,15 @@ final class PlayRobot {
                 // launches it. So a catcher raises NOW, on first sight, while the feed is at least 45 pt out, and the
                 // catch roll comes before the live aim (a player cradles a feed and shoots from the cradle).
                 let windows = f.inlane(for: pass).filter { $0.lo >= 30 }
-                // 9d: live-aim only at the MOST wanted shot. robotWanted() ends with every shot as filler, so
-                // "contains" was always true and aimers looped the first feed window (GI: the ramps) all game.
-                let top = view.wanted.first
-                let pick = windows.first(where: { w in w.name == top })
+                // 9d: live-aim at the highest-priority active goal/lit shot that has an inlane window on this flipper.
+                let goalSet = view.lit ?? (view.wanted.first.map { Set([$0]) } ?? [])
+                let pick = view.wanted
+                    .first(where: { name in goalSet.contains(name) && windows.contains(where: { $0.name == name }) })
+                    .flatMap { name in windows.first(where: { $0.name == name }) }
                 let noise = CGFloat(gauss(skill.timingSigma)) * 450
-                let calm = lowerFree.count == 1 || skill.trapsInMultiball
+                let calm = lowerFree.count == 1 || skill.playsTwoBalls || skill.trapsInMultiball
                 let feedSpeed = hypot(b.velocity.dx, b.velocity.dy)
-                let catchRoll = busy == nil && skill.catchChance > 0 && calm
+                let catchRoll = canStart(i) && skill.catchChance > 0 && calm
                     && Double.random(in: 0..<1, using: &rng) < skill.catchChance
                 // 9c″ (sweep 10-30, all four tables): raises on feeds under 900 pt/s were caught 117 / launched 8 /
                 // dropped 18; at 900+ caught 7 / launched 41 / dropped 29 — a raise on first sight drains a hot feed.
@@ -658,14 +740,14 @@ final class PlayRobot {
                 } else if catchRoll, along >= 55, feedSpeed < LabOverrides.cg("Lab.feedCatchSpeed", f.feedCatchSpeed) {
                     // 9c′: 55 (was 45) — the lab cradles from 40 pt, but a 60 Hz feed moves 14–20 pt a frame and the
                     // flipper has to get up, so the press has to be decided with margin.
-                    mode = .catching(flipper: i, since: now, steadySince: nil)
-                    catchFromFeed = true
+                    modes[i] = .catching(flipper: i, since: now, steadySince: nil)
+                    catchFromFeed[i] = true
                     feeds["raise", default: 0] += 1
                     raiseLog.append([Double(along), Double(hypot(b.velocity.dx, b.velocity.dy)), 0])
                     pressed[i] = true
                     trigger[i] = nil
                     decidedCatch[i] = nil
-                    break
+                    continue
                 } else if let w = pick, skill.aims {
                     inlaneTarget[i] = (w.name, (w.lo + w.hi) / 2 + noise)
                 } else {
@@ -676,16 +758,16 @@ final class PlayRobot {
                 // 9d: the timed raise for a hot feed — hands off until the ball is ~70 pt out, then raise and hold.
                 if !fromInlane || !towardTip {
                     inlaneTarget[i] = nil                           // it left the inlane (bounced off, or past)
-                } else if along <= t.along, busy == nil {
-                    mode = .catching(flipper: i, since: now, steadySince: nil)
-                    catchFromFeed = true
+                } else if along <= t.along, canStart(i) {
+                    modes[i] = .catching(flipper: i, since: now, steadySince: nil)
+                    catchFromFeed[i] = true
                     feeds["raise", default: 0] += 1
                     raiseLog.append([Double(along), Double(hypot(b.velocity.dx, b.velocity.dy)), 0])
                     pressed[i] = true
                     inlaneTarget[i] = nil
                     trigger[i] = nil
                     decidedCatch[i] = nil
-                    break
+                    continue
                 } else {
                     trigger[i] = nil
                     decidedCatch[i] = nil
@@ -712,17 +794,17 @@ final class PlayRobot {
                 }
             }
             // A catch? Only one lower ball in play, not too fast, and nothing else going on.
-            if busy == nil, decidedCatch[i] == nil {
-                let calm = f.upper || lowerFree.count == 1 || skill.trapsInMultiball   // round 11: the expert traps
+            if canStart(i), decidedCatch[i] == nil {
+                let calm = f.upper || lowerFree.count == 1 || skill.playsTwoBalls || skill.trapsInMultiball   // round 11: the expert traps
                 decidedCatch[i] = calm && hypot(b.velocity.dx, b.velocity.dy) < 1100 && catchable(b, f)
                     && Double.random(in: 0..<1, using: &rng) < skill.catchChance
             }
-            if busy == nil, decidedCatch[i] == true {
-                mode = .catching(flipper: i, since: now, steadySince: nil)
-                catchFromFeed = false
+            if canStart(i), decidedCatch[i] == true {
+                modes[i] = .catching(flipper: i, since: now, steadySince: nil)
+                catchFromFeed[i] = false
                 pressed[i] = true
                 decidedCatch[i] = nil
-                break
+                continue
             }
             // Flip when the ball is about to reach the flipper, give or take this player's timing.
             if trigger[i] == nil { trigger[i] = max(0, 0.025 + gauss(skill.timingSigma)) }
@@ -760,7 +842,7 @@ final class PlayRobot {
         // flips a lower flipper too) and the robot isn't mid-shot — the way a player picks the moment.
         if now < laneTapUntil {
             if laneTapRight { cmd.right = true } else { cmd.left = true }
-        } else if let lanes = view.lanes, skill.changesLanes, busy == nil, now >= laneCooldownUntil,
+        } else if let lanes = view.lanes, skill.changesLanes, noneBusy(), now >= laneCooldownUntil,
                   lanes.xs.count == lanes.lit.count, lanes.xs.count >= 2, lanes.lit.contains(false),
                   !pressed.contains(true) {
             let lowY = (flippers.map(\.pivot.y).max() ?? 220) + 260
@@ -868,11 +950,29 @@ final class PlayRobot {
                     passExploreIndex += 1
                     return ("pass@" + String(format: "%.2f", d) + "/" + f.name, d)
                 }
-                if let d = f.passDelay { return ("pass@" + String(format: "%.2f", d), d) }
+                if let d = f.passDelay(for: pass) { return ("pass@" + String(format: "%.2f", d), d) }
                 if LabOverrides.cg("Lab.postPass", 0) > 0 {      // set explicitly: the old guessed ladder, for A/B runs
                     let d = nextPassDelay()
                     return ("pass@" + String(format: "%.2f", d), d)
                 }
+            }
+            if LabOverrides.on("Lab.riskPick"), let rMap = returns[f.name] {
+                let candidates: [(name: String, delay: Double)]
+                if let lit, !lit.isEmpty {
+                    let litMatches = wanted.compactMap { w in lit.contains(w) ? shots.first(where: { $0.name == w }) : nil }
+                    candidates = litMatches.isEmpty ? wanted.compactMap { w in shots.first(where: { $0.name == w }) } : litMatches
+                } else {
+                    candidates = wanted.compactMap { w in shots.first(where: { $0.name == w }) }
+                }
+                if candidates.count >= 2, let first = candidates.first,
+                   let rFirst = rMap[first.name], rFirst.n >= 20 {
+                    let safer = candidates.dropFirst().filter { c in
+                        guard let rc = rMap[c.name], rc.n >= 20 else { return false }
+                        return rFirst.drain - rc.drain > 0.05
+                    }.min { (rMap[$0.name]?.drain ?? 1) < (rMap[$1.name]?.drain ?? 1) }
+                    if let safer { return safer }
+                }
+                if let first = candidates.first { return first }
             }
             for w in wanted { if let s = shots.first(where: { $0.name == w }) { return (s.name, s.delay) } }
         }
@@ -1038,11 +1138,14 @@ protocol PlayLabHost: AnyObject {
     /// The aiming robots then go for the first goal's shots before anything else that is lit, and use a feeder when
     /// the first goal's shots all belong to the other flipper. `-override "Lab.goals=0"` plays without them.
     var playLabGoals: [PlayGoal]? { get }
+    /// Optional per-frame hook for table-specific actions (e.g. CHOMP!'s action button / flip-lock).
+    func playLabAction(view: PlayRobotView, skill: PlaySkill, now: TimeInterval)
 }
 
 extension PlayLabHost {
     var playLabLit: Set<String>? { nil }
     var playLabGoals: [PlayGoal]? { nil }
+    func playLabAction(view: PlayRobotView, skill: PlaySkill, now: TimeInterval) {}
 }
 
 extension PlayLabHost where Self: SKScene {
@@ -1066,6 +1169,8 @@ struct PlayLabConfig {
     /// Plan 2 round 1: which build played. `-playlab-build` is written by tools/playlab_run.sh at build time (git hash,
     /// dirty files, branch); the rest the app reads about itself, so a phone run is identified too.
     var build = PlayLabBuild.current(fromArguments: nil)
+    /// Deterministic seed (`-lab-seed <UInt64>`); random when omitted and recorded in `build.seed`.
+    var seed: UInt64 = LabRNG.launchSeed ?? UInt64.random(in: 1...UInt64.max)
     /// Plan 2 round 6: play at the display's own physics step (speed 1) instead of the Simulator's scaled passes —
     /// the phone is the real thing. The pass label is picked from the display's refresh rate.
     var nativeSpeed = false
@@ -1161,6 +1266,8 @@ struct PlayLabBuild: Codable {
     var overrides: [String: Double]? = LabOverrides.recorded
     /// The custom skill's profile this run used (nil when none).
     var custom: [String: String]? = PlayCustom.recorded
+    /// The RNG seed this run used (re-run with `-lab-seed <seed>`).
+    var seed: UInt64? = nil
 
     static func current(fromArguments id: String?) -> PlayLabBuild {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -1211,22 +1318,31 @@ final class PlayLab {
     private(set) var games: [PlayGame] = []
     private(set) var current: PlayGame?
     private(set) var robot: PlayRobot?
-    private var pendingAim: (target: String, until: TimeInterval)?
+    private struct ActiveTrack {
+        let index: Int
+        let id: Int
+        let target: String
+        var last: CGPoint
+        let until: TimeInterval
+        var frame: Int
+    }
+    private var pendingAims: [(target: String, ballId: Int, until: TimeInterval)] = []
     /// Round 7b: a skill plunge is an aim at "skillShot", made if the objective fires within 4 s.
     private var pendingSkill: TimeInterval?
     private var gameStart: TimeInterval = 0
     private let startedAt = CACurrentMediaTime()
     private var frames = 0
-    /// Round 2: the run's stamp (names the JSON and the screenshot folder), the track being recorded, the balls seen
-    /// last frame (to follow the aimed ball), screenshots asked for by events (taken at the next frame, before the
+    /// Round 2: the run's stamp (names the JSON and the screenshot folder), the tracks being recorded, the balls seen
+    /// last frame (to follow each aimed ball), screenshots asked for by events (taken at the next frame, before the
     /// physics step) and how many were taken this game.
     private let stamp = ISO8601DateFormatter().string(from: Date())
-    private var track: (index: Int, id: Int, last: CGPoint, until: TimeInterval, frame: Int)?
+    private var tracks: [ActiveTrack] = []
     private var captureQueue: [(reason: String, at: TimeInterval)] = []
     private var capturesThisGame = 0
-    /// Round 4b (drain log): balls seen last frame, the lowest ball heading out, the last plunge.
+    /// Round 4b (drain log): balls seen last frame, the lowest ball heading out per ball id, the last plunge.
     private var ballCount = 0
-    private var lowBall: (x: CGFloat, speed: CGFloat, at: TimeInterval, mode: String)?
+    private var seenBallIds: Set<Int> = []
+    private var lowBalls: [Int: (x: CGFloat, speed: CGFloat, at: TimeInterval, mode: String)] = [:]
     private var lastPlunge: (at: TimeInterval, power: CGFloat)?
     /// Record me: whether a ball sat on the plunger last frame (the player's plunge is seen when it leaves).
     private var humanOnPlunger = false
@@ -1234,9 +1350,9 @@ final class PlayLab {
     /// current.plunges, until when, the ball's last y so a lane crossing is seen).
     private var plungeIndex = 0
     private var watching: (index: Int, until: TimeInterval, lastY: CGFloat?)?
-    /// Round 4c: where the lowest free ball has been (every 3rd frame, ~2 s) and the recent shot events, for the
+    /// Round 4c: where each free lower ball has been (every 3rd frame, ~4 s) and the recent shot events, for the
     /// drain log.
-    private var lowPath: [(x: CGFloat, y: CGFloat, at: TimeInterval, buttons: Double)] = []
+    private var lowPaths: [Int: [(x: CGFloat, y: CGFloat, at: TimeInterval, buttons: Double)]] = [:]
     private var recentShots: [(name: String, at: TimeInterval)] = []
     private var lastButtons = 0.0
     /// Round 21: the replay frames of the game in progress, and when the last was taken (table time).
@@ -1286,7 +1402,9 @@ final class PlayLab {
         } else {
             config = .fromLaunchArguments()
         }
-        self.config = config
+        var resolved = config
+        resolved.build.seed = resolved.seed
+        self.config = resolved
         var plan: [Plan] = []
         var k = 0
         let variants = max(1, host.playLabVariantCount)
@@ -1324,20 +1442,22 @@ final class PlayLab {
         let label = host.playLabStartGame(variant: p.variant)
         robot = config.recording ? nil
             : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius,
-                        returns: PlayLabReturns.tables[host.playLabTableName] ?? [:])
+                        returns: PlayLabReturns.tables[host.playLabTableName] ?? [:],
+                        seed: LabRNG.gameSeed(base: config.seed, index: index))
         current = PlayGame(skill: config.recording ? "you" : p.skill.rawValue, pass: p.pass.rawValue,
                            physicsStepMs: p.pass.stepMs, variant: label)
         humanCatches = 0
         humanCradle = [:]
-        pendingAim = nil
+        pendingAims.removeAll()
         gameStart = now
-        track = nil
+        tracks.removeAll()
         ballCount = 0
-        lowBall = nil
+        seenBallIds.removeAll()
+        lowBalls.removeAll()
         lastPlunge = nil
         humanOnPlunger = false
         watching = nil
-        lowPath.removeAll()
+        lowPaths.removeAll()
         replayFrames.removeAll()
         lastReplayAt = -1
         litNow.removeAll()
@@ -1392,7 +1512,7 @@ final class PlayLab {
         }
         guard let robot else { return nil }
         takeQueuedCaptures()
-        stepTrack(view)
+        stepTracks(view)
         noteDrains(view, mode: robot.modeName)
         if config.plungeSweep {
             robot.sweepPower = config.plungePowers[(plungeIndex / config.plungeRepeats) % config.plungePowers.count]
@@ -1411,6 +1531,7 @@ final class PlayLab {
             seen.lit = topGoalShots
         }
         let cmd = robot.step(seen)
+        if index < plan.count { host.playLabAction(view: seen, skill: plan[index].skill, now: view.now) }
         lastButtons = (cmd.left ? 1 : 0) + (cmd.right ? 2 : 0)
         if let power = cmd.plunge {
             lastPlunge = (view.now, power)
@@ -1429,7 +1550,6 @@ final class PlayLab {
         }
         if let target = cmd.aimedAt {
             current?.aims[target, default: [0, 0]][0] += 1
-            pendingAim = (target, view.now + config.aimWindow)
             if let lit = host.playLabLit, index < plan.count {
                 // Playing with intent: was this flip at something the table has lit?
                 let fl = host.playLabFlippers
@@ -1445,7 +1565,9 @@ final class PlayLab {
                     : mine.isDisjoint(with: lit) ? "wrongFlipper" : "ignored"
                 current?.intent[key, default: 0] += 1
             }
-            startTrack(view, target: target, flipper: cmd.aimedFrom ?? 0)
+            let trackedId = startTrack(view, target: target, flipper: cmd.aimedFrom ?? 0)
+            pendingAims.removeAll { view.now > $0.until }
+            pendingAims.append((target: target, ballId: trackedId, until: view.now + config.aimWindow))
         }
         return cmd
     }
@@ -1476,41 +1598,50 @@ final class PlayLab {
     // MARK: Shot tracks
 
     /// Starts recording the ball the robot just flipped: the one nearest that flipper's cradle.
-    private func startTrack(_ view: PlayRobotView, target: String, flipper: Int) {
-        finishTrack(outcome: "miss")
+    /// Returns the tracked ball's id (0 if unkeyed) so concurrent aims can match their own ball.
+    private func startTrack(_ view: PlayRobotView, target: String, flipper: Int) -> Int {
         let flippers = host.playLabFlippers
-        guard flipper < flippers.count else { return }
+        guard flipper < flippers.count else { return 0 }
         let f = flippers[flipper]
         let candidates = view.balls.filter { $0.isUpper == f.upper && !$0.isHeld && !$0.onPlunger }
         guard let ball = candidates.min(by: {
             hypot($0.position.x - f.cradle.x, $0.position.y - f.cradle.y) < hypot($1.position.x - f.cradle.x, $1.position.y - f.cradle.y)
-        }) else { return }
+        }) else { return 0 }
+        if ball.id != 0 {
+            finishTracks(where: { $0.id == ball.id }, outcome: "miss")
+        } else {
+            finishTracks(where: { _ in true }, outcome: "miss")
+        }
         current?.tracks.append(PlayTrack(flipper: f.name, target: target, at: (view.now - gameStart).rounded(),
                                          points: [[Double(ball.position.x.rounded()), Double(ball.position.y.rounded())]]))
-        track = (index: (current?.tracks.count ?? 1) - 1, id: ball.id, last: ball.position,
-                 until: view.now + config.trackSeconds, frame: 0)
+        tracks.append(ActiveTrack(index: (current?.tracks.count ?? 1) - 1, id: ball.id, target: target,
+                                  last: ball.position, until: view.now + config.trackSeconds, frame: 0))
+        return ball.id
     }
 
-    /// Follows the tracked ball by proximity (ids are optional), every `trackEvery` frames, until the time is up or
+    /// Follows each tracked ball by id (or proximity when id is 0), every `trackEvery` frames, until the time is up or
     /// it drains.
-    private func stepTrack(_ view: PlayRobotView) {
-        guard var t = track else { return }
-        if view.now > t.until { finishTrack(outcome: "miss"); return }
-        // By id when the host gives one, else the nearest ball to where it was last frame.
-        let near = t.id != 0 ? view.balls.first(where: { $0.id == t.id }) : view.balls.min(by: {
-            hypot($0.position.x - t.last.x, $0.position.y - t.last.y) < hypot($1.position.x - t.last.x, $1.position.y - t.last.y)
-        })
-        guard let b = near, hypot(b.position.x - t.last.x, b.position.y - t.last.y) < 90 else {
-            // The ball is gone (drained, removed) or jumped: a drain if it was already below the flippers.
-            finishTrack(outcome: t.last.y < drainY ? "drain" : "miss")
-            return
+    private func stepTracks(_ view: PlayRobotView) {
+        for i in tracks.indices.reversed() {
+            var t = tracks[i]
+            if view.now > t.until {
+                finishTrack(at: i, outcome: "miss")
+                continue
+            }
+            let near = t.id != 0 ? view.balls.first(where: { $0.id == t.id }) : view.balls.min(by: {
+                hypot($0.position.x - t.last.x, $0.position.y - t.last.y) < hypot($1.position.x - t.last.x, $1.position.y - t.last.y)
+            })
+            guard let b = near, hypot(b.position.x - t.last.x, b.position.y - t.last.y) < 90 else {
+                finishTrack(at: i, outcome: t.last.y < drainY ? "drain" : "miss")
+                continue
+            }
+            t.last = b.position
+            t.frame += 1
+            if t.frame % max(1, config.trackEvery) == 0 {
+                current?.tracks[t.index].points.append([Double(b.position.x.rounded()), Double(b.position.y.rounded())])
+            }
+            tracks[i] = t
         }
-        t.last = b.position
-        t.frame += 1
-        if t.frame % max(1, config.trackEvery) == 0 {
-            current?.tracks[t.index].points.append([Double(b.position.x.rounded()), Double(b.position.y.rounded())])
-        }
-        track = t
     }
 
     /// Below the lowest flipper pivot the ball is on its way out.
@@ -1529,41 +1660,68 @@ final class PlayLab {
             replayFrames.append(f)
         }
         let count = view.balls.count
-        if count < ballCount { logDrain(now: view.now, mode: mode) }
+        let currentIds = Set(view.balls.map(\.id).filter { $0 != 0 })
+        if !seenBallIds.isEmpty {
+            for missingId in seenBallIds where !currentIds.contains(missingId) {
+                logDrain(ballId: missingId, now: view.now)
+            }
+        } else if count < ballCount {
+            logDrain(ballId: 0, now: view.now)
+        }
+        seenBallIds = currentIds
         ballCount = count
         let pivots = drainY + 40
         let lower = view.balls.filter { !$0.isUpper && !$0.isHeld && !$0.onPlunger }
-        if let b = lower.filter({ $0.position.y < pivots && $0.velocity.dy < 0 }).min(by: { $0.position.y < $1.position.y }) {
-            lowBall = (b.position.x, hypot(b.velocity.dx, b.velocity.dy), view.now, mode)
+        for b in lower where b.id != 0 && b.position.y < pivots && b.velocity.dy < 0 {
+            lowBalls[b.id] = (b.position.x, hypot(b.velocity.dx, b.velocity.dy), view.now, mode)
         }
-        // The path of the lowest free ball, every 3rd frame, kept for 4 s, with the buttons the robot was holding.
-        if frames % 3 == 0, let b = lower.min(by: { $0.position.y < $1.position.y }) {
-            lowPath.append((b.position.x, b.position.y, view.now, lastButtons))
-            while let first = lowPath.first, view.now - first.at > 4 { lowPath.removeFirst() }
+        if let b = lower.filter({ $0.id == 0 && $0.position.y < pivots && $0.velocity.dy < 0 }).min(by: { $0.position.y < $1.position.y }) {
+            lowBalls[0] = (b.position.x, hypot(b.velocity.dx, b.velocity.dy), view.now, mode)
+        }
+        // The path of each free lower ball, every 3rd frame, kept for 4 s, with the buttons the robot was holding.
+        if frames % 3 == 0 {
+            for b in lower where b.id != 0 {
+                lowPaths[b.id, default: []].append((b.position.x, b.position.y, view.now, lastButtons))
+                while let first = lowPaths[b.id]?.first, view.now - first.at > 4 { lowPaths[b.id]?.removeFirst() }
+            }
+            if let b = lower.filter({ $0.id == 0 }).min(by: { $0.position.y < $1.position.y }) {
+                lowPaths[0, default: []].append((b.position.x, b.position.y, view.now, lastButtons))
+                while let first = lowPaths[0]?.first, view.now - first.at > 4 { lowPaths[0]?.removeFirst() }
+            }
         }
     }
 
     /// Records the drain if a ball was seen on its way out within the last 0.6 s.
-    private func logDrain(now: TimeInterval, mode: String) {
-        guard let low = lowBall, now - low.at < 0.6 else { return }
+    private func logDrain(ballId: Int, now: TimeInterval) {
+        guard let low = lowBalls[ballId], now - low.at < 0.6 else {
+            lowBalls[ballId] = nil
+            lowPaths[ballId] = nil
+            return
+        }
         let life = now - (lastPlunge?.at ?? gameStart)
+        let path = lowPaths[ballId] ?? []
         current?.drains.append(PlayDrain(at: (now - gameStart).rounded(), x: Double(low.x.rounded()),
                                          speed: Double(low.speed.rounded()), life: (life * 10).rounded() / 10,
                                          plunge: lastPlunge.map { (Double($0.power) * 100).rounded() / 100 } ?? -1,
                                          mode: low.mode,
-                                         path: lowPath.map { [Double($0.x.rounded()), Double($0.y.rounded()), $0.buttons] },
+                                         path: path.map { [Double($0.x.rounded()), Double($0.y.rounded()), $0.buttons] },
                                          after: recentShots.filter { now - $0.at <= 4 }.map(\.name),
                                          nudged: now - (robot?.lastNudgeAt ?? -.infinity) < 1.5))
-        lowBall = nil
-        lowPath.removeAll()
+        lowBalls[ballId] = nil
+        lowPaths[ballId] = nil
     }
 
-    private func finishTrack(outcome: String) {
-        guard let t = track else { return }
+    private func finishTrack(at i: Int, outcome: String) {
+        let t = tracks.remove(at: i)
         if current?.tracks.indices.contains(t.index) == true, current?.tracks[t.index].outcome == "miss" {
             current?.tracks[t.index].outcome = outcome
         }
-        track = nil
+    }
+
+    private func finishTracks(where predicate: (ActiveTrack) -> Bool, outcome: String) {
+        for i in tracks.indices.reversed() where predicate(tracks[i]) {
+            finishTrack(at: i, outcome: outcome)
+        }
     }
 
     // MARK: Screenshots
@@ -1636,10 +1794,13 @@ final class PlayLab {
         }
         // An event named after the target with a suffix ("windowSeatRepeat" for "windowSeat") is the same shot made
         // in a different state: the aim counts.
-        if let aim = pendingAim, name.hasPrefix(aim.target), now <= aim.until {
+        pendingAims.removeAll { now > $0.until }
+        if let ai = pendingAims.firstIndex(where: { name.hasPrefix($0.target) }) {
+            let aim = pendingAims.remove(at: ai)
             current?.aims[aim.target, default: [0, 0]][1] += 1
-            pendingAim = nil
-            finishTrack(outcome: "made")
+            if let ti = tracks.firstIndex(where: { aim.ballId != 0 ? $0.id == aim.ballId : $0.target == aim.target }) {
+                finishTrack(at: ti, outcome: "made")
+            }
         }
     }
 
@@ -1665,8 +1826,13 @@ final class PlayLab {
 
     /// The game in progress is over (or capped): record it; the host tidies up.
     func endGame(score: Int, ballsPlayed: Int, endedBy: String, now: TimeInterval) {
-        finishTrack(outcome: "miss")
-        if ballCount > 0 { logDrain(now: now, mode: robot?.modeName ?? "free") }   // the game-ending drain: hosts stop calling frame() at game over
+        finishTracks(where: { _ in true }, outcome: "miss")
+        pendingAims.removeAll()
+        if !seenBallIds.isEmpty {
+            for id in seenBallIds { logDrain(ballId: id, now: now) }
+        } else if ballCount > 0 {
+            logDrain(ballId: 0, now: now)
+        }   // the game-ending drain: hosts stop calling frame() at game over
         requestCapture("gameEnd", now: now)
         takeQueuedCaptures()
         for (s, since) in litNow { current?.litGoals[s, default: [0, 0, 0, 0]][3] += ((now - since) * 10).rounded() / 10 }

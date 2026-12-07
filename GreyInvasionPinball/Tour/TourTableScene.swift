@@ -3574,7 +3574,13 @@ extension TourTableScene: RulesLabHost {
             ("leftOrbit", "leftOrbit"), ("rightOrbit", "rightOrbit"),
             ("bumper", "bumper")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        return [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "liftoff": [.shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                        .expect("LIFTOFF · MISSION CONTROL OPEN")],
+            "samples": [.shot("sample0"), .shot("sample1"), .shot("sample2"),
+                        .expect("SAMPLES COLLECTED · ROVER OPEN")],
+        ]
     }()
 
     func debugStartRulesLab(_ script: String) {
@@ -3597,8 +3603,9 @@ extension TourTableScene: RulesLabHost {
             return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 1400))
         case "roc0":
             return at(TourTableLayout.rocketCenters[0], normal: TourTableLayout.rocketNormal)
-        case "sample0":
-            return at(TourTableLayout.sampleCenters[0], normal: TourTableLayout.sampleNormal)
+        case "sample0", "sample1", "sample2":
+            let i = Int(String(name.last!))!
+            return at(TourTableLayout.sampleCenters[i], normal: TourTableLayout.sampleNormal)
         case "ketK":
             return at(TourTableLayout.ketCenters[0], normal: TourTableLayout.ketNormal)
         case "ketE":

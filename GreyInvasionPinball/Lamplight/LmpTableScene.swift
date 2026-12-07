@@ -2978,7 +2978,11 @@ extension LmpTableScene: RulesLabHost {
             ("ramp", "ramp"), ("leftLoop", "leftLoop"), ("rightLoop", "rightLoop"),
             ("windowSeat", "windowSeat")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        return [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "fireplace": [.shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
+                          .expect("FIREPLACE OPEN"), .shot("fireplace"), .expect("FIREPLACE")],
+        ]
     }()
 
     func debugStartRulesLab(_ script: String) {

@@ -2890,6 +2890,22 @@ extension ChompTableScene: ShotLabHost {
         return (ball.position, ball.physicsBody?.velocity ?? .zero)
     }
 
+    func shotLabValidScatterDrop(_ p: CGPoint) -> Bool {
+        if p.x > ChompTableLayout.laneWallX - ChompTableLayout.ballRadius || p.y < 140 { return false }
+        let slings: [[CGPoint]] = [ChompTableLayout.leftSling, ChompTableLayout.rightSling].map { [$0.top, $0.corner, $0.tip] }
+        for poly in solidBlocks + slings + [ChompTableLayout.boatHousing] where poly.count > 2 {
+            var inside = false
+            var j = poly.count - 1
+            for i in 0..<poly.count {
+                let a = poly[i], b = poly[j]
+                if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside.toggle() }
+                j = i
+            }
+            if inside { return false }
+        }
+        return true
+    }
+
     func debugStartShotLab() {
         stopPlayLab(saving: true)                  // M4 v1 review: a Shot Lab started mid Play Lab ends that run first
         isAttractMode = false

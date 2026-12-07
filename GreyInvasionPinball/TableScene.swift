@@ -2196,7 +2196,14 @@ extension TableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        return [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "mothership": [.act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+                           .shot("hangar"), .expect("MOTHERSHIP!")],
+            "multiball": [.shot("abduction"), .expect("BALL LOCKED"),
+                          .wait(1.0), .shot("abduction"), .expect("BALL LOCKED"),
+                          .wait(1.0), .shot("abduction"), .expect("MULTIBALL")],
+        ]
     }()
 
     func debugStartRulesLab(_ script: String) {

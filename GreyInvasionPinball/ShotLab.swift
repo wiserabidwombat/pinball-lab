@@ -37,6 +37,8 @@ protocol ShotLabHost: AnyObject {
     var shotLabInlaneDelays: ClosedRange<Double>? { get }
     /// Optional number recorded at each flip (Table 03: where Cthulhu is in his sway, 0–1), or nil.
     var shotLabContext: Double? { get }
+    /// Scatter stuck-ball probe: return false to skip out-of-play drop spots (plunger lane, closed solid plastics).
+    func shotLabValidScatterDrop(_ point: CGPoint) -> Bool
 }
 
 extension ShotLabHost {
@@ -45,6 +47,7 @@ extension ShotLabHost {
     var shotLabCradleDelays: ClosedRange<Double> { ShotLab.minDelay...ShotLab.maxDelay }
     var shotLabInlaneDelays: ClosedRange<Double>? { nil }
     var shotLabContext: Double? { nil }
+    func shotLabValidScatterDrop(_ point: CGPoint) -> Bool { true }
 }
 
 @MainActor
@@ -287,8 +290,12 @@ final class ShotLab {
                 for _ in 0..<Self.launchDrops {
                     plan.append((0, 0, speed))
                     let a = CGFloat.random(in: 0..<(2 * .pi), using: &rng), v = CGFloat.random(in: 0...600, using: &rng)
-                    scatterDrops.append((CGPoint(x: CGFloat.random(in: 15...585, using: &rng), y: CGFloat.random(in: 60...1285, using: &rng)),
-                                         CGVector(dx: cos(a) * v, dy: sin(a) * v)))
+                    var pt = CGPoint(x: CGFloat.random(in: 15...585, using: &rng), y: CGFloat.random(in: 60...1285, using: &rng))
+                    for _ in 0..<200 {
+                        if host.shotLabValidScatterDrop(pt) { break }
+                        pt = CGPoint(x: CGFloat.random(in: 15...585, using: &rng), y: CGFloat.random(in: 60...1285, using: &rng))
+                    }
+                    scatterDrops.append((pt, CGVector(dx: cos(a) * v, dy: sin(a) * v)))
                 }
             }
             self.rng = rng

@@ -2886,7 +2886,16 @@ extension MonTableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        var s: [String: [RulesStep]] = [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "monsoon": [.act("lightMonsoon"), .expect("MONSOON IS LIT"),
+                        .shot("arroyo"), .expect("MONSOON!"),
+                        .wait(1.5), .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/")],
+            "superbloom": [.act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
+                           .shot("arroyo"), .expect("SUPERBLOOM!"),
+                           .wait(2.0), .shot("mesaRamp"), .expect("SUPER JACKPOT")],
+        ]
+        return s
     }()
 
     func debugStartRulesLab(_ script: String) {

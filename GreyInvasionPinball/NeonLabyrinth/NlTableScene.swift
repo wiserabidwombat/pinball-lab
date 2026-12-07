@@ -1976,7 +1976,11 @@ extension NlTableScene: RulesLabHost {
             ("block3", "block3"), ("block4", "block4"),
             ("uplink", "uplink")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        return [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "breach": [.shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
+                       .expect("event:breach"), .shot("uplink"), .expect("event:uplink")],
+        ]
     }()
 
     func debugStartRulesLab(_ script: String) {

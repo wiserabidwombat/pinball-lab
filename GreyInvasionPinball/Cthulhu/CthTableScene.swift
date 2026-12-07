@@ -2556,7 +2556,12 @@ extension CthTableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
-        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+        return [
+            "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "ritual": [.act("lightRitual"), .expect("RITUAL LIT!"),
+                       .shot("library"), .expect("THE RITUAL BEGINS")],
+            "awakening": [.act("awaken"), .expect("THE AWAKENING! CTHULHU RISES")],
+        ]
     }()
 
     func debugStartRulesLab(_ script: String) {

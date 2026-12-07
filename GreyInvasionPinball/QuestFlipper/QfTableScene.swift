@@ -2464,10 +2464,10 @@ extension QfTableScene: ShotLabHost {
     /// Cradled as on Neon (the same flipper, the same angled feeds): the ball rests in the V between the guide's slant
     /// and the raised flipper, 12 along and r + 11 above. The inlane start is the inlane's centre under the guide post.
     var shotLabFlippers: [ShotLab.FlipperSpec] {
-        let up = QfTableLayout.flipperTravel - QfTableLayout.flipperRestAngle
-        let along: CGFloat = 12, above: CGFloat = QfTableLayout.ballRadius + 11
         let l = QfForestLayout.pivotLeft
-        let left = CGPoint(x: l.x + along * cos(up) - above * sin(up), y: l.y + along * sin(up) + above * cos(up))
+        // Match Neon's T8 M6 v6 play-cradle offset (+3.5, +30.6 from pivotLeft): in the angled-feed V a ball rolling
+        // into the cradle in play rests ~1 pt further out than (along 12, above r+11) and rolls ~50 ms sooner.
+        let left = CGPoint(x: l.x + 3.5, y: l.y + 30.6)
         let right = CGPoint(x: QfTableLayout.mirrorSum - left.x, y: left.y)
         let ix = (QfForestLayout.laneGuidePostLeft.x + QfForestLayout.slingLeft[0].x) / 2
         let iy = QfForestLayout.laneGuidePostLeft.y + 10
@@ -2607,14 +2607,14 @@ extension QfTableScene: PlayLabHost {
                                  pointsLeft: false, cradle: specs[0].cradle, rightButton: false, upper: false,
                                  shots: Self.robotLeftShots, shots60: Self.robotLeftShots60,
                                  inlane: Self.robotLeftInlane, inlane60: Self.robotLeftInlane60,
-                                 feedCatchSpeed: 300, tipLead: 0.05,
+                                 feedCatchSpeed: 300, cradleStillSpeed: 15, tipLead: 0.05,
                                  passDelay: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "left", sixty: false),
                                  passDelay60: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: QfTableLayout.flipperLength, restAngle: rest,
                                  pointsLeft: true, cradle: specs[1].cradle, rightButton: true, upper: false,
                                  shots: Self.robotRightShots, shots60: Self.robotRightShots60,
                                  inlane: Self.robotRightInlane, inlane60: Self.robotRightInlane60,
-                                 feedCatchSpeed: 300, tipLead: 0.05,
+                                 feedCatchSpeed: 300, cradleStillSpeed: 15, tipLead: 0.05,
                                  passDelay: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "right", sixty: false),
                                  passDelay60: PlayLabWindows.passDelay(table: "Quest & Flipper", flipper: "right", sixty: true))]
     }

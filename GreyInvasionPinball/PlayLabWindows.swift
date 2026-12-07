@@ -12,8 +12,8 @@ nonisolated enum PlayLabWindows {
             "right": [("stairs", 0.613), ("door", 0.699), ("zombieGary", 0.746)],
         ],
         "Chomp": [
-            "left": [("centerRamp", 0.226), ("fishPhone", 0.371), ("boat", 0.470), ("sharkTower", 0.537), ("buoy", 0.579), ("chumBucket", 0.633)],
-            "right": [("centerRamp", 0.408), ("chumBucket", 0.477), ("harpoonGate", 0.540), ("fishPhone", 0.581)],
+            "left": [("chumBucket", 0.233), ("centerRamp", 0.258), ("boat", 0.467), ("rightRamp", 0.554), ("buoy", 0.592)],
+            "right": [("boat", 0.233), ("centerRamp", 0.408), ("chumBucket", 0.475), ("harpoonGate", 0.542), ("fishPhone", 0.592)],
         ],
         "Cthulhu Rising": [
             "left": [("library", 0.298), ("lagoon", 0.347), ("cthulhu", 0.366), ("rightRamp", 0.446), ("sigil", 0.528)],
@@ -29,7 +29,7 @@ nonisolated enum PlayLabWindows {
             "right": [("hangar", 0.300), ("leftRamp", 0.446), ("orbit", 0.490)],
         ],
         "Monsoon": [
-            "left": [("arroyo", 0.312), ("mesaRamp", 0.450), ("standup", 0.522)],
+            "left": [("arroyo", 0.312), ("mesaRamp", 0.456), ("standup", 0.522)],
             "right": [("orbit", 0.492), ("captiveTop", 0.517)],
             "upper": [("lane", 0.450)],
         ],
@@ -38,8 +38,8 @@ nonisolated enum PlayLabWindows {
             "right": [("switchRight", 0.325), ("ramp", 0.571), ("switchLeft", 0.650)],
         ],
         "Quest & Flipper": [
-            "left": [("log", 0.612), ("bark", 0.746), ("trunk", 0.746), ("oldRoad", 0.817), ("eastLantern", 0.878)],
-            "right": [("oldRoad", 0.526), ("bark", 0.748), ("trunk", 0.748), ("log", 0.803), ("orbit", 0.847), ("well", 0.885)],
+            "left": [("log", 0.611), ("bark", 0.746), ("trunk", 0.746), ("oldRoad", 0.818), ("eastLantern", 0.889)],
+            "right": [("oldRoad", 0.511), ("bark", 0.746), ("trunk", 0.746), ("log", 0.803), ("orbit", 0.847), ("well", 0.885)],
         ],
         "The Lamplight": [
             "left": [("fireplace", 0.307), ("bookTarget", 0.322), ("ramp", 0.441), ("mail", 0.467), ("rightLoop", 0.502)],

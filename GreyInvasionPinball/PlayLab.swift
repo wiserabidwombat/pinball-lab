@@ -959,8 +959,7 @@ final class PlayRobot {
             if LabOverrides.on("Lab.riskPick"), let rMap = returns[f.name] {
                 let candidates: [(name: String, delay: Double)]
                 if let lit, !lit.isEmpty {
-                    let litMatches = wanted.compactMap { w in lit.contains(w) ? shots.first(where: { $0.name == w }) : nil }
-                    candidates = litMatches.isEmpty ? wanted.compactMap { w in shots.first(where: { $0.name == w }) } : litMatches
+                    candidates = wanted.compactMap { w in lit.contains(w) ? shots.first(where: { $0.name == w }) : nil }
                 } else {
                     candidates = wanted.compactMap { w in shots.first(where: { $0.name == w }) }
                 }
@@ -1804,11 +1803,32 @@ final class PlayLab {
         }
     }
 
+    /// Credits a pending aim (and its track / litGoal) without double-counting `shots` — e.g. Monsoon's diverted
+    /// `helix` ride satisfying an aim at `"mesaRamp"`.
+    func creditAim(_ target: String, now: TimeInterval) {
+        guard current != nil else { return }
+        for (s, since) in litNow where s == target {
+            let t = ((now - since) * 10).rounded() / 10
+            var v = current?.litGoals[s] ?? [0, 0, 0, 0]
+            v[1] += 1; v[2] += t; v[3] += t
+            current?.litGoals[s] = v
+            litNow[s] = nil
+        }
+        pendingAims.removeAll { now > $0.until }
+        if let ai = pendingAims.firstIndex(where: { $0.target == target }) {
+            let aim = pendingAims.remove(at: ai)
+            current?.aims[aim.target, default: [0, 0]][1] += 1
+            if let ti = tracks.firstIndex(where: { aim.ballId != 0 ? $0.id == aim.ballId : $0.target == aim.target }) {
+                finishTrack(at: ti, outcome: "made")
+            }
+        }
+    }
+
     /// One of the table's objectives happened.
     func objective(_ name: String, now: TimeInterval) {
         guard current != nil else { return }
-        if name == "skillShot", let w = watching, w.index < (current?.plunges.count ?? 0) { current?.plunges[w.index].skillShot = true }
-        if name == "skillShot", let until = pendingSkill, now <= until {
+        if name.hasPrefix("skillShot"), let w = watching, w.index < (current?.plunges.count ?? 0) { current?.plunges[w.index].skillShot = true }
+        if name.hasPrefix("skillShot"), let until = pendingSkill, now <= until {
             current?.aims["skillShot", default: [0, 0]][1] += 1
             pendingSkill = nil
         }

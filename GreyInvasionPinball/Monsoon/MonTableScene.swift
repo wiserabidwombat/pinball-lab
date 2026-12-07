@@ -843,6 +843,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
         showBanner("HELIX")
         lamps.play(.sweep, at: gameTime)            // placeholder trigger (M8: Monsoon / Superbloom start)
         shotEvent("helix")
+        #if DEBUG
+        playLab?.creditAim("mesaRamp", now: gameTime)
+        #endif
         ball.setLayer(.rampDown)
         ball.activeRamp = helix
         body.velocity = .zero

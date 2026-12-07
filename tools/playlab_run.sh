@@ -33,14 +33,17 @@ for devs in d['devices'].values():
 print('')")
 [ -n "$UDID" ] || { echo "No simulator named '$DEVICE' (set DEVICE=...)"; xcrun simctl list devices available | grep iPhone; exit 1; }
 # 2026-10-29: a launch on a Simulator that is already up can stall for the whole budget (app up, "no drawables",
-# the lab never starting); a launch on a freshly booted one hasn't yet. So shut it down first (FRESH_BOOT=0 to skip).
-if [ "${FRESH_BOOT:-1}" != "0" ]; then
+# the lab never starting); a launch on a freshly booted one hasn't yet. Headless mode doesn't use drawables.
+if [ "${HEADLESS:-0}" != "1" ] && [ "${FRESH_BOOT:-1}" != "0" ]; then
   xcrun simctl shutdown "$UDID" 2>/dev/null || true
   sleep 5
 fi
 xcrun simctl boot "$UDID" 2>/dev/null || true
-# Simulator.app moves between Xcode versions: open it by bundle id.
-open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b 2>/dev/null || true
+if [ "${HEADLESS:-0}" != "1" ]; then
+  # Simulator.app moves between Xcode versions: open it by bundle id.
+  open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$UDID" || true
+fi
 
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "▶ Building (Debug, simulator)…"
@@ -91,8 +94,9 @@ fi
 # CAP=1800 → a game is closed after that many seconds of table time instead of 480 (until 2026-11-23 CAP only sized
 # the runner's budget and never reached the app).
 [ -n "${CAP:-}" ] && ARGS+=(-playlab-cap "$CAP") && echo "▶ Game cap: $CAP s"
-# Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame (4× real time; no screenshots in this mode).
+# Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame; HEADLESS=1 → zero-render tight stepping.
 [ -n "${FAST:-}" ] && ARGS+=(-lab-fast "$FAST") && echo "▶ Fast-forward: $FAST steps per frame"
+[ "${HEADLESS:-0}" = "1" ] && ARGS+=(-lab-headless 1) && echo "▶ Headless: zero-render stepping"
 # The custom skill's profile: CUSTOM="base=advanced,sigma=0.013,catch=0.86" … custom (tools/playlab_calibrate.py prints it).
 [ -n "${CUSTOM:-}" ] && ARGS+=(-playlab-custom "$CUSTOM") && echo "▶ Custom skill: $CUSTOM"
 # Deterministic seed: SEED=42 → reproducible robot RNG (recorded in build.seed).

@@ -35,7 +35,9 @@ print('')")
 [ -n "$UDID" ] || { echo "No simulator named '$DEVICE' (set DEVICE=...)"; xcrun simctl list devices available | grep iPhone; exit 1; }
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b 2>/dev/null || true
-open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$UDID" || true
+if [ "${HEADLESS:-0}" != "1" ]; then
+  open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$UDID" || true
+fi
 
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "▶ Building (Debug, simulator)…"
@@ -66,13 +68,22 @@ ARGS=(-shotlab "$TABLE")
 [ -n "${HZ:-}" ] && ARGS+=(-shotlab-hz "$HZ")
 # Plan 2 round 18: OVERRIDE="Mon.ragingPush=2000,Mon.calmBend=0.0009" — what-if tunables (GreyInvasionPinball/LabOverrides.swift).
 [ -n "${OVERRIDE:-}" ] && ARGS+=(-override "$OVERRIDE") && echo "▶ Overrides: $OVERRIDE"
-# Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame (4× real time; no screenshots in this mode).
+# Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame; HEADLESS=1 → zero-render tight stepping.
 [ -n "${FAST:-}" ] && ARGS+=(-lab-fast "$FAST") && echo "▶ Fast-forward: $FAST steps per frame"
+[ "${HEADLESS:-0}" = "1" ] && ARGS+=(-lab-headless 1) && echo "▶ Headless: zero-render stepping"
 # Deterministic seed: SEED=42 → reproducible Shot Lab RNG (recorded in results.seed).
 [ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
 [ -n "${RULES_SCRIPT:-}" ] && ARGS+=(-ruleslab-script "$RULES_SCRIPT")
 echo "▶ Launching the Shot Lab: ${ARGS[*]} (the app quits by itself when the results are saved)"
-BEFORE=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
+case "$TABLE" in
+  greyinvasion) SLUG="grey-invasion";;
+  cthulhu)      SLUG="cthulhu-rising";;
+  lamplight)    SLUG="the-lamplight";;
+  grandtour)    SLUG="grand-tour";;
+  quest)        SLUG="quest---flipper";;
+  *)            SLUG="$TABLE";;
+esac
+BEFORE=$(ls -t ShotLab/shotlab-${SLUG}-*.json 2>/dev/null | head -1 || true)
 if [ "$SCENARIO" = "ruleslab" ]; then
   LOG=$(mktemp)
   trap 'rm -f "$LOG"' EXIT
@@ -96,7 +107,7 @@ for ATTEMPT in 1 2; do
   xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" | grep -E "SHOT LAB|RULES "
   RC=${PIPESTATUS[0]}
   set -e
-  AFTER=$(ls -t ShotLab/shotlab-*.json 2>/dev/null | head -1 || true)
+  AFTER=$(ls -t ShotLab/shotlab-${SLUG}-*.json 2>/dev/null | head -1 || true)
   if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
     break
   fi

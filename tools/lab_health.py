@@ -15,7 +15,13 @@ Environment: FAST (default 8), DROPS (80), GAMES (2 per skill), DEVICE, DERIVED,
 Every run's summary is kept in ShotLab/health-<table>-<stamp>.json; the accepted one lives in tools/lab_accepted/
 (in git, so it moves with the project). Exit code 1 if anything failed.
 """
-import argparse, collections, glob, json, math, os, statistics, subprocess, sys, time
+import argparse, collections, concurrent.futures, glob, json, math, os, queue, statistics, subprocess, sys, threading, time
+
+PRINT_LOCK = threading.Lock()
+
+def log(msg):
+    with PRINT_LOCK:
+        print(msg, flush=True)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -33,15 +39,16 @@ RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasi
 
 # ---------------------------------------------------------------- running the labs
 
-def run(cmd, env):
+def run(cmd, env, prefix=""):
     """Runs a runner script, echoing its lines; returns its output. Exits immediately if xcodebuild fails."""
-    print("  $ " + " ".join(cmd), flush=True)
+    tag = f"[{prefix}] " if prefix else ""
+    log(f"  {tag}$ " + " ".join(cmd))
     p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = []
     for line in p.stdout:
         out.append(line)
         if line.startswith("▶") or "Build failed" in line or "error:" in line:
-            print("    " + line.rstrip(), flush=True)
+            log(f"    {tag}" + line.rstrip())
     rc = p.wait()
     text = "".join(out)
     if rc != 0 and "Build failed" in text:
@@ -258,7 +265,8 @@ def show(table, checks, summary_path=None):
 
 # ---------------------------------------------------------------- main
 
-def run_table(table, steps, args, env, games):
+def run_table(table, steps, args, env, games, prefix=""):
+    env = dict(env)
     t_start = time.time()
     summary = dict(table=table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), fast=env["FAST"], seed=env["SEED"])
     name = None
@@ -267,11 +275,12 @@ def run_table(table, steps, args, env, games):
     active_steps = [k for k in ("stuck", "windows", "inlane", "pass", "play") if k in steps] + (["rules"] if run_rules else [])
     total_steps = len(active_steps)
     step_idx = 0
+    tag = f"[{prefix}] " if prefix else ""
     if "stuck" in steps:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} the stuck-ball finder", flush=True)
+        log(f"{tag}▶ {step_idx}/{total_steps} the stuck-ball finder")
         t0 = time.time()
-        run(["tools/shotlab_run.sh", table, "", "", "scatter"], env)
+        run(["tools/shotlab_run.sh", table, "", "", "scatter"], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-scatter-*.json", t0)
         if d:
@@ -280,9 +289,9 @@ def run_table(table, steps, args, env, games):
             summary["stuck_error"] = "no scatter result"
     if "windows" in steps:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} the shot windows", flush=True)
+        log(f"{tag}▶ {step_idx}/{total_steps} the shot windows")
         t0 = time.time()
-        run(["tools/shotlab_run.sh", table], env)
+        run(["tools/shotlab_run.sh", table], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-2*.json", t0, lambda d: d.get("start", "cradle") == "cradle")
         if d:
@@ -291,9 +300,9 @@ def run_table(table, steps, args, env, games):
             summary["windows_error"] = "no Shot Lab result"
     if "inlane" in steps:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} the inlane windows", flush=True)
+        log(f"{tag}▶ {step_idx}/{total_steps} the inlane windows")
         t0 = time.time()
-        run(["tools/shotlab_run.sh", table, "", "", "inlane"], env)
+        run(["tools/shotlab_run.sh", table, "", "", "inlane"], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-inlane-*.json", t0, lambda d: d.get("start") == "inlane")
         if d:
@@ -302,9 +311,9 @@ def run_table(table, steps, args, env, games):
             summary["inlane_error"] = "no inlane Shot Lab result"
     if "pass" in steps:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} the post-pass windows", flush=True)
+        log(f"{tag}▶ {step_idx}/{total_steps} the post-pass windows")
         t0 = time.time()
-        run(["tools/shotlab_run.sh", table, "", "", "pass"], env)
+        run(["tools/shotlab_run.sh", table, "", "", "pass"], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         f, d = newest(f"shotlab-{slug}-pass-*.json", t0, lambda d: d.get("start") == "pass")
         if d:
@@ -313,9 +322,9 @@ def run_table(table, steps, args, env, games):
             summary["pass_error"] = "no pass Shot Lab result"
     if "play" in steps:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} robot games (seed {env['SEED']})", flush=True)
+        log(f"{tag}▶ {step_idx}/{total_steps} robot games (seed {env['SEED']})")
         t0 = time.time()
-        out = run(["tools/playlab_run.sh", table, games, "120"], env)
+        out = run(["tools/playlab_run.sh", table, games, "120"], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         rep = [l.split("▶ Report: ", 1)[1].strip() for l in out.splitlines() if l.startswith("▶ Report: ")]
         if rep and os.path.isfile(os.path.join(ROOT, rep[-1])):
@@ -325,8 +334,8 @@ def run_table(table, steps, args, env, games):
             summary["play_error"] = "no Play Lab report"
     if run_rules:
         step_idx += 1
-        print(f"▶ {step_idx}/{total_steps} rules lab", flush=True)
-        out = run(["tools/shotlab_run.sh", table, "ruleslab"], env)
+        log(f"{tag}▶ {step_idx}/{total_steps} rules lab")
+        out = run(["tools/shotlab_run.sh", table, "ruleslab"], env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
         fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
@@ -354,6 +363,46 @@ def run_table(table, steps, args, env, games):
     return rc, name or table, checks, summary["minutes"]
 
 
+def sim_devices():
+    raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
+    d = json.loads(raw)
+    return {x["name"]: x["udid"] for devs in d["devices"].values() for x in devs}
+
+
+def provision_simulators(base_device, count):
+    devs = sim_devices()
+    if base_device not in devs:
+        raise SystemExit(f"No simulator named '{base_device}' (set DEVICE=...)")
+    base_udid = devs[base_device]
+    pool = [base_device]
+    for k in range(2, count + 1):
+        name = f"{base_device} · lab {k}"
+        if name not in devs:
+            log(f"▶ Cloning '{base_device}' → '{name}' (once; reused by future --jobs runs)")
+            rc = subprocess.call(["xcrun", "simctl", "clone", base_udid, name], stdout=subprocess.DEVNULL)
+            if rc != 0:
+                log(f"▶ Clone failed; capping parallel jobs at {len(pool)}")
+                break
+        pool.append(name)
+    return pool, base_udid
+
+
+def build_once(base_udid, env):
+    derived = env.get("DERIVED", "build/playlab")
+    os.makedirs(os.path.join(ROOT, derived), exist_ok=True)
+    log_path = os.path.join(ROOT, derived, "build.log")
+    log("▶ Building once (Debug, simulator) for parallel workers…")
+    cmd = ["xcodebuild", "-project", "GreyInvasionPinball.xcodeproj", "-scheme", "GreyInvasionPinball",
+           "-configuration", "Debug", "-sdk", "iphonesimulator", "-destination", f"id={base_udid}",
+           "-derivedDataPath", derived,
+           "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=", "build"]
+    with open(log_path, "w") as lf:
+        rc = subprocess.call(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT)
+    if rc != 0:
+        log(f"Build failed (full log: {derived}/build.log)")
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("table", nargs="?")
@@ -362,6 +411,9 @@ def main():
     ap.add_argument("--only", default="stuck,windows,play,rules", help="which steps: stuck,windows,inlane,pass,play,rules")
     ap.add_argument("--all-windows", action="store_true", help="include inlane and pass sweeps in addition to default steps")
     ap.add_argument("--refresh", action="store_true", help="run lab_refresh.py first to refresh sweeps and generated Swift tables")
+    ap.add_argument("--jobs", "-j", type=int, default=int(os.environ.get("JOBS", "1")),
+                    help="parallel Simulator workers for multi-table runs (auto-clones DEVICE as needed)")
+    ap.add_argument("--gui", action="store_true", help="render Metal frames (FAST=N) instead of zero-render HEADLESS=1")
     ap.add_argument("--compare", nargs=2, metavar=("NOW", "ACCEPTED"), help="compare two saved summaries; no run")
     args = ap.parse_args()
     if args.compare:
@@ -379,22 +431,52 @@ def main():
     env = dict(os.environ)
     env.setdefault("FAST", "8")
     env.setdefault("SEED", "12345")
+    if "HEADLESS" not in env:
+        env["HEADLESS"] = "0" if args.gui else "1"
     drops, games = env.get("DROPS", "80"), env.get("GAMES", "2")
     env["DROPS"] = drops
     if args.refresh:
-        print("▶ Refreshing calibrations via tools/lab_refresh.py", flush=True)
+        log("▶ Refreshing calibrations via tools/lab_refresh.py")
         refresh_arg = "--all" if len(tables) > 1 else tables[0]
         rc = subprocess.call([sys.executable, "tools/lab_refresh.py", refresh_arg], cwd=ROOT, env=env)
         if rc != 0:
             sys.exit(rc)
         env["SKIP_BUILD"] = "1"
+    jobs = max(1, min(args.jobs, len(tables)))
+    t_batch = time.time()
     results = []
-    for idx, table in enumerate(tables, 1):
-        if len(tables) > 1:
-            print(f"\n=== [{idx}/{len(tables)}] Health check · {table} ===", flush=True)
-        results.append(run_table(table, steps, args, env, games))
+    if jobs > 1:
+        base_device = env.get("DEVICE", "iPhone 18 Pro Max")
+        pool, base_udid = provision_simulators(base_device, jobs)
+        if not env.get("SKIP_BUILD"):
+            build_once(base_udid, env)
+            env["SKIP_BUILD"] = "1"
+        dev_q = queue.Queue()
+        for d in pool:
+            dev_q.put(d)
+        log(f"▶ Running {len(tables)} tables across {len(pool)} parallel Simulators (HEADLESS={env['HEADLESS']})…")
+        def worker(table):
+            dev = dev_q.get()
+            try:
+                w_env = dict(env)
+                w_env["DEVICE"] = dev
+                log(f"\n=== [{table}] starting on '{dev}' ===")
+                return table, run_table(table, steps, args, w_env, games, prefix=table)
+            finally:
+                dev_q.put(dev)
+        by_table = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(pool)) as ex:
+            for table, res in ex.map(worker, tables):
+                by_table[table] = res
+        results = [by_table[t] for t in tables]
+    else:
+        for idx, table in enumerate(tables, 1):
+            if len(tables) > 1:
+                log(f"\n=== [{idx}/{len(tables)}] Health check · {table} ===")
+            results.append(run_table(table, steps, args, env, games))
     if len(results) > 1:
-        print("\n== Batch health summary ==")
+        wall = round((time.time() - t_batch) / 60, 1)
+        print(f"\n== Batch health summary (wall {wall} min) ==")
         for rc, label, checks, mins in results:
             fails = sum(1 for lv, _ in checks if lv == "FAIL")
             warns = sum(1 for lv, _ in checks if lv == "WARN")

@@ -26,7 +26,17 @@ nonisolated enum LabFast {
         return 0
         #endif
     }()
-    static var isOn: Bool { steps > 0 }
+    /// Zero-render headless stepping (`-lab-headless 1`): skips MTKView / Metal rendering and steps SKRenderer.update
+    /// in a tight RunLoop batch loop (20–40× real time, never stalls on drawables).
+    static let headless: Bool = {
+        #if DEBUG && targetEnvironment(simulator)
+        let s = UserDefaults.standard.string(forKey: "lab-headless") ?? ""
+        return s == "1" || s.lowercased() == "true" || UserDefaults.standard.bool(forKey: "lab-headless")
+        #else
+        return false
+        #endif
+    }()
+    static var isOn: Bool { steps > 0 || headless }
 }
 
 /// A table scene that can be drawn by the SKRenderer host: `hostView` is the touch surface when `view` is nil.
@@ -50,6 +60,11 @@ struct TableSKView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UIView {
+        #if DEBUG && targetEnvironment(simulator)
+        if LabFast.headless {
+            return HeadlessLabView(scene: scene)
+        }
+        #endif
         if Self.usesRenderer {
             return SceneHostView(scene: scene, preferredFramesPerSecond: preferredFramesPerSecond)
         }
@@ -181,6 +196,67 @@ final class SceneHostView: MTKView, MTKViewDelegate {
         skScene.touchesCancelled(touches, with: event)
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+/// Zero-render lab host (`-lab-headless 1`): drives SpriteKit physics via SKRenderer.update(atTime:) in tight
+/// fixed 1/120 s batches without Metal drawables or vsync throttling, while yielding to MainActor every ~12 ms
+/// so SwiftUI's .onAppear launch tasks and exit() run immediately.
+final class HeadlessLabView: UIView {
+    private let renderer: SKRenderer
+    private let skScene: SKScene
+    private var timer: Timer?
+    private var fastClock: CFTimeInterval = 1000
+    private static let fixedStep: CFTimeInterval = 1.0 / 120
+    private static let maxBatchSteps = 128
+    private static let tickBudgetSeconds: CFTimeInterval = 0.012
+
+    init(scene: SKScene) {
+        let dev = MTLCreateSystemDefaultDevice()!
+        renderer = SKRenderer(device: dev)
+        skScene = scene
+        super.init(frame: .zero)
+        backgroundColor = .black
+        (scene as? RendererHostedScene)?.hostView = self
+        renderer.scene = scene
+        scene.didMove(to: SKView(frame: .zero))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard skScene.scaleMode == .resizeFill, bounds.width > 0, skScene.size != bounds.size else { return }
+        skScene.size = bounds.size
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            startStepping()
+        } else {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    private func startStepping() {
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.001, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stepBatch() }
+        }
+    }
+
+    private func stepBatch() {
+        guard !skScene.isPaused else { return }
+        let deadline = CACurrentMediaTime() + Self.tickBudgetSeconds
+        for _ in 0..<Self.maxBatchSteps {
+            fastClock += Self.fixedStep
+            renderer.update(atTime: fastClock)
+            if skScene.isPaused || CACurrentMediaTime() >= deadline { break }
+        }
+    }
+}
+#endif
 
 #if DEBUG
 /// The pacing test (pause card): a bare scene, one ball plus `load` drifting shapes, drawn by either loop.

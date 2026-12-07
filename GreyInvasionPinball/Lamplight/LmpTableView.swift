@@ -102,11 +102,16 @@ struct LmpTableView: View {
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
-                    screen = .playing
-                    setPaused(false)
-                    let perch: LmpPerch = ShotLab.launchScenario == "catmantel" ? .mantel
-                        : ShotLab.launchScenario == "catkettle" ? .kettle : .shelf     // plan 2 round 16c
-                    scene.debugStartShotLab(booksDown: ShotLab.launchScenario == "booksdown", catPerch: perch)
+                    if ShotLab.launchScenario == "ruleslab" {
+                        startGame()
+                        scene.debugStartRulesLab(UserDefaults.standard.string(forKey: "ruleslab-script") ?? "calibrate")
+                    } else {
+                        screen = .playing
+                        setPaused(false)
+                        let perch: LmpPerch = ShotLab.launchScenario == "catmantel" ? .mantel
+                            : ShotLab.launchScenario == "catkettle" ? .kettle : .shelf     // plan 2 round 16c
+                        scene.debugStartShotLab(booksDown: ShotLab.launchScenario == "booksdown", catPerch: perch)
+                    }
                 }
             }
             #endif

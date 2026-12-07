@@ -149,6 +149,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
     /// The Play Lab robot's buttons (always false outside it).
     private var robotLeft = false
     private var robotRight = false
+    #if DEBUG
+    private var rulesLab: RulesLab?
+    private var rulesHold = false
+    #endif
 
     /// The menu: physics stopped, whole-table camera, touches ignored.
     var isAttractMode = false {
@@ -2510,6 +2514,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func showBanner(_ text: String) {
         #if DEBUG
+        rulesLab?.log(text)
         playLab?.banner(text)
         labObjective(forBanner: text)
         #endif
@@ -2592,6 +2597,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
         guard !liftoffFrozen else { return }              // M9 r6: presses do nothing; a held flipper stays up
         var left = activeTouches.values.contains(.left) || padLeft || robotLeft
         var right = activeTouches.values.contains(.right) || padRight || robotRight
+        #if DEBUG
+        if rulesHold { left = true; right = true }
+        #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
         if left && !leftFlipper.isPressed { rotateLanes(by: -1); sfx(.flipper) }
         if right && !rightFlipper.isPressed { rotateLanes(by: 1); sfx(.flipper) }
@@ -2737,6 +2745,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         updateGamepad()
         #if DEBUG
         updatePlayLab(now)
+        rulesLab?.update(now: now)
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
@@ -2983,6 +2992,7 @@ extension TourTableScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLab?.log("event:" + name)
         #endif
     }
 }
@@ -3552,6 +3562,104 @@ extension TourTableScene: PlayLabHost {
         robotRight = false
         if leftFlipper != nil { updateFlippers() }
         physicsWorld.speed = isAttractMode ? 0 : 1
+    }
+}
+
+extension TourTableScene: RulesLabHost {
+    static let rulesScripts: [String: [RulesStep]] = {
+        let cal: [(String, String)] = [
+            ("rocket", "rocket"), ("roc0", "roc"), ("sample0", "sample"),
+            ("ketK", "ketK"), ("ketE", "ketE"), ("ketT", "ketT"),
+            ("moon", "moon"), ("saturn", "saturn"),
+            ("leftOrbit", "leftOrbit"), ("rightOrbit", "rightOrbit"),
+            ("bumper", "bumper")
+        ]
+        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        isAttractMode = false
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    var rulesLabBallCount: Int { balls.count }
+
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        func at(_ c: CGPoint, normal a: CGFloat, back: CGFloat = 50, speed: CGFloat = 1400) -> (CGPoint, CGVector) {
+            (CGPoint(x: c.x + back * cos(a), y: c.y + back * sin(a)),
+             CGVector(dx: -speed * cos(a), dy: -speed * sin(a)))
+        }
+        switch name {
+        case "rocket":
+            let c = TourTableLayout.blastDoor
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 1400))
+        case "roc0":
+            return at(TourTableLayout.rocketCenters[0], normal: TourTableLayout.rocketNormal)
+        case "sample0":
+            return at(TourTableLayout.sampleCenters[0], normal: TourTableLayout.sampleNormal)
+        case "ketK":
+            return at(TourTableLayout.ketCenters[0], normal: TourTableLayout.ketNormal)
+        case "ketE":
+            return at(TourTableLayout.ketCenters[1], normal: TourTableLayout.ketNormal)
+        case "ketT":
+            return at(TourTableLayout.ketCenters[2], normal: TourTableLayout.ketNormal)
+        case "moon":
+            let m = TourTableLayout.moonMouth, h: CGFloat = 100 * .pi / 180
+            return (CGPoint(x: m.x - 25 * cos(h), y: m.y - 25 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "saturn":
+            let m = TourTableLayout.saturnMouth, h: CGFloat = 72 * .pi / 180
+            return (CGPoint(x: m.x - 25 * cos(h), y: m.y - 25 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "leftOrbit":
+            return (CGPoint(x: 40, y: 920), CGVector(dx: 0, dy: 2200))
+        case "rightOrbit":
+            return (CGPoint(x: 526, y: 760), CGVector(dx: 0, dy: 2200))
+        case "bumper":
+            let c = TourTableLayout.bumperCenters[0]
+            return (CGPoint(x: c.x, y: c.y + 50), CGVector(dx: 0, dy: -1200))
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let wasServed = (servedBall === old)
+        removeBall(old)
+        let ball = TourBall(at: point)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = velocity
+        if wasServed { servedBall = ball }
+        return true
+    }
+
+    func rulesLabParkBalls() {
+        let spots = shotLabFlippers.prefix(2).map(\.cradle)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            let wasServed = (servedBall === b)
+            if i < spots.count {
+                removeBall(b)
+                let fresh = TourBall(at: spots[i])
+                addChild(fresh)
+                balls.append(fresh)
+                if wasServed { servedBall = fresh }
+            } else {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: TourTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+
+    func rulesLabAct(_ action: String) {
+        print("RULES unknown act \(action)")
     }
 }
 #endif

@@ -326,6 +326,10 @@ final class NlTableScene: SKScene, RendererHostedScene {
     /// The Play Lab robot's buttons (always false outside it).
     private var robotLeft = false
     private var robotRight = false
+    #if DEBUG
+    private var rulesLab: RulesLab?
+    private var rulesHold = false
+    #endif
 
     // Input
     private var activeTouches: [UITouch: Control] = [:]
@@ -1062,6 +1066,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
 
     func showBanner(_ text: String) {
         #if DEBUG
+        rulesLab?.log(text)
         playLab?.banner(text)
         labObjective(forBanner: text)
         #endif
@@ -1120,6 +1125,9 @@ final class NlTableScene: SKScene, RendererHostedScene {
         #endif
         var left = activeTouches.values.contains(.left) || padLeft || robotLeft
         var right = activeTouches.values.contains(.right) || padRight || robotRight
+        #if DEBUG
+        if rulesHold { left = true; right = true }
+        #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
         if left && !leftFlipper.isPressed { sfx(.flipper) }
         if right && !rightFlipper.isPressed { sfx(.flipper) }
@@ -1199,6 +1207,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
         updateGamepad()
         #if DEBUG
         updatePlayLab(now)
+        rulesLab?.update(now: now)
         #endif
         for f in floors {                        // every floor's flippers (an idle floor's fall back to rest)
             f.leftFlipper.step(dt: dt)
@@ -1512,6 +1521,7 @@ extension NlTableScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLab?.log("event:" + name)
         if playLabShotObjectives.contains(name) { playLab?.objective(name, now: gameTime) }
         #endif
     }
@@ -1715,6 +1725,7 @@ extension NlTableScene: PlayLabHost {
                                  inlane60: labUnique(labRooms.flatMap(\.leftInlane60)),
                                  feedCatchSpeed: 300,
                                  cradleStillSpeed: Self.labCradleStill,
+                                 tipLead: 0.05,
                                  passDelay: PlayLabWindows.passDelay(table: column.labName, flipper: "left", sixty: false),
                                  passDelay60: PlayLabWindows.passDelay(table: column.labName, flipper: "left", sixty: true)),
                 PlayRobotFlipper(name: "right", pivot: specs[1].pivot, length: NlTableLayout.flipperLength, restAngle: rest,
@@ -1725,6 +1736,7 @@ extension NlTableScene: PlayLabHost {
                                  inlane60: labUnique(labRooms.flatMap(\.rightInlane60)),
                                  feedCatchSpeed: 300,
                                  cradleStillSpeed: Self.labCradleStill,
+                                 tipLead: 0.05,
                                  passDelay: PlayLabWindows.passDelay(table: column.labName, flipper: "right", sixty: false),
                                  passDelay60: PlayLabWindows.passDelay(table: column.labName, flipper: "right", sixty: true))]
     }
@@ -1954,6 +1966,67 @@ extension NlTableScene: PlayLabHost {
         robotRight = false
         if leftFlipper != nil { updateFlippers() }
         physicsWorld.speed = isAttractMode ? 0 : 1
+    }
+}
+
+extension NlTableScene: RulesLabHost {
+    static let rulesScripts: [String: [RulesStep]] = {
+        let cal: [(String, String)] = [
+            ("block1", "block1"), ("block2", "block2"),
+            ("block3", "block3"), ("block4", "block4"),
+            ("uplink", "uplink")
+        ]
+        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        isAttractMode = false
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    var rulesLabBallCount: Int { balls.count }
+
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        switch name {
+        case "block1", "block2", "block3", "block4":
+            let i = Int(String(name.last!))! - 1
+            return (CGPoint(x: NlVaultRoom.blockXs[i], y: NlVaultRoom.blockFaceY - 62),
+                    CGVector(dx: 0, dy: 1400))
+        case "uplink":
+            let c = NlVaultRoom.uplink
+            return (CGPoint(x: c.x, y: c.y - 60), CGVector(dx: 0, dy: 700))
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        if let old = balls.first { removeBall(old) }
+        shotLabPlaceBall(at: point, velocity: velocity)
+        return true
+    }
+
+    func rulesLabParkBalls() {
+        let spots = shotLabFlippers.prefix(2).map(\.cradle)
+        for (i, b) in balls.enumerated() {
+            if i < spots.count {
+                removeBall(b)
+                shotLabPlaceBall(at: spots[i])
+            } else {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: NlTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+
+    func rulesLabAct(_ action: String) {
+        print("RULES unknown act \(action)")
     }
 }
 #endif

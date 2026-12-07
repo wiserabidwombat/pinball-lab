@@ -89,9 +89,14 @@ struct MonTableView: View {
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
-                    screen = .playing
-                    setPaused(false)
-                    scene.debugStartShotLab(devilRaging: ShotLab.launchScenario == "devilraging")
+                    if ShotLab.launchScenario == "ruleslab" {
+                        startGame()
+                        scene.debugStartRulesLab(UserDefaults.standard.string(forKey: "ruleslab-script") ?? "calibrate")
+                    } else {
+                        screen = .playing
+                        setPaused(false)
+                        scene.debugStartShotLab(devilRaging: ShotLab.launchScenario == "devilraging")
+                    }
                 }
             }
             #endif

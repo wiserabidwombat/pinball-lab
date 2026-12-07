@@ -590,8 +590,8 @@ enum ChompTableLayout {
     static var rampIsland: [CGPoint] {
         [CGPoint(x: 147, y: 1060), CGPoint(x: 197, y: 1060), CGPoint(x: 197, y: 1000), CGPoint(x: 228, y: 1000),
          CGPoint(x: 228, y: 1020), CGPoint(x: 231, y: 1080), CGPoint(x: 282, y: 1080), CGPoint(x: 280, y: 1020),
-         CGPoint(x: 296, y: 1004.5), CGPoint(x: 305, y: 1000), CGPoint(x: 305, y: 1100),
-         CGPoint(x: 395, y: 1100), CGPoint(x: 395, y: roofY(395)), CGPoint(x: 147, y: roofY(147)),
+         CGPoint(x: 296, y: 1004.5), CGPoint(x: 305, y: 1000), CGPoint(x: 305, y: 1044),
+         CGPoint(x: 395, y: 1044), CGPoint(x: 395, y: roofY(395)), CGPoint(x: 147, y: roofY(147)),
          CGPoint(x: 147, y: 1060)]
     }
 

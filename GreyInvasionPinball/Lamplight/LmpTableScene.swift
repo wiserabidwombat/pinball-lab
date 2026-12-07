@@ -192,6 +192,10 @@ final class LmpTableScene: SKScene, RendererHostedScene {
     /// The Play Lab robot's buttons (debug builds; always false otherwise).
     private var robotLeft = false
     private var robotRight = false
+    #if DEBUG
+    private var rulesLab: RulesLab?
+    private var rulesHold = false
+    #endif
     private var padRight = false
     private var padPulling = false
     private var padPeakPull: CGFloat = 0
@@ -1259,6 +1263,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String) {
         if gameTime < bonusBannerUntil { return }       // T5 M8 v26: the bonus banner stays up
         #if DEBUG
+        rulesLab?.log(text)
         playLab?.banner(text)
         #endif
         game.banner = text
@@ -1350,6 +1355,9 @@ final class LmpTableScene: SKScene, RendererHostedScene {
     private func updateFlippers() {
         var left = activeTouches.values.contains(.left) || padLeft || robotLeft
         var right = activeTouches.values.contains(.right) || padRight || robotRight
+        #if DEBUG
+        if rulesHold { left = true; right = true }
+        #endif
         if nudge.tilted { left = false; right = false }      // round 8: tilted — dead flippers until the next ball
         if left && !leftFlipper.isPressed { sfx(.flipper) }
         if right && !rightFlipper.isPressed { sfx(.flipper) }
@@ -1565,6 +1573,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
         }
         #if DEBUG
         updatePlayLab(now)
+        rulesLab?.update(now: now)
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
@@ -2524,6 +2533,7 @@ extension LmpTableScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLab?.log("event:" + name)
         #endif
     }
 
@@ -2957,6 +2967,97 @@ extension LmpTableScene: PlayLabHost {
         let stamp = ISO8601DateFormatter().string(from: Date())
         _ = LabFiles.write(watchLog, prefix: "watchdog", table: shotLabTableName, stamp: stamp)
         watchLog.removeAll()
+    }
+}
+
+extension LmpTableScene: RulesLabHost {
+    static let rulesScripts: [String: [RulesStep]] = {
+        let cal: [(String, String)] = [
+            ("book0", "bookTarget"), ("book1", "bookTarget"), ("book2", "bookTarget"), ("book3", "bookTarget"),
+            ("fireplace", "fireplace"), ("kettle", "kettle"), ("mail", "mail"),
+            ("ramp", "ramp"), ("leftLoop", "leftLoop"), ("rightLoop", "rightLoop"),
+            ("windowSeat", "windowSeat")
+        ]
+        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        isAttractMode = false
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    var rulesLabBallCount: Int { balls.count }
+
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        switch name {
+        case "book0", "book1", "book2", "book3":
+            let i = Int(String(name.last!))!
+            let c = LmpTableLayout.bookTargetCenters[i]
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 1400))
+        case "fireplace":
+            let c = LmpTableLayout.fireplaceCenter
+            return (CGPoint(x: c.x, y: c.y - 90), CGVector(dx: 0, dy: 1200))
+        case "kettle":
+            let c = LmpTableLayout.kettleCenter, u = LmpTableLayout.kettleAxis
+            return (CGPoint(x: c.x - 90 * u.dx, y: c.y - 90 * u.dy),
+                    CGVector(dx: 1400 * u.dx, dy: 1400 * u.dy))
+        case "mail":
+            let c = LmpTableLayout.mailSlotCenter
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 1000))
+        case "ramp":
+            let m = LmpTableLayout.rampMouth, h = LmpTableLayout.rampHeading
+            return (CGPoint(x: m.x - 30 * cos(h), y: m.y - 30 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "leftLoop":
+            return (CGPoint(x: 41, y: 920), CGVector(dx: 0, dy: 2100))
+        case "rightLoop":
+            return (CGPoint(x: 527, y: 800), CGVector(dx: 0, dy: 2100))
+        case "windowSeat":
+            let c = LmpTableLayout.windowSeatCenter
+            return (CGPoint(x: c.x + 50, y: c.y - 40), CGVector(dx: -800, dy: 640))
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let wasServed = (servedBall === old)
+        removeBall(old)
+        let ball = LmpBall(at: point)
+        if point.y > LmpTableLayout.loftBottomY, point.x < LmpTableLayout.loftRightX { ball.setUpper(true) }
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = velocity
+        if wasServed { servedBall = ball }
+        return true
+    }
+
+    func rulesLabParkBalls() {
+        let spots = shotLabFlippers.prefix(2).map(\.cradle)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            let wasServed = (servedBall === b)
+            if i < spots.count {
+                removeBall(b)
+                let fresh = LmpBall(at: spots[i])
+                addChild(fresh)
+                balls.append(fresh)
+                if wasServed { servedBall = fresh }
+            } else {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: LmpTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+
+    func rulesLabAct(_ action: String) {
+        print("RULES unknown act \(action)")
     }
 }
 #endif

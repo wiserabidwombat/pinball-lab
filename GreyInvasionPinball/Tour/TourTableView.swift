@@ -105,9 +105,14 @@ struct TourTableView: View {
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
-                    screen = .playing
-                    setPaused(false)
-                    if ShotLab.launchScenario == "plungeprobe" { scene.debugPlungeProbe() } else if ShotLab.launchScenario == "roctrap" { scene.debugRocProbe() } else if ShotLab.launchScenario == "rampride" { scene.debugRideProbe() } else { scene.debugStartShotLab() }
+                    if ShotLab.launchScenario == "ruleslab" {
+                        startGame()
+                        scene.debugStartRulesLab(UserDefaults.standard.string(forKey: "ruleslab-script") ?? "calibrate")
+                    } else {
+                        screen = .playing
+                        setPaused(false)
+                        if ShotLab.launchScenario == "plungeprobe" { scene.debugPlungeProbe() } else if ShotLab.launchScenario == "roctrap" { scene.debugRocProbe() } else if ShotLab.launchScenario == "rampride" { scene.debugRideProbe() } else { scene.debugStartShotLab() }
+                    }
                 }
             }
             #endif

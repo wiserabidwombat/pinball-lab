@@ -28,7 +28,7 @@ SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight",
          "grandtour": "grand-tour", "quest": "quest---flipper"}
 ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest")
-RULES_TABLES = {"chomp", "quest"}
+RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon"}
 
 
 # ---------------------------------------------------------------- running the labs

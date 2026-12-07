@@ -54,6 +54,8 @@ final class MonTableScene: SKScene, RendererHostedScene {
     private var playLabStarting = false
     private var robotLeft = false
     private var robotRight = false
+    private var rulesLab: RulesLab?
+    private var rulesHold = false
     #endif
 
     private var balls: [MonBall] = []
@@ -1912,6 +1914,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
 
     private func showBanner(_ text: String) {
         #if DEBUG
+        rulesLab?.log(text)
         playLab?.banner(text)
         #endif
         game.banner = text
@@ -2023,6 +2026,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         #if DEBUG
         left = left || robotLeft
         right = right || robotRight
+        if rulesHold { left = true; right = true }
         #endif
         if nudge.tilted { left = false; right = false }      // round 8: tilted — dead flippers until the next ball
         if left && !leftFlipper.isPressed { rotateLanes(by: -1); sfx(.flipper) }
@@ -2229,6 +2233,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         }
         #if DEBUG
         updatePlayLab(now)
+        rulesLab?.update(now: now)
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
@@ -2509,6 +2514,7 @@ extension MonTableScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLab?.log("event:" + name)
         #endif
     }
 
@@ -2868,6 +2874,101 @@ extension MonTableScene: PlayLabHost {
         robotRight = false
         if leftFlipper != nil { updateFlippers() }
         physicsWorld.speed = isAttractMode ? 0 : 1
+    }
+}
+
+extension MonTableScene: RulesLabHost {
+    static let rulesScripts: [String: [RulesStep]] = {
+        let cal: [(String, String)] = [
+            ("arroyo", "arroyo"), ("mesaRamp", "mesaRamp"),
+            ("standup0", "standup"), ("standup1", "standup"), ("standup2", "standup"),
+            ("captive", "captiveTop"), ("orbit", "orbit"),
+            ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
+            ("bumper", "bumper")
+        ]
+        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        isAttractMode = false
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    var rulesLabBallCount: Int { balls.count }
+
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        switch name {
+        case "arroyo":
+            let c = MonTableLayout.arroyoCenter
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 600))
+        case "mesaRamp":
+            let m = MonTableLayout.rampMouth
+            let h = atan2(CGFloat(260), CGFloat(90))
+            return (CGPoint(x: m.x - 25 * cos(h), y: m.y - 25 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "standup0", "standup1", "standup2":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: MonTableLayout.standupX - 50, y: MonTableLayout.standupYs[i]),
+                    CGVector(dx: 1400, dy: 0))
+        case "captive":
+            let m = MonTableLayout.captiveMouth, h = MonTableLayout.captiveHeading
+            return (CGPoint(x: m.x - 45 * cos(h), y: m.y - 45 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "orbit":
+            return (CGPoint(x: 39, y: 900), CGVector(dx: 0, dy: 2200))
+        case "lane0", "lane1", "lane2":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: MonTableLayout.laneCenterXs[i], y: MonTableLayout.laneSensorY + 35),
+                    CGVector(dx: 0, dy: -900))
+        case "bumper":
+            let c = MonTableLayout.bumperCenters[0]
+            return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let wasServed = (servedBall === old)
+        removeBall(old)
+        let ball = MonBall(at: point)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = velocity
+        if wasServed { servedBall = ball }
+        return true
+    }
+
+    func rulesLabParkBalls() {
+        let spots = shotLabFlippers.prefix(2).map(\.cradle)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            let wasServed = (servedBall === b)
+            if i < spots.count {
+                removeBall(b)
+                let fresh = MonBall(at: spots[i])
+                addChild(fresh)
+                balls.append(fresh)
+                if wasServed { servedBall = fresh }
+            } else {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: MonTableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+
+    func rulesLabAct(_ action: String) {
+        switch action {
+        case "lightMonsoon": debugLightMonsoon()
+        case "lightSuperbloom": debugLightSuperbloom()
+        default: print("RULES unknown act \(action)")
+        }
     }
 }
 #endif

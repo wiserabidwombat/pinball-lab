@@ -53,6 +53,8 @@ final class TableScene: SKScene, RendererHostedScene {
     private var playLabStarting = false
     private var robotLeft = false
     private var robotRight = false
+    private var rulesLab: RulesLab?
+    private var rulesHold = false
     #endif
     private var lastStep: CGFloat = 0
     /// Every ball in play (milestone 5). Per-ball state lives on `Ball`.
@@ -476,6 +478,7 @@ final class TableScene: SKScene, RendererHostedScene {
     /// A short message in the HUD.
     private func showBanner(_ text: String) {
         #if DEBUG
+        rulesLab?.log(text)
         playLab?.banner(text)
         #endif
         game.banner = text
@@ -636,6 +639,7 @@ final class TableScene: SKScene, RendererHostedScene {
         #if DEBUG
         shotLab?.event(name, at: shotLabTime)
         playLab?.shot(name, now: gameTime)
+        rulesLab?.log("event:" + name)
         #endif
     }
 
@@ -1441,6 +1445,7 @@ final class TableScene: SKScene, RendererHostedScene {
         #if DEBUG
         left = left || robotLeft
         right = right || robotRight
+        if rulesHold { left = true; right = true }
         #endif
         if nudge.tilted { left = false; right = false }      // round 8: tilted — dead flippers until the next ball
         // Lane change: each new flipper press shifts the lit U-F-O lanes that way.
@@ -1699,6 +1704,7 @@ final class TableScene: SKScene, RendererHostedScene {
         }
         #if DEBUG
         updatePlayLab(now)
+        rulesLab?.update(now: now)
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
@@ -2177,6 +2183,105 @@ extension TableScene: PlayLabHost {
         robotRight = false
         if leftFlipper != nil { updateFlippers() }
         physicsWorld.speed = isAttractMode ? 0 : 1
+    }
+}
+
+extension TableScene: RulesLabHost {
+    static let rulesScripts: [String: [RulesStep]] = {
+        let cal: [(String, String)] = [
+            ("hangar", "hangar"), ("abduction", "abduction"),
+            ("rightRamp", "rightRamp"), ("leftRamp", "leftRamp"),
+            ("fighter0", "fighter"), ("fighter1", "fighter"), ("fighter2", "fighter"), ("fighter3", "fighter"),
+            ("orbit", "orbit"),
+            ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
+            ("bumper", "bumper")
+        ]
+        return ["calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] }]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
+        isAttractMode = false
+        rulesLab = RulesLab(host: self, name: script, steps: steps)
+        print("RULES start \(script) (\(steps.count) steps)")
+    }
+
+    var rulesLabBallCount: Int { balls.count }
+
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        let climb = atan2(CGFloat(260), CGFloat(90))
+        switch name {
+        case "hangar":
+            let c = TableLayout.hangarCenter
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 600))
+        case "abduction":
+            let c = TableLayout.abductionCenter
+            return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 600))
+        case "rightRamp":
+            let m = TableLayout.rampMouth
+            return (CGPoint(x: m.x - 25 * cos(climb), y: m.y - 25 * sin(climb)),
+                    CGVector(dx: 1800 * cos(climb), dy: 1800 * sin(climb)))
+        case "leftRamp":
+            let m = TableLayout.leftRampMouth, h = CGFloat.pi - climb
+            return (CGPoint(x: m.x - 25 * cos(h), y: m.y - 25 * sin(h)),
+                    CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "fighter0", "fighter1", "fighter2", "fighter3":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: TableLayout.dropTargetX - 50, y: TableLayout.dropTargetYs[i]),
+                    CGVector(dx: 1400, dy: 0))
+        case "orbit":
+            return (CGPoint(x: 39, y: 900), CGVector(dx: 0, dy: 2200))
+        case "lane0", "lane1", "lane2":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: TableLayout.laneCenterXs[i], y: TableLayout.laneSensorY + 35),
+                    CGVector(dx: 0, dy: -900))
+        case "bumper":
+            let c = TableLayout.bumperCenters[0]
+            return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let wasServed = (servedBall === old)
+        removeBall(old)
+        let ball = Ball(at: point)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = velocity
+        if wasServed { servedBall = ball }
+        return true
+    }
+
+    func rulesLabParkBalls() {
+        let spots = shotLabFlippers.prefix(2).map(\.cradle)
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+            let wasServed = (servedBall === b)
+            if i < spots.count {
+                removeBall(b)
+                let fresh = Ball(at: spots[i])
+                addChild(fresh)
+                balls.append(fresh)
+                if wasServed { servedBall = fresh }
+            } else {
+                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: TableLayout.worldSize.height - 20)
+                b.physicsBody?.velocity = .zero
+                b.physicsBody?.isDynamic = false
+            }
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {
+        if rulesHold != hold { rulesHold = hold; updateFlippers() }
+    }
+
+    func rulesLabAct(_ action: String) {
+        switch action {
+        case "skipWave": debugSkipWave()
+        case "mothership": debugLightMothership()
+        default: print("RULES unknown act \(action)")
+        }
     }
 }
 #endif

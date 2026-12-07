@@ -42,9 +42,9 @@ nonisolated enum PlayLabWindows {
             "right": [("oldRoad", 0.511), ("bark", 0.746), ("trunk", 0.746), ("log", 0.803), ("orbit", 0.847), ("well", 0.885)],
         ],
         "The Lamplight": [
-            "left": [("fireplace", 0.307), ("bookTarget", 0.322), ("ramp", 0.441), ("mail", 0.467), ("rightLoop", 0.502)],
+            "left": [("fireplace", 0.307), ("bookTarget", 0.322), ("ramp", 0.441), ("mail", 0.279), ("rightLoop", 0.502)],
             "right": [("fireplace", 0.307), ("bookTarget", 0.322), ("kettle", 0.433), ("leftLoop", 0.494)],
-            "loft": [("windowSeat", 0.345)],
+            "loft": [("mail", 0.221), ("windowSeat", 0.345)],
         ],
     ]
 

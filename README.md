@@ -43,9 +43,9 @@ Every active table has a canonical rulesheet in `docs/rules/<slug>.md` following
 
 - **YAML frontmatter**: `table`, `slug`, `prefix`, `scene`, and `balls` (or HP rules).
 - **8 standard sections**: `Overview`, `Canonical Shots & Switches`, `Skill Shots`, `Core Progression & Modes`, `Multiballs`, `Wizard Mode`, `Saves, Extras & Specials`, and `Bonus, Multipliers & Tilt`.
-- **Stable Rule IDs + `covers:` links**: Every testable rule is tagged with `[PREFIX-CAT-NN]` (categories: `SKL`, `PRG`, `MOD`, `MB`, `WIZ`, `SAV`, `BON`, `NEG`) and `` `covers: <script1,script2 | untested>` `` pointing to its Swift `RulesLab` script(s).
+- **Stable Rule IDs + `covers:` links**: Every testable rule is tagged with `[PREFIX-CAT-NN]` (categories: `SKL`, `PRG`, `MOD`, `MB`, `WIZ`, `SAV`, `BON`, `NEG`) and `` `covers: <script1,script2 | untested>` `` pointing to its Swift `RulesLab` script(s). All **130/130 rules (100%)** are currently live-passing across all 8 tables.
 
-Audit rulesheet formatting, broken script links, and live pass/fail coverage across all 8 tables with `tools/rules_doc.py`:
+Audit rulesheet formatting, broken script links, and live pass/fail coverage across all 8 tables with `tools/rules_doc.py` (also run automatically by `tools/lab_health.py` on every `rules` check):
 
 ```bash
 python3 tools/rules_doc.py                 # 8-table coverage matrix + live health status
@@ -59,7 +59,7 @@ python3 tools/rules_doc.py --check --sync  # validate links & refresh docs/rules
 Three automated labs live in Debug builds (excluded from Release builds):
 
 1. **Shot Lab** (`ShotLab.swift`) — Sweeps every flip delay on every flipper (cradle, inlane, drop, hold, post-pass) to measure exact shot timing windows, plus a `scatter` stuck-ball finder.
-2. **Play Lab** (`PlayLab.swift`) — Runs robot players at four skills (`beginner`, `intermediate`, `advanced`, `expert`, plus calibrated `custom`) through full games with real rules and 120 Hz physics, recording drains, scores, aims, intent, objectives, watchdog incidents, and 120 Hz flight-recorder dumps.
+2. **Play Lab** (`PlayLab.swift`) — Runs robot players at four skills (`beginner`, `intermediate`, `advanced`, `expert`, plus calibrated `custom`) through full games with real rules and 120 Hz physics. Each tier has distinct timing accuracy (`timingSigma`: `0.040 / 0.018 / 0.010 / 0.0045 s`, tunable via `Lab.sigma*`), catch/aim rates (including Intermediate cradle + inlane aiming and Expert's lit-shot-first post-pass logic), and per-skill default game caps (`480 / 600 / 900 / 1200 s`), recording drains, scores, aims, intent, objectives, 4-tier digital completion benchmarks, watchdog incidents, and 120 Hz flight-recorder dumps.
 3. **Rules Lab** (`RulesLab.swift`) — Fires a deterministic shot cannon and real physical inputs (`.plunge`, `.drain`, `.action`, `.nudge`) through scripted rule sequences, asserting banners, forbidden events (`.forbid`), live table state flags (`rulesLabFlags` / `.assertFlag`), score ranges, multipliers, and ball counts. Runs all scripts for a table in a single Simulator launch (`-ruleslab-script all`) with clean table resets between scripts.
 
 All three labs run **120 Hz** by default. Ask for the legacy 60 Hz pass with `HZ=60` / `HZ=both` or `-shotlab-hz` / `-playlab-hz`.
@@ -103,10 +103,10 @@ Run from the project root. Table slugs: `greyinvasion`, `lamplight`, `cthulhu`, 
 **Health Check (one-command regression check)** — `tools/lab_health.py TABLE[,TABLE…]`
 
 ```bash
-python3 tools/lab_health.py all --jobs 4                              # full 8-table check (stuck + windows + play + rules)
-python3 tools/lab_health.py all --only rules --jobs 4                 # full RulesLab suite across all 8 tables (~0.5 min)
+python3 tools/lab_health.py all --jobs 4                              # full 8-table check (stuck + windows + play + rules + rulesheet drift)
+python3 tools/lab_health.py all --only rules --jobs 4 --sync-rules    # full RulesLab suite + refresh docs/rules/README.md (~0.5 min)
 python3 tools/lab_health.py chomp,quest --only rules --jobs 2         # comma-separated table subset
-python3 tools/lab_health.py chomp --accept                            # save as accepted baseline in tools/lab_accepted/
+python3 tools/lab_health.py chomp --accept                            # save accepted baseline in tools/lab_accepted/ & sync rules matrix
 python3 tools/lab_health.py chomp --only stuck,windows --all-windows  # include inlane & post-pass sweeps
 ```
 
@@ -142,7 +142,7 @@ HEADLESS=1 PARALLEL=4 tools/playlab_sweep.sh 2 120 greyinvasion lamplight cthulh
 BASELINE=latest HEADLESS=1 PARALLEL=4 tools/playlab_sweep.sh 2 120 greyinvasion lamplight cthulhu monsoon
 ```
 
-- Key environment variables: `HEADLESS=1`, `FAST=8`, `SEED=12345`, `SKIP_BUILD=1`, `BUILD_ONLY=1`, `FLIGHT_DRAINS=1`, `RULES_SCRIPT=all`, `DEVICE="iPhone 18 Pro Max"`, `CAP=480`, `OVERRIDE="…"`, `CUSTOM="…"`, `BASELINE=latest|<stamp>`, `PARALLEL=4`.
+- Key environment variables: `HEADLESS=1`, `FAST=8`, `SEED=12345`, `SKIP_BUILD=1`, `BUILD_ONLY=1`, `FLIGHT_DRAINS=1`, `RULES_SCRIPT=all`, `DEVICE="iPhone 18 Pro Max"`, `CAP=SECONDS` (overrides per-skill defaults `480/600/900/1200`), `OVERRIDE="…"`, `CUSTOM="…"`, `BASELINE=latest|<stamp>`, `PARALLEL=4`.
 
 ### Launch arguments (Xcode scheme or `simctl launch`)
 
@@ -154,17 +154,17 @@ BASELINE=latest HEADLESS=1 PARALLEL=4 tools/playlab_sweep.sh 2 120 greyinvasion 
 | `-playlab TABLE` | Open the table, run Play Lab, quit when saved. |
 | `-playlab-games N` · `-playlab-hz 120\|60\|both` · `-playlab-skills expert,custom` · `-playlab-cap SECONDS` · `-playlab-plunge [REPEATS]` | Play Lab configuration. |
 | `-lab-fast N` · `-lab-headless 1` · `-lab-seed N` · `-lab-flight-drains 1` | Fast-forward steps/tick, zero-render stepping, deterministic PRNG seed, drain flight dumps. |
-| `-override "Lab.nudge=0,Lab.tipLead=0.04"` · `-playlab-custom "base=intermediate,sigma=0.025,catch=0.30"` | What-if overrides & custom skill profile. |
+| `-override "Lab.nudge=0,Lab.sigmaExpert=0.0045"` · `-playlab-custom "base=intermediate,sigma=0.018,catch=0.70"` | What-if overrides & custom skill profile. |
 
 ### Analysis & reporting tools (`tools/`)
 
 | Tool | What it does |
 |---|---|
-| `lab_health.py TABLE\|all [--only …] [--jobs N] [--accept]` | One-command parallel health check (stuck balls, windows, Play Lab, Rules Lab) against `tools/lab_accepted/`. |
+| `lab_health.py TABLE\|all [--only …] [--jobs N] [--sync-rules] [--accept]` | One-command parallel health check (stuck balls, windows, Play Lab, Rules Lab, and rulesheet drift/coverage) against `tools/lab_accepted/`. |
 | `lab_sweep.py TABLE --variant / --param [--jobs N]` | Parallel A/B and grid parameter sweep with statistical significance vs. baseline. |
 | `lab_replay.py FLIGHT.json [--html] [--no-open]` | Terminal summary + interactive dark-mode slow-mo HTML viewer for 120 Hz flight-recorder dumps and Play Lab replays. |
 | `rules_doc.py [--table SLUG] [--untested] [--check] [--sync]` | Audits `docs/rules/*.md` against Swift `rulesScripts` and live `ShotLab/health-*.json` pass/fail results. |
-| `playlab_report.py REPORT.json --html` | Play Lab report: scores, drains, objectives, aims, intent, heat maps, time-to-objective curves, and replay player. |
+| `playlab_report.py REPORT.json --html` | Play Lab report: scores, drains, objectives, 4-tier digital completion benchmarks, aims, intent, heat maps, time-to-objective curves, and replay player. |
 | `playlab_index.py --out ShotLab/sweep-X.html REPORTS… [--baseline latest]` | Multi-table comparison index + JSON baseline manifest. |
 | `playlab_merge.py` / `playlab_calibrate.py` / `playlab_halloffame.py` | Merge runs, calibrate custom skill from human recordings, refresh in-app Hall of Fame. |
 | `shotlab_windows.py` / `shotlab_stuck.py` / `shotlab_analyze.py` | Extract timing windows (and sync `PlayLabWindows.swift` via `--swift`), map stuck spots, compute per-skill shot odds. |

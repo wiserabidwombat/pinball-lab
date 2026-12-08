@@ -729,12 +729,63 @@ def print_text(d, a, report_path, checks):
         print(f"  - {f}")
     for n in a["notes"]:
         print(f"  · {n}")
+    print_digital_benchmarks(d)
     if checks:
         print("\nChecklist:")
         results = run_checks(a, checks)
         for c, ok, got in results:
             print(f"  {'PASS' if ok else 'FAIL'}  {c}  (got {got})")
         print("ALL PASS" if all(ok for _, ok, _ in results) else "SOME FAILED")
+
+
+# ---------------------------------------------------------------- Digital completion benchmarks (+10% targets)
+
+# Target per-game (3-ball) completion bands by skill tier: (hook_lo, core_lo, mini_lo, wiz_lo, wiz_hi) in %.
+DIGITAL_TARGETS = {
+    "beginner":     (45, 15,  0,  0,  5),
+    "intermediate": (90, 50, 20,  5, 20),
+    "advanced":     (98, 90, 50, 25, 45),
+    "expert":       (99, 98, 85, 50, 75),
+}
+
+# Maps each table's PlayLab objective names into (primary_hook, core_loop, mini_wizard, final_wizard).
+TABLE_MILESTONES = {
+    "Grey Invasion":   (["hangarLit", "multiball", "wave1"], ["wave1Cleared", "wave2Cleared", "extraBall"], ["wave3Cleared", "mothershipLit"], ["mothershipDestroyed"]),
+    "Cthulhu Rising":  (["libraryLit", "tome1"], ["tome1Read", "tome2Read"], ["ritual", "ritualLit"], ["awakening", "banished"]),
+    "Monsoon":         (["monsoonLit", "monsoon"], ["helixJackpot", "dustStorm"], ["superbloomLit"], ["superbloom", "paintingFinished"]),
+    "The Lamplight":   (["request", "fireplace", "loopCombo"], ["bonus3x", "rush"], ["rush", "festival"], ["festival"]),
+    "Grand Tour":      (["liftoff", "stopStarted"], ["mercuryVisited", "venusVisited", "marsVisited", "extraBall"], ["moonVisited", "jackpot"], ["sunVisited"]),
+    "CHOMP!":          (["cameo", "kmbLit", "meltdownStarted"], ["beachClosed", "kmb", "knot1"], ["taxi", "search", "bounty"], ["wizard", "celebration"]),
+    "Neon":            (["breach", "uplink"], ["floorUp", "cellRight", "cellLeft"], ["core"], ["coreBreach"]),
+    "Quest & Flipper": (["barkBroken", "wisp"], ["treantFelled", "ghostBanished"], ["exitLit", "witch"], ["escaped", "witchBanished"]),
+}
+
+
+def print_digital_benchmarks(d):
+    table = d.get("table", "")
+    tiers = TABLE_MILESTONES.get(table)
+    if not tiers:
+        return
+    games = [g for g in d.get("games", []) if g.get("pass") == "hz120"] or d.get("games", [])
+    by_skill = collections.defaultdict(list)
+    for g in games:
+        by_skill[g.get("skill", "")].append(g)
+    print("\nDigital completion benchmarks (+10% mobile targets · hook / core / mini-wiz / final-wiz):")
+    print(f"  {'skill':13} {'n':>2}  {'avg min':>7}  {'med score':>12}  {'hook':>7}  {'core':>7}  {'miniWiz':>7}  {'finalWiz':>8}")
+    for sk in SKILLS:
+        gs = by_skill.get(sk)
+        if not gs:
+            continue
+        n = len(gs)
+        avg_min = sum(g.get("seconds", 0) for g in gs) / (60.0 * n)
+        med_sc = median([g.get("score", 0) for g in gs])
+        rates = []
+        for objs in tiers:
+            hit = sum(1 for g in gs if any(o in g.get("objectives", {}) for o in objs))
+            rates.append(100.0 * hit / n)
+        t = DIGITAL_TARGETS.get(sk)
+        t_note = f"  (target ≥{t[0]}/{t[1]}/{t[2]}/{t[3]}–{t[4]}%)" if t else ""
+        print(f"  {sk:13} {n:2d}  {avg_min:7.1f}  {med_sc:12,.0f}  {rates[0]:6.0f}%  {rates[1]:6.0f}%  {rates[2]:6.0f}%  {rates[3]:7.0f}%{t_note}")
 
 
 # ---------------------------------------------------------------- HTML

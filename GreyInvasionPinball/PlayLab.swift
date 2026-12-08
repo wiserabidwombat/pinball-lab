@@ -48,13 +48,13 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     /// The built-in skill whose habits this one plays with: itself, or the custom profile's base.
     var style: PlaySkill { self == .custom ? PlayCustom.base : self }
 
-    /// Timing error (seconds, one standard deviation) on every flip.
+    /// Timing error (seconds, one standard deviation) on every flip (all tunable via LabOverrides).
     var timingSigma: Double {
         switch self {
-        case .beginner: return 0.040
-        case .intermediate: return 0.025
-        case .advanced: return 0.015
-        case .expert: return 0.008
+        case .beginner: return Double(LabOverrides.cg("Lab.sigmaBeginner", 0.040))
+        case .intermediate: return Double(LabOverrides.cg("Lab.sigmaIntermediate", 0.018))
+        case .advanced: return Double(LabOverrides.cg("Lab.sigmaAdvanced", 0.010))
+        case .expert: return Double(LabOverrides.cg("Lab.sigmaExpert", 0.0045))
         case .custom: return PlayCustom.timingSigma
         }
     }
@@ -67,7 +67,7 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         // enough for its aim to show. Measured at 0.4 / 0.6 / 0.7 on five tables: catches and aimed flips up about
         // 1.5–2×, time per ball unchanged. `-override "Lab.intermediateCatch=0.4"` tries another value.
         case .intermediate: return Double(LabOverrides.cg("Lab.intermediateCatch", 0.7))
-        case .advanced: return 0.8
+        case .advanced: return Double(LabOverrides.cg("Lab.advancedCatch", 0.85))
         case .expert: return 0.95
         case .custom: return PlayCustom.catchChance
         }
@@ -77,12 +77,10 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     var aims: Bool { PlayCustom.aims(for: self) ?? (style == .advanced || style == .expert) }
 
     /// 2026-11-30, intent by skill (playing with intent, step 4). Beginners don't aim. An intermediate player, holding
-    /// the ball, goes for a blinking shot about half the time (with their own sloppy timing) and otherwise just
-    /// shoots; they follow the lights, not the rules. Advanced players follow the table's goals. Experts also plan the
-    /// way across (feeders). `-override "Lab.intentBySkill=0"` is the old split: intermediates never aim, the
-    /// advanced use feeders too.
+    /// the ball, goes for a blinking shot ~60% of the time and otherwise just shoots; they follow the lights, not the
+    /// rules. Advanced players follow the table's goals. Experts also plan the way across (feeders).
     var aimChance: Double {
-        aims ? 1 : (style == .intermediate && LabOverrides.on("Lab.intentBySkill") ? 0.5 : 0)
+        aims ? 1 : (style == .intermediate && LabOverrides.on("Lab.intentBySkill") ? Double(LabOverrides.cg("Lab.intermediateAim", 0.6)) : 0)
     }
     var followsGoals: Bool { style == .advanced || style == .expert }
     var usesFeeders: Bool { style == .expert || (style == .advanced && !LabOverrides.on("Lab.intentBySkill")) }
@@ -748,7 +746,7 @@ final class PlayRobot {
                     trigger[i] = nil
                     decidedCatch[i] = nil
                     continue
-                } else if let w = pick, skill.aims {
+                } else if let w = pick, skill.aims || Double.random(in: 0..<1, using: &rng) < skill.aimChance {
                     inlaneTarget[i] = (w.name, (w.lo + w.hi) / 2 + noise)
                 } else {
                     inlaneTarget[i] = ("none", 42 + noise)         // mid-face, clear of the crook (no aim)
@@ -935,10 +933,10 @@ final class PlayRobot {
                     return (best.name, best.delay)
                 }
             }
-            // Round 10: the post pass. The expert, holding the ball on the wrong flipper (the MOST wanted shot is the
-            // other lower flipper's and not this one's), flips late to loft the ball across instead of settling for a
-            // lesser shot from here. Checked before the wanted loop (10′): the loop always finds a fallback.
-            if skill.passes, !f.upper, let w = wanted.first, !shots.contains(where: { $0.name == w }),
+            // Round 10: the post pass. Only attempt a risky pass when NO lit shot is reachable from this flipper;
+            // if a lit shot is already sitting on this flipper, take it instead of passing across the drain gap.
+            let hasLitHere = lit.map { l in !l.isEmpty && shots.contains(where: { l.contains($0.name) }) } ?? false
+            if skill.passes, !f.upper, !hasLitHere, let w = wanted.first, !shots.contains(where: { $0.name == w }),
                let other = flippers.first(where: { $0.name != f.name && !$0.upper }),
                other.shots(for: pass).contains(where: { $0.name == w }) {
                 // 2026-11-22: `-override "Lab.passExplore=1"` measures the pass instead of playing it: every pass takes

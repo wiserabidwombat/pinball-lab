@@ -2888,24 +2888,29 @@ extension MonTableScene: RulesLabHost {
         ]
         var s: [String: [RulesStep]] = [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "monsoon": [.act("lightMonsoon"), .expect("MONSOON IS LIT"),
+            "monsoon": [.markScore, .act("lightMonsoon"), .expect("MONSOON IS LIT"),
                         .shot("arroyo"), .expect("MONSOON!"),
-                        .wait(1.5), .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/")],
-            "superbloom": [.act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
+                        .wait(1.5), .assertBalls(2...4),
+                        .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/"),
+                        .assertScoreDelta(1)],
+            "superbloom": [.markScore, .act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
                            .shot("arroyo"), .expect("SUPERBLOOM!"),
-                           .wait(2.0), .shot("mesaRamp"), .expect("SUPER JACKPOT")],
+                           .wait(2.0), .assertBalls(2...4),
+                           .shot("mesaRamp"), .expect("SUPER JACKPOT"),
+                           .assertScoreDelta(1)],
         ]
         return s
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         switch name {

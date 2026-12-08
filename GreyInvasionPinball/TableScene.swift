@@ -2198,22 +2198,25 @@ extension TableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "mothership": [.act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
-                           .shot("hangar"), .expect("MOTHERSHIP!")],
-            "multiball": [.shot("abduction"), .expect("BALL LOCKED"),
+            "mothership": [.markScore, .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+                           .shot("hangar"), .expect("MOTHERSHIP!"),
+                           .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
+            "multiball": [.markScore, .shot("abduction"), .expect("BALL LOCKED"),
                           .wait(1.0), .shot("abduction"), .expect("BALL LOCKED"),
-                          .wait(1.0), .shot("abduction"), .expect("MULTIBALL")],
+                          .wait(1.0), .shot("abduction"), .expect("MULTIBALL"),
+                          .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         let climb = atan2(CGFloat(260), CGFloat(90))

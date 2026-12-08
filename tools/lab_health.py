@@ -239,14 +239,16 @@ def compare(now, old):
                                   f"{intent.get('feeder', 0)} feeder, {ignored} ignored"))
     r = now.get("rules")
     if r:
+        n_scripts = len(r.get("scripts", {})) or (1 if r.get("done") else 0)
+        script_note = f" across {n_scripts} scripts" if n_scripts > 1 else ""
         if r.get("fail", 0) > 0 or not r.get("done"):
             details = "; ".join(r.get("failures", [])[:4])
-            msg = f"rules lab: {r.get('pass', 0)} passed, {r.get('fail', 0)} failed"
+            msg = f"rules lab: {r.get('pass', 0)} passed, {r.get('fail', 0)} failed{script_note}"
             if details:
                 msg += f" ({details})"
             out.append(("FAIL", msg))
         else:
-            out.append(("OK", f"rules lab: {r.get('pass', 0)} passed, 0 failed"))
+            out.append(("OK", f"rules lab: {r.get('pass', 0)} passed, 0 failed{script_note}"))
     return out
 
 
@@ -334,13 +336,24 @@ def run_table(table, steps, args, env, games, prefix=""):
             summary["play_error"] = "no Play Lab report"
     if run_rules:
         step_idx += 1
-        log(f"{tag}▶ {step_idx}/{total_steps} rules lab")
-        out = run(["tools/shotlab_run.sh", table, "ruleslab"], env, prefix=prefix)
+        rules_env = dict(env)
+        rules_env.setdefault("RULES_SCRIPT", getattr(args, "rules_script", None) or "all")
+        log(f"{tag}▶ {step_idx}/{total_steps} rules lab ({rules_env['RULES_SCRIPT']})")
+        out = run(["tools/shotlab_run.sh", table, "ruleslab"], rules_env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
         fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
+        scripts = {}
+        for l in out.splitlines():
+            if l.startswith("RULES SCRIPT "):
+                body = l[len("RULES SCRIPT "):]
+                if ": pass " in body and " fail " in body:
+                    sn, rest = body.split(": pass ", 1)
+                    sp, sf = rest.split(" fail ", 1)
+                    scripts[sn.strip()] = {"pass": int(sp.strip()), "fail": int(sf.strip())}
         done = any(l.startswith("RULES DONE ") for l in out.splitlines())
-        summary["rules"] = {"pass": passes, "fail": len(fails), "done": done, "failures": fails}
+        summary["rules"] = {"script": rules_env["RULES_SCRIPT"], "pass": passes, "fail": len(fails),
+                            "done": done, "scripts": scripts, "failures": fails}
     summary["table_name"] = name
     summary["minutes"] = round((time.time() - t_start) / 60, 1)
     path = os.path.join(ROOT, "ShotLab", f"health-{table}-{summary['date']}.json")
@@ -425,6 +438,7 @@ def main():
     ap.add_argument("--jobs", "-j", type=int, default=int(os.environ.get("JOBS", "1")),
                     help="parallel Simulator workers for multi-table runs (auto-clones DEVICE as needed)")
     ap.add_argument("--gui", action="store_true", help="render Metal frames (FAST=N) instead of zero-render HEADLESS=1")
+    ap.add_argument("--rules-script", default="all", help="RulesLab script(s) to run (default: all)")
     ap.add_argument("--compare", nargs=2, metavar=("NOW", "ACCEPTED"), help="compare two saved summaries; no run")
     args = ap.parse_args()
     if args.compare:

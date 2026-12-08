@@ -1978,19 +1978,42 @@ extension NlTableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "breach": [.shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
-                       .expect("event:breach"), .shot("uplink"), .expect("event:uplink")],
+            "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
+                       .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
+                       .assertScoreDelta(1)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    /// Reset in place without calling newGame() so a generated maze doesn't replace cell 0 (NlVaultRoom).
+    func rulesLabResetForNextScript() {
+        removeAllBalls()
+        nextBallAt = nil
+        bannerClearAt = nil
+        targetLastHit = [:]
+        for f in floors {
+            f.kickbackLit = true
+            f.saveLit = false
+            f.targetsHitForSave = []
+            f.room.newGame()
+        }
+        refreshKickLamps()
+        pendingArrival = nil
+        newBallCell = 0
+        drains = 0
+        floorDrops = 0
+        visited = []
+        coreReached = false
+        game.reset()
+        arrive(.fromBelow, on: 0, newBall: true)
+    }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         switch name {

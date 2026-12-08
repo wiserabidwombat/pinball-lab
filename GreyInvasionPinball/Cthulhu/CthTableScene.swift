@@ -2558,20 +2558,23 @@ extension CthTableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "ritual": [.act("lightRitual"), .expect("RITUAL LIT!"),
-                       .shot("library"), .expect("THE RITUAL BEGINS")],
-            "awakening": [.act("awaken"), .expect("THE AWAKENING! CTHULHU RISES")],
+            "ritual": [.markScore, .act("lightRitual"), .expect("RITUAL LIT!"),
+                       .shot("library"), .expect("THE RITUAL BEGINS"),
+                       .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
+            "awakening": [.act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
+                          .wait(2.5), .assertBalls(2...4)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         switch name {

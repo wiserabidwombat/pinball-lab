@@ -1837,6 +1837,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private func beginLiftoffFreeze() {
         liftoffFreezePending = false
         #if DEBUG
+        if rulesLab != nil { return }                                                                // Rules Lab doesn't stall on the freeze
         if playLab != nil, !ProcessInfo.processInfo.arguments.contains("-tourLabFreeze") { return }   // the robot isn't held
         #endif
         guard !isAttractMode, !game.isGameOver else { return }
@@ -3576,21 +3577,22 @@ extension TourTableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "liftoff": [.shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                        .expect("LIFTOFF · MISSION CONTROL OPEN")],
-            "samples": [.shot("sample0"), .shot("sample1"), .shot("sample2"),
-                        .expect("SAMPLES COLLECTED · ROVER OPEN")],
+            "liftoff": [.markScore, .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                        .expect("LIFTOFF · MISSION CONTROL OPEN"), .assertScoreDelta(1)],
+            "samples": [.markScore, .shot("sample0"), .shot("sample1"), .shot("sample2"),
+                        .expect("SAMPLES COLLECTED · ROVER OPEN"), .assertScoreDelta(1)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         func at(_ c: CGPoint, normal a: CGFloat, back: CGFloat = 50, speed: CGFloat = 1400) -> (CGPoint, CGVector) {

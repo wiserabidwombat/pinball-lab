@@ -3667,13 +3667,14 @@ extension ChompTableScene {
         // M5 v16: KEEP CHUMMING at the lit center ramp, then a full stink line relights it (KMB 1's line: the first
         // bucket hit starts it, three more fill it).
         // M5 v17: SUPER CELEBRATION — jackpots 250K + 75K each, the super at the boat once two are out, Rescue's bumper perk.
-        s["celebration"] = [.act("rescuePlayed"), .act("celebration"), .expect("SUPER CELEBRATION · BUMPERS 10M"),
-                            .wait(6),                                    // the five extra balls served and frozen first
+        s["celebration"] = [.markScore, .act("rescuePlayed"), .act("celebration"), .expect("SUPER CELEBRATION · BUMPERS 10M"),
+                            .wait(6), .assertBalls(2...6),                // the five extra balls served and frozen first
                             .shot("waveRamp"), .expect("CELEBRATION JACKPOT · 250K"),
                             .shot("centerRamp"), .expect("CELEBRATION JACKPOT · 325K"),
                             .shot("boat"), .expect("SUPER JACKPOT · 1.2M"),
                             .shot("bumper"), .expect("event:bumper"),
-                            .shot("leftLoop"), .expect("CELEBRATION JACKPOT")]   // its value depends on strays
+                            .shot("leftLoop"), .expect("CELEBRATION JACKPOT"),
+                            .assertScoreDelta(1_500_000)]   // jackpots + super jackpot
         // M6 v1: SALTY'S KNOT SCHOOL — SALT lights the right inlane, the inlane starts a knot (a random sequence: the
         // cannon aims at whatever's next), the first knot is +1X this ball, the second +1X for the game, the third slips.
         let salt: [RulesStep] = [.shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"),
@@ -3744,9 +3745,8 @@ extension ChompTableScene {
     }
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     /// A fresh ball at `p` with velocity `v` in place of `old` (or added); keeps the served-ball link for the skill shot.
@@ -3785,6 +3785,11 @@ extension ChompTableScene {
 
 extension ChompTableScene: RulesLabHost {
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() {
+        rulesKeepChumming = false
+        newGame()
+    }
     var rulesLabIsFinUp: Bool { fin?.isUp == true }
     var rulesLabFinDebugInfo: String {
         let fp = fin?.position ?? .zero
@@ -3812,7 +3817,9 @@ extension ChompTableScene: RulesLabHost {
         case "kmb1", "kmb2", "kmb3": debugReadyKMB(Int(String(a.last!))!)
         case "keepChumming": rulesKeepChumming = true                       // M5 v16
         case "huntSpins": applyHunts(hunts.debugFinishSpins())              // M6 v2
-        case "celebration": debugStartCelebration()                         // M5 v17
+        case "celebration":
+            if let b = plungerBall { rulesPlaceBall(replacing: b, at: CGPoint(x: 382, y: 252), velocity: .zero) }
+            debugStartCelebration()                         // M5 v17
         case "searchPlayed": searchPlayed = true                            // M5 v17: the perk, for a script
         case "rescuePlayed": rescuePlayed = true
         default: print("RULES unknown act \(a)")

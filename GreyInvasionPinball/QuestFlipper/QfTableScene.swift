@@ -2139,7 +2139,11 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
     /// The solid blocks (closed outlines): a floor ball whose centre ends up inside one is put back just outside its
     /// nearest edge, with any velocity into that edge removed (CHOMP! M3 v13).
-    private let solidBlocks: [[CGPoint]] = [QfForestLayout.island]
+    private let solidBlocks: [[CGPoint]] = [
+        QfForestLayout.island,
+        QfForestLayout.lanternBlock + [CGPoint(x: QfForestLayout.wallRightX, y: QfForestLayout.lanternBlock[0].y),
+                                       QfForestLayout.lanternBlock[0]],
+    ]
 
     private static func inside(_ p: CGPoint, _ closed: [CGPoint]) -> Bool {
         let poly = closed.first == closed.last ? Array(closed.dropLast()) : closed
@@ -2844,11 +2848,12 @@ extension QfTableScene {
         ]
         s["calibrate"] = cal.flatMap { c -> [RulesStep] in [.wait(0.6), .shot(c.0), .expect("event:" + c.1)] }
         s["treant"] = [
-            .wait(0.6), .shot("bark0"), .shot("bark1"), .shot("bark2"), .expect("BARK BROKEN"),
+            .markScore, .wait(0.6), .shot("bark0"), .shot("bark1"), .shot("bark2"), .expect("BARK BROKEN"),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TREANT FELLED"),
-            .wait(1.4), .expect("THE FOREST GATE OPENS")
+            .wait(1.4), .expect("THE FOREST GATE OPENS"),
+            .assertScoreDelta(1)
         ]
         s["witch"] = [
             .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
@@ -2893,9 +2898,8 @@ extension QfTableScene {
     }
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     private func rulesPlaceBall(replacing old: QfBall?, at p: CGPoint, velocity v: CGVector) {
@@ -2908,7 +2912,7 @@ extension QfTableScene {
 
     private func rulesPark() {
         let spots = shotLabFlippers.map(\.cradle)
-        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) && b.layer != .ride {
             if i < spots.count {
                 rulesPlaceBall(replacing: b, at: spots[i], velocity: .zero)
             } else if b.physicsBody?.isDynamic == true {
@@ -2928,6 +2932,8 @@ extension QfTableScene {
 
 extension QfTableScene: RulesLabHost {
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
         guard let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }

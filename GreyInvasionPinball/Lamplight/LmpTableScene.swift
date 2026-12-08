@@ -2980,19 +2980,21 @@ extension LmpTableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "fireplace": [.shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
-                          .expect("FIREPLACE OPEN"), .shot("fireplace"), .expect("FIREPLACE")],
+            "fireplace": [.markScore, .shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
+                          .expect("FIREPLACE OPEN"), .shot("fireplace"), .expect("FIREPLACE"),
+                          .assertScoreDelta(1)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
-        guard let steps = Self.rulesScripts[script] else { print("RULES no script \(script)"); exit(1) }
         isAttractMode = false
-        rulesLab = RulesLab(host: self, name: script, steps: steps)
-        print("RULES start \(script) (\(steps.count) steps)")
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
     }
 
     var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         switch name {

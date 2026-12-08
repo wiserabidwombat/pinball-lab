@@ -101,6 +101,8 @@ fi
 [ -n "${CUSTOM:-}" ] && ARGS+=(-playlab-custom "$CUSTOM") && echo "▶ Custom skill: $CUSTOM"
 # Deterministic seed: SEED=42 → reproducible robot RNG (recorded in build.seed).
 [ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
+# Flight recorder: FLIGHT_DRAINS=1 → also dump 5-second 120 Hz micro-replays on drains (incidents always dump).
+[ "${FLIGHT_DRAINS:-0}" = "1" ] && ARGS+=(-lab-flight-drains 1) && echo "▶ Flight recorder: dumping 5s replays on drains"
 echo "▶ Launching the Play Lab: ${ARGS[*]} (the app quits by itself when the report is saved)"
 # Round 5: this table's reports only (other tables may be playing on other devices at the same time), and only one
 # written after this launch (a marker file's mtime).

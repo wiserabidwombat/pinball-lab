@@ -1002,6 +1002,7 @@ nonisolated struct PlayIncident: Codable {
     let y: Double
     let upper: Bool
     let time: Double        // seconds into the game
+    var flightFile: String? = nil   // 5-second 120 Hz flight-recorder dump beside the report
 }
 
 /// One of a table's goals, as its How to Play describes it. The host reports `objective(name)` when it happens.
@@ -1035,6 +1036,81 @@ nonisolated struct PlayDrain: Codable {
     var after: [String] = []
     /// Round 8b: the robot nudged within 1.5 s before the ball went.
     var nudged = false
+    /// Optional 5-second 120 Hz flight-recorder dump (when `-lab-flight-drains 1` is set).
+    var flightFile: String? = nil
+}
+
+/// 5-second high-resolution (120 Hz) flight-recorder ring buffer for PlayLab incidents and drains.
+nonisolated struct FlightFrame: Codable {
+    let t: Double           // seconds into the game (3 decimals)
+    let b: Int              // buttons bitmask: 1 left, 2 right, 3 both
+    let m: String           // robot mode (free / catching / cradled / dropped / shooting / you)
+    /// Active balls: [x, y, vx, vy, upper(0/1), held(0/1)]
+    let balls: [[Double]]
+}
+
+nonisolated struct FlightEvent: Codable {
+    let t: Double
+    let kind: String        // "shot", "banner", "aim", "nudge", "incident", "drain"
+    let text: String
+}
+
+nonisolated struct FlightFlipper: Codable {
+    let name: String
+    let pivot: [Double]
+    let length: Double
+    let restAngle: Double
+    let pointsLeft: Bool
+    let rightButton: Bool
+    let upper: Bool
+}
+
+nonisolated struct FlightDump: Codable {
+    let table: String
+    let date: String
+    let skill: String
+    let pass: String
+    let gameIndex: Int
+    let reason: String
+    let at: Double
+    let ballRadius: Double
+    let flippers: [FlightFlipper]
+    let frames: [FlightFrame]
+    let events: [FlightEvent]
+}
+
+private final class FlightRecorder {
+    let windowSeconds: TimeInterval = 5.0
+    private(set) var frames: [FlightFrame] = []
+    private(set) var events: [FlightEvent] = []
+
+    func reset() {
+        frames.removeAll(keepingCapacity: true)
+        events.removeAll(keepingCapacity: true)
+    }
+
+    func recordFrame(t: Double, buttons: Int, mode: String, balls: [PlayRobotView.Ball]) {
+        let t3 = (t * 1000).rounded() / 1000
+        let encoded: [[Double]] = balls.map { b in
+            [(Double(b.position.x) * 10).rounded() / 10,
+             (Double(b.position.y) * 10).rounded() / 10,
+             Double(b.velocity.dx.rounded()),
+             Double(b.velocity.dy.rounded()),
+             b.isUpper ? 1 : 0,
+             b.isHeld ? 1 : 0]
+        }
+        frames.append(FlightFrame(t: t3, b: buttons, m: mode, balls: encoded))
+        let cutoff = t3 - windowSeconds
+        while let first = frames.first, first.t < cutoff { frames.removeFirst() }
+        while let first = events.first, first.t < cutoff { events.removeFirst() }
+    }
+
+    func recordEvent(t: Double, kind: String, text: String) {
+        let t3 = (t * 1000).rounded() / 1000
+        events.append(FlightEvent(t: t3, kind: kind, text: text))
+        let cutoff = t3 - windowSeconds
+        while let first = events.first, first.t < cutoff { events.removeFirst() }
+    }
 }
 
 /// A screenshot the lab took.
@@ -1357,6 +1433,11 @@ final class PlayLab {
     /// Round 21: the replay frames of the game in progress, and when the last was taken (table time).
     private var replayFrames: [String] = []
     private var lastReplayAt: TimeInterval = -1
+    /// 5-second 120 Hz flight recorder (auto-dumped on every incident, and on drains if `-lab-flight-drains 1`).
+    private let flight = FlightRecorder()
+    private let flightDrains = UserDefaults.standard.bool(forKey: "lab-flight-drains")
+    private var flightDumpCount = 0
+    private var lastGameNow: TimeInterval = 0
     /// 2026-11-28, playing with intent: the shots lit right now (host.playLabLit) and when each became lit.
     private var litNow: [String: TimeInterval] = [:]
     /// Step 2: the table's first goal this frame (its shots), which goal that is and since when.
@@ -1459,6 +1540,9 @@ final class PlayLab {
         lowPaths.removeAll()
         replayFrames.removeAll()
         lastReplayAt = -1
+        flight.reset()
+        flightDumpCount = 0
+        lastGameNow = now
         litNow.removeAll()
         topGoal = nil
         topGoalShots = []
@@ -1496,6 +1580,7 @@ final class PlayLab {
     func frame(_ view: PlayRobotView) -> PlayRobotCommand? {
         frames += 1
         guard current != nil else { return nil }
+        lastGameNow = view.now
         trackLit(now: view.now)
         if config.recording {
             // Round 12: only watching. The host gets no command, so the flippers stay with the player.
@@ -1505,6 +1590,7 @@ final class PlayLab {
             let onPlunger = view.balls.contains { $0.onPlunger }
             if humanOnPlunger, !onPlunger { lastPlunge = (view.now, -1) }
             humanOnPlunger = onPlunger
+            flight.recordFrame(t: view.now - gameStart, buttons: Int(lastButtons), mode: "you", balls: view.balls)
             noteDrains(view, mode: "you")
             watchHumanCatches(view)
             return nil
@@ -1532,6 +1618,12 @@ final class PlayLab {
         let cmd = robot.step(seen)
         if index < plan.count { host.playLabAction(view: seen, skill: plan[index].skill, now: view.now) }
         lastButtons = (cmd.left ? 1 : 0) + (cmd.right ? 2 : 0)
+        flight.recordFrame(t: view.now - gameStart, buttons: Int(lastButtons), mode: robot.modeName, balls: view.balls)
+        if let dir = cmd.nudge { flight.recordEvent(t: view.now - gameStart, kind: "nudge", text: "\(dir)") }
+        if let target = cmd.aimedAt {
+            let flName = (cmd.aimedFrom ?? 0) < host.playLabFlippers.count ? host.playLabFlippers[cmd.aimedFrom ?? 0].name : "?"
+            flight.recordEvent(t: view.now - gameStart, kind: "aim", text: "\(flName) → \(target)")
+        }
         if let power = cmd.plunge {
             lastPlunge = (view.now, power)
             if cmd.skillPlunge {
@@ -1699,13 +1791,16 @@ final class PlayLab {
         }
         let life = now - (lastPlunge?.at ?? gameStart)
         let path = lowPaths[ballId] ?? []
+        let drainNum = (current?.drains.count ?? 0) + 1
+        let flightFile = (flightDrains && flightDumpCount < 6) ? dumpFlight(reason: "drain-\(drainNum)", at: now - gameStart) : nil
         current?.drains.append(PlayDrain(at: (now - gameStart).rounded(), x: Double(low.x.rounded()),
                                          speed: Double(low.speed.rounded()), life: (life * 10).rounded() / 10,
                                          plunge: lastPlunge.map { (Double($0.power) * 100).rounded() / 100 } ?? -1,
                                          mode: low.mode,
                                          path: path.map { [Double($0.x.rounded()), Double($0.y.rounded()), $0.buttons] },
                                          after: recentShots.filter { now - $0.at <= 4 }.map(\.name),
-                                         nudged: now - (robot?.lastNudgeAt ?? -.infinity) < 1.5))
+                                         nudged: now - (robot?.lastNudgeAt ?? -.infinity) < 1.5,
+                                         flightFile: flightFile))
         lowBalls[ballId] = nil
         lowPaths[ballId] = nil
     }
@@ -1770,12 +1865,14 @@ final class PlayLab {
         while key.contains("##") { key = key.replacingOccurrences(of: "##", with: "#") }
         if key.hasSuffix(" COMES IN") { key = "COMES IN" }
         current?.banners[key, default: 0] += 1
+        flight.recordEvent(t: lastGameNow - gameStart, kind: "banner", text: text)
     }
 
     /// A shot was made (the Shot Lab's event names).
     func shot(_ name: String, now: TimeInterval) {
         guard current != nil else { return }
         current?.shots[name, default: 0] += 1
+        flight.recordEvent(t: now - gameStart, kind: "shot", text: name)
         if let w = watching, w.index < (current?.plunges.count ?? 0), current!.plunges[w.index].event.isEmpty,
            !["bumper", "sling", "dustDevil", "spinner"].contains(name) {   // round 7a: the first real event after the plunge
             current?.plunges[w.index].event = name
@@ -1840,8 +1937,43 @@ final class PlayLab {
     }
 
     func incident(_ i: PlayIncident) {
-        current?.incidents.append(i)
+        var copy = i
+        copy.flightFile = dumpFlight(reason: "incident-\(i.kind)", at: i.time)
+        current?.incidents.append(copy)
         requestCapture("incident:" + i.kind, now: gameStart + i.time)
+    }
+
+    /// Writes the last 5 seconds of 120 Hz telemetry + events to ShotLab/flight-….json.
+    @discardableResult
+    private func dumpFlight(reason: String, at elapsedSec: Double) -> String? {
+        guard !config.watch, let g = current, !flight.frames.isEmpty else { return nil }
+        flightDumpCount += 1
+        flight.recordEvent(t: elapsedSec, kind: reason.hasPrefix("drain") ? "drain" : "incident", text: reason)
+        let fls = host.playLabFlippers.map {
+            FlightFlipper(name: $0.name, pivot: [Double($0.pivot.x), Double($0.pivot.y)],
+                          length: Double($0.length), restAngle: Double($0.restAngle),
+                          pointsLeft: $0.pointsLeft, rightButton: $0.rightButton, upper: $0.upper)
+        }
+        let dump = FlightDump(table: host.playLabTableName, date: stamp, skill: g.skill, pass: g.pass,
+                              gameIndex: index + 1, reason: reason, at: (elapsedSec * 100).rounded() / 100,
+                              ballRadius: Double(host.playLabBallRadius), flippers: fls,
+                              frames: flight.frames, events: flight.events)
+        let safeReason = String(reason.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "-" })
+        let stem = LabFiles.fileStem(prefix: "flight", table: host.playLabTableName, stamp: stamp)
+        let name = "\(stem)-g\(index + 1)-\(safeReason)-\(flightDumpCount).json"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(dump) else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: LabFiles.folder, withIntermediateDirectories: true)
+            let url = LabFiles.folder.appendingPathComponent(name)
+            try data.write(to: url)
+            print("LAB: flight \(url.path)")
+            return name
+        } catch {
+            print("LAB: flight save failed: \(error)")
+            return nil
+        }
     }
 
     /// The game in progress is over (or capped): record it; the host tidies up.

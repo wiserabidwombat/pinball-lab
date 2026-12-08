@@ -1,6 +1,6 @@
 # Pinball Lab
 
-Nine original pinball tables for iPhone, built one after another to see how far a table can go — from a one-screen
+Eleven original pinball tables for iPhone (nine playable, two being built), made one after another to see how far a table can go — from a one-screen
 prototype to 3D-rendered machines, a watercolor painting that colors itself as you play, a procedural multi-room
 dungeon crawl, and an HP-based roguelite visit. SwiftUI + SpriteKit, no game engine.
 
@@ -15,6 +15,8 @@ dungeon crawl, and an HP-based roguelite visit. SwiftUI + SpriteKit, no game eng
 | 07 | **CHOMP!** | Real-scale shark-hunt table with pier mini-flipper + Flip-Lock, 3-tier Skill Shots, Kevin's Cameos, Tourists & Mayor Meltdown beach closures, Kevin Multiball 1–3, Tourist Taxi & Missing Sunscreen multiballs, Salty's Knot School, Rival Shark Bounty Hunts, Say Cheese, Kevin! wizard mode, and 6-ball Super Celebration. |
 | 08 | **Neon Labyrinth** | Procedural multi-room dungeon-crawl pinball: connected Vault, Switchyard, and Core rooms traversed via directional exit portals across multiple floors. |
 | 09 | **Quest & Flipper** | HP-based roguelite visit to the Haunted Forest (drains cost HP, impact speed × ball strength deals damage), Treant boss opening the Forest Gate exit, wisps, ghosts, roots, and the optional Lantern Witch boss. |
+| 10 | **9 to Alive** *(being built)* | Goofy office zombies climb a tower of one-screen floors built on Neon's cell engine: solve each floor to reach the stairs before the horde catches up. Not yet in the lab runners. |
+| 11 | **The Naturalist** *(being built)* | A field station where four habitats meet: lure strange creatures out, stun them and catch them for the field journal. Not yet in the lab runners. |
 
 Each table has a "How it evolved" page in the app with its stats and lessons learned, plus a How to Play screen.
 
@@ -28,7 +30,7 @@ Each table has a "How it evolved" page in the app with its stats and lessons lea
 
 | Path | What's there |
 |---|---|
-| `GreyInvasionPinball/` | The app (folder-synced Xcode group). Shared lab engines (`ShotLab.swift`, `PlayLab.swift`, `RulesLab.swift`, `PlayLabWindows.swift`, `LabOverrides.swift`) and Grey Invasion at top level; table folders `Orbit/`, `Cthulhu/`, `Monsoon/`, `Lamplight/`, `Tour/`, `Chomp/`, `NeonLabyrinth/`, and `QuestFlipper/`. |
+| `GreyInvasionPinball/` | The app (folder-synced Xcode group). Shared lab engines (`ShotLab.swift`, `PlayLab.swift`, `RulesLab.swift`, `PlayLabWindows.swift`, `PlayLabReturns.swift`, `LabOverrides.swift`) and Grey Invasion at top level; table folders `Orbit/`, `Cthulhu/`, `Monsoon/`, `Lamplight/`, `Tour/`, `Chomp/`, `NeonLabyrinth/`, `QuestFlipper/`, and the two in progress, `NineToAlive/` and `Naturalist/`. |
 | `GreyInvasionPinball/Assets.xcassets` | Per-table art sets (`OrbitArt`, `CthArt`, `MonArt`, `QfArt`, etc.). |
 | `GreyInvasionPinball/Sounds` (and `*Sounds`) | Each table's sound effects and dynamic music/storm loops. |
 | `docs/rules/` | Standardized, machine-checked Markdown rulesheets for all 8 lab tables (`README.md` defines the format and live coverage matrix). |
@@ -63,6 +65,45 @@ Three automated labs live in Debug builds (excluded from Release builds):
 3. **Rules Lab** (`RulesLab.swift`) — Fires a deterministic shot cannon and real physical inputs (`.plunge`, `.drain`, `.action`, `.nudge`) through scripted rule sequences, asserting banners, forbidden events (`.forbid`), live table state flags (`rulesLabFlags` / `.assertFlag`), score ranges, multipliers, and ball counts. Runs all scripts for a table in a single Simulator launch (`-ruleslab-script all`) with clean table resets between scripts.
 
 All three labs run **120 Hz** by default. Ask for the legacy 60 Hz pass with `HZ=60` / `HZ=both` or `-shotlab-hz` / `-playlab-hz`.
+
+### How the Play Lab robots play
+
+The robots are a measuring instrument, so what each skill does is written down here and every habit has a switch.
+
+| Skill | Flip timing error | Catches a ball coming down | Aims | Follows the table's goals | Target time per ball |
+|---|---|---|---|---|---|
+| `beginner` | 40 ms | never | no | no | 20–60 s |
+| `intermediate` | 18 ms | 70% | 60% of the time, at a lit shot | no (the lights, not the rules) | 1–2 min |
+| `advanced` | 10 ms | 85% | always | yes | 2–5 min |
+| `expert` | 4.5 ms | 95% | always | yes, and plans the way across | 10+ min |
+
+- **Goals.** Each lab table tells the lab what is lit (`playLabLit`) and what it is asking for, most important first
+  (`playLabGoals`, e.g. Grey Invasion: jackpot → the running wave's targets → Extra Ball → start the wave → ramps that
+  light the Hangar). Advanced and expert robots shoot the first goal's shots before anything else that is lit. The
+  report's **Playing with intent** section shows, for every aimed flip, whether it went at the goal, at another lit shot,
+  was a feeder, came from an upper flipper, or had nothing reachable lit — and how long each lit shot took to make.
+- **Feeders.** When the wanted shot belongs to the other flipper, the expert shoots whichever of its own shots most
+  often brings the ball back there. Those return rates are measured from real robot games by
+  `tools/playlab_returns.py`, which writes `PlayLabReturns.swift`.
+- **Two-ball play.** In multiball a second flipper may catch and aim while the first holds its ball (expert only; measured 2026-12-08, it cost the advanced robot points on Grey Invasion). `Lab.twoBallAdvanced=1` gives it to the advanced robot for a test.
+- **Completion benchmarks** are what the skill tiers are calibrated to: the share of games that reach a table's
+  primary hook, core loop, mini-wizard and final wizard (bands in `playlab_report.py`: `DIGITAL_TARGETS`, and each
+  table's milestones in `TABLE_MILESTONES`). The robots are the same on every table and are held to those bands on
+  **average across the tables** — `tools/playlab_calibration.py` prints that average and each table beside it. A single
+  table far outside a band is a finding about that table, not a reason to retune the robots.
+- **Time-per-ball targets** come from published pinball data (beginner and expert) and estimates (the middle two); a
+  table can have its own (The Lamplight is a cozy table: roughly double). The report judges every skill against them
+  under that skill's own game cap.
+
+Switches and values (pass with `OVERRIDE="…"` / `-override "…"`; `LabOverrides.swift` has the full list):
+
+| On by default | Off by default | Values |
+|---|---|---|
+| `Lab.nudge`, `Lab.goals`, `Lab.feeder`, `Lab.intentBySkill`, `Lab.twoBall`, `Lab.riskPick`, `Lab.postPass` (only where a flipper has a measured pass timing) | `Lab.deadBounce`, `Lab.mbTrap`, `Lab.passExplore` | `Lab.sigmaBeginner` / `Intermediate` / `Advanced` / `Expert`, `Lab.intermediateCatch`, `Lab.advancedCatch`, `Lab.intermediateAim`, `Lab.tipLead`, `Lab.feedCatchSpeed`, `Lab.cradleStill` |
+
+A change to any of these moves the baselines: re-run the sweep and re-accept the health references afterwards.
+Robot scores vary a great deal from game to game — an A/B needs about 12–24 games per arm before a difference in
+score or drains means anything.
 
 ### Headless, Fast-Forward & Parallel Workers (Simulator)
 
@@ -113,8 +154,9 @@ python3 tools/lab_health.py chomp --only stuck,windows --all-windows  # include 
 **Parameter Sweep & Auto-Tuning** — `tools/lab_sweep.py` & `tools/shotlab_windows.py`
 
 ```bash
-# Parallel A/B or grid sweep of LabOverrides with statistical significance vs. baseline
-python3 tools/lab_sweep.py chomp --variant base="" --variant tight="Lab.tipLead=0.04" --variant loose="Lab.tipLead=0.07" --games 2 --jobs 3
+# Parallel A/B or grid sweep of LabOverrides, ranked against the baseline. --games 2 is a smoke test: use 12+ games
+# per skill before trusting a difference in score or drains.
+python3 tools/lab_sweep.py chomp --variant base="" --variant tight="Lab.tipLead=0.04" --variant loose="Lab.tipLead=0.07" --games 12 --jobs 3
 python3 tools/lab_sweep.py neon --param Nl.coreInnerGap=95,110,125 --include-baseline --jobs 4
 
 # Auto-update PlayLabWindows.swift directly from the latest Shot Lab sweeps (--dry-run previews diff)
@@ -161,10 +203,13 @@ BASELINE=latest HEADLESS=1 PARALLEL=4 tools/playlab_sweep.sh 2 120 greyinvasion 
 | Tool | What it does |
 |---|---|
 | `lab_health.py TABLE\|all [--only …] [--jobs N] [--sync-rules] [--accept]` | One-command parallel health check (stuck balls, windows, Play Lab, Rules Lab, and rulesheet drift/coverage) against `tools/lab_accepted/`. |
-| `lab_sweep.py TABLE --variant / --param [--jobs N]` | Parallel A/B and grid parameter sweep with statistical significance vs. baseline. |
+| `lab_sweep.py TABLE --variant / --param [--games N] [--jobs N]` | Parallel A/B and grid parameter sweep ranked against the baseline (give it enough games: 12+ per skill). |
+| `lab_refresh.py TABLE [--only cradle,inlane,pass]` | One-command calibration refresh: Shot Lab sweeps and the plunge sweep, then regenerates `PlayLabWindows.swift` and `PlayLabReturns.swift`. |
+| `playlab_returns.py [--since DATE] [--print]` | Measures, from Play Lab reports, where the ball comes back after each cradle shot (same flipper / other flipper / drain) and writes `PlayLabReturns.swift` for the feeder rule. |
 | `lab_replay.py FLIGHT.json [--html] [--no-open]` | Terminal summary + interactive dark-mode slow-mo HTML viewer for 120 Hz flight-recorder dumps and Play Lab replays. |
 | `rules_doc.py [--table SLUG] [--untested] [--check] [--sync]` | Audits `docs/rules/*.md` against Swift `rulesScripts` and live `ShotLab/health-*.json` pass/fail results. |
-| `playlab_report.py REPORT.json --html` | Play Lab report: scores, drains, objectives, 4-tier digital completion benchmarks, aims, intent, heat maps, time-to-objective curves, and replay player. |
+| `playlab_report.py REPORT.json --html` | Play Lab report: scores, drains, time per ball against the design targets (per-skill caps), objectives, 4-tier digital completion benchmarks, aims, intent, heat maps, time-to-objective curves, and replay player. |
+| `playlab_calibration.py [--since DATE] [--min-games N] [REPORTS…]` | Are the robots calibrated? Average completion rates per skill across the tables against the benchmark bands, then each table's own completion and time per ball. |
 | `playlab_index.py --out ShotLab/sweep-X.html REPORTS… [--baseline latest]` | Multi-table comparison index + JSON baseline manifest. |
 | `playlab_merge.py` / `playlab_calibrate.py` / `playlab_halloffame.py` | Merge runs, calibrate custom skill from human recordings, refresh in-app Hall of Fame. |
 | `shotlab_windows.py` / `shotlab_stuck.py` / `shotlab_analyze.py` | Extract timing windows (and sync `PlayLabWindows.swift` via `--swift`), map stuck spots, compute per-skill shot odds. |

@@ -106,7 +106,13 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
 
     /// Two-ball play: lets a free lower flipper on the other button catch and aim a second ball during multiball
     /// without forcing the first cradled ball to hold indefinitely (`trapsInMultiball`). `-override "Lab.twoBall=0"` turns it off.
-    var playsTwoBalls: Bool { (style == .advanced || style == .expert) && LabOverrides.on("Lab.twoBall") }
+    /// 2026-12-08: expert only. Measured over 80 games per skill on five tables: with it off the advanced robot scored
+    /// better on Grey Invasion and no worse elsewhere, while the expert scored worse on Cthulhu Rising.
+    /// `-override "Lab.twoBallAdvanced=1"` gives it back to the advanced robot for a measurement.
+    var playsTwoBalls: Bool {
+        guard LabOverrides.on("Lab.twoBall") else { return false }
+        return style == .expert || (style == .advanced && LabOverrides.on("Lab.twoBallAdvanced", false))
+    }
 
     /// Beginners often hit both buttons at once.
     var flailChance: Double { style == .beginner ? 0.5 : 0 }
@@ -2068,6 +2074,9 @@ final class PlayLab {
             let fps: Double
             let gamesPerSkill: Int
             let maxGameSeconds: Double
+            /// 2026-12-08: the cap each skill actually played under (per-skill defaults unless -playlab-cap was given).
+            /// `maxGameSeconds` is the largest of them; the report tool judges time per ball with these.
+            let capBySkill: [String: Double]
             let objectives: [PlayObjective]
             let flippers: [Flipper]
             let games: [PlayGame]
@@ -2086,6 +2095,8 @@ final class PlayLab {
                             fps: real > 0 ? (Double(frames) / real * 10).rounded() / 10 : 0,
                             gamesPerSkill: config.gamesPerSkill,
                             maxGameSeconds: config.explicitCap ? config.maxGameSeconds : (config.skills.map(\.defaultCapSeconds).max() ?? config.maxGameSeconds),
+                            capBySkill: Dictionary(config.skills.map { ($0.rawValue, config.capSeconds(for: $0)) },
+                                                   uniquingKeysWith: { a, _ in a }),
                             objectives: host.playLabObjectives, flippers: flippers, games: games)
         let name = LabFiles.write(report, prefix: "playlab", table: host.playLabTableName, stamp: stamp)
         if config.shareOnSave, name.hasSuffix(".json") {

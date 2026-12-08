@@ -33,9 +33,26 @@ TABLE_BALL_TARGET_TEXT = {
 }
 
 
+def skill_cap(d, skill, games=()):
+    """The game cap (seconds) this skill played under. Since 2026-12-08 each skill has its own default cap and the
+    report records them in `capBySkill`; older reports of that kind only carry the largest (`maxGameSeconds`), so fall
+    back to the longest capped game of the skill, then to the report's single figure."""
+    caps = d.get("capBySkill") or {}
+    if skill in caps:
+        return caps[skill]
+    timed = [g["seconds"] for g in games if g.get("endedBy") == "time" and g.get("seconds")]
+    return max(timed) if timed else d.get("maxGameSeconds", 480)
+
+
+def cap_text(d):
+    caps = d.get("capBySkill") or {}
+    if len(set(caps.values())) > 1:
+        return "cap " + " / ".join(f"{k[:3]} {v:.0f}" for k, v in caps.items()) + " s"
+    return f"cap {d.get('maxGameSeconds', 480):.0f} s/game"
+
+
 def ball_time_rows(d, by, passes):
     """Seconds per ball (game seconds / balls played) per pass x skill, against BALL_TARGETS."""
-    cap = d.get("maxGameSeconds", 480)
     out = []
     for p in passes:
         for sk in SKILLS:
@@ -45,6 +62,7 @@ def ball_time_rows(d, by, passes):
             v = sorted(g["seconds"] / g["ballsPlayed"] for g in gs)
             q = lambda f: v[min(len(v) - 1, int(f * len(v)))]
             capped = sum(1 for g in gs if g.get("endedBy") != "gameOver")
+            cap = skill_cap(d, sk, gs)
             limit = cap / max(1.0, mean([g["ballsPlayed"] for g in gs]))   # the longest ball the cap lets a game show
             med = median(v)
             lo, hi = TABLE_BALL_TARGETS.get(d.get("table"), BALL_TARGETS).get(sk, (None, None))
@@ -750,42 +768,76 @@ DIGITAL_TARGETS = {
 
 # Maps each table's PlayLab objective names into (primary_hook, core_loop, mini_wizard, final_wizard).
 TABLE_MILESTONES = {
-    "Grey Invasion":   (["hangarLit", "multiball", "wave1"], ["wave1Cleared", "wave2Cleared", "extraBall"], ["wave3Cleared", "mothershipLit"], ["mothershipDestroyed"]),
+    "Grey Invasion":   (["hangarLit", "multiball", "wave1"], ["wave1Cleared", "wave2Cleared", "extraBall"], ["wave3Cleared", "mothership"], ["mothershipDestroyed"]),
     "Cthulhu Rising":  (["libraryLit", "tome1"], ["tome1Read", "tome2Read"], ["ritual", "ritualLit"], ["awakening", "banished"]),
-    "Monsoon":         (["monsoonLit", "monsoon"], ["helixJackpot", "dustStorm"], ["superbloomLit"], ["superbloom", "paintingFinished"]),
+    "Monsoon":         (["monsoonLit", "monsoon"], ["wildflower"], ["superbloomLit"], ["superbloom", "paintingFinished"]),
     "The Lamplight":   (["request", "fireplace", "loopCombo"], ["bonus3x", "rush"], ["rush", "festival"], ["festival"]),
     "Grand Tour":      (["liftoff", "stopStarted"], ["mercuryVisited", "venusVisited", "marsVisited", "extraBall"], ["moonVisited", "jackpot"], ["sunVisited"]),
-    "CHOMP!":          (["cameo", "kmbLit", "meltdownStarted"], ["beachClosed", "kmb", "knot1"], ["taxi", "search", "bounty"], ["wizard", "celebration"]),
+    "CHOMP!":          (["cameoLit", "cameoStarted", "meltdownStarted"], ["beachClosed", "kmbStarted", "extraBall"], ["taxiStarted", "searchStarted"], ["wizardStarted", "wizardComplete"]),
     "Neon":            (["breach", "uplink"], ["floorUp", "cellRight", "cellLeft"], ["core"], ["coreBreach"]),
-    "Quest & Flipper": (["barkBroken", "wisp"], ["treantFelled", "ghostBanished"], ["exitLit", "witch"], ["escaped", "witchBanished"]),
+    "Quest & Flipper": (["barkBroken", "wisp"], ["treantFelled", "ghost"], ["exitLit", "witchRises"], ["escaped", "witchBanished"]),
 }
 
 
-def print_digital_benchmarks(d):
-    table = d.get("table", "")
-    tiers = TABLE_MILESTONES.get(table)
+# 2026-12-08: every name above must be one of the table's Play Lab objectives (PlayObjective names), or that milestone
+# can never be reached: Monsoon's core loop read 0% for every skill because it named "helixJackpot" / "dustStorm"
+# (banners, not objectives). benchmark_rows() reports any name the run's own objective list doesn't have.
+# CHOMP!'s Knot School, Bounty Hunts and Super Celebration have no Play Lab objective yet, so they aren't counted.
+#
+# How to read these beside the time-per-ball targets (two sets of targets, one rule): the ROBOTS are the same on every
+# table and are calibrated to these bands on AVERAGE across the tables (tools/playlab_calibration.py). A single table
+# well outside a band — like a table whose time per ball is outside its target — is a finding about that TABLE, not a
+# reason to retune the robots.
+MILESTONE_NAMES = ("hook", "core", "miniWiz", "finalWiz")
+
+
+def benchmark_rows(d):
+    """Per skill: the share of games (%) that reached each of the four milestones, with a verdict against the band.
+    Returns (rows, unknown) — unknown lists milestone names that aren't among this run's objectives."""
+    tiers = TABLE_MILESTONES.get(d.get("table", ""))
     if not tiers:
-        return
+        return [], []
+    known = {o["name"] for o in d.get("objectives", [])}
+    unknown = [n for objs in tiers for n in objs if known and n not in known]
     games = [g for g in d.get("games", []) if g.get("pass") == "hz120"] or d.get("games", [])
     by_skill = collections.defaultdict(list)
     for g in games:
         by_skill[g.get("skill", "")].append(g)
-    print("\nDigital completion benchmarks (+10% mobile targets · hook / core / mini-wiz / final-wiz):")
-    print(f"  {'skill':13} {'n':>2}  {'avg min':>7}  {'med score':>12}  {'hook':>7}  {'core':>7}  {'miniWiz':>7}  {'finalWiz':>8}")
+    rows = []
     for sk in SKILLS:
         gs = by_skill.get(sk)
         if not gs:
             continue
         n = len(gs)
-        avg_min = sum(g.get("seconds", 0) for g in gs) / (60.0 * n)
-        med_sc = median([g.get("score", 0) for g in gs])
-        rates = []
-        for objs in tiers:
-            hit = sum(1 for g in gs if any(o in g.get("objectives", {}) for o in objs))
-            rates.append(100.0 * hit / n)
+        rates = [100.0 * sum(1 for g in gs if any(o in g.get("objectives", {}) for o in objs)) / n for objs in tiers]
         t = DIGITAL_TARGETS.get(sk)
+        verdicts = []
+        if t:
+            for i, r in enumerate(rates):
+                if i < 3:
+                    verdicts.append("ok" if r >= t[i] else "low")
+                else:
+                    verdicts.append("low" if r < t[3] else "high" if r > t[4] else "ok")
+        rows.append(dict(skill=sk, games=n, minutes=sum(g.get("seconds", 0) for g in gs) / (60.0 * n),
+                         score=median([g.get("score", 0) for g in gs]), rates=rates, verdicts=verdicts, target=t))
+    return rows, unknown
+
+
+def print_digital_benchmarks(d):
+    rows, unknown = benchmark_rows(d)
+    if not rows:
+        return
+    print("\nDigital completion benchmarks (share of games reaching each milestone · +10% mobile targets):")
+    print(f"  {'skill':13} {'n':>3}  {'avg min':>7}  {'med score':>12}  {'hook':>10}  {'core':>10}  {'miniWiz':>10}  {'finalWiz':>10}")
+    for r in rows:
+        cells = "".join(f"  {f'{x:.0f}%' + (' ' + v if v != 'ok' else ''):>10}" for x, v in zip(r["rates"], r["verdicts"] or [""] * 4))
+        t = r["target"]
         t_note = f"  (target ≥{t[0]}/{t[1]}/{t[2]}/{t[3]}–{t[4]}%)" if t else ""
-        print(f"  {sk:13} {n:2d}  {avg_min:7.1f}  {med_sc:12,.0f}  {rates[0]:6.0f}%  {rates[1]:6.0f}%  {rates[2]:6.0f}%  {rates[3]:7.0f}%{t_note}")
+        print(f"  {r['skill']:13} {r['games']:3d}  {r['minutes']:7.1f}  {r['score']:12,.0f}{cells}{t_note}")
+    if unknown:
+        print("  ! milestone names this table has no objective for (fix TABLE_MILESTONES): " + ", ".join(unknown))
+    print("  The robots are calibrated to these bands on average across tables (tools/playlab_calibration.py); one table"
+          "\n  far outside a band is a finding about that table.")
 
 
 # ---------------------------------------------------------------- HTML
@@ -915,7 +967,7 @@ def write_html(d, a, report_path, out_path, checks, map_file=None, map_rect=(-40
     h = [f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"<title>Play Lab · {e(d['table'])} · {e(d['date'])}</title><style>{CSS}</style></head><body><main>"]
     h.append(f"<h1>Play Lab · {e(d['table'])}</h1><div class='sub'>{e(d['date'])} · {len(games)} games · {d['fps']} fps · "
-             f"passes {', '.join(e(p) for p in passes)} · cap {d.get('maxGameSeconds', 480):.0f} s/game</div>"
+             f"passes {', '.join(e(p) for p in passes)} · {e(cap_text(d))}</div>"
              f"<div class='sub' title='which build played: git hash · dirty files · branch · built when · where it ran'>"
              f"build {e(build_line(d))}</div>")
 

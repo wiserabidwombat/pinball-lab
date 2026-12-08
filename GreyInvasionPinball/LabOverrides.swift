@@ -14,8 +14,20 @@ import SwiftUI
 ///
 /// Tunables so far (name → default):
 ///   Mon.calmPush 600 · Mon.ragingPush 1600 · Mon.calmBend 0.00045 · Mon.ragingBend 0.0025   (MonDustDevil)
-/// Switches (1 = on, 0 = off; read with `LabOverrides.on`), the Play Lab robots' rounds 8–11 features, all on by default:
-///   Lab.nudge (8, advanced + expert) · Lab.deadBounce (9, expert) · Lab.postPass (10, expert) · Lab.mbTrap (11, expert)
+/// The Play Lab robots (PlayLab.swift; updated 2026-12-08 — keep this list in step with the code):
+///   Switches (1 = on, 0 = off; read with `LabOverrides.on`):
+///     ON by default:  Lab.nudge (advanced + expert) · Lab.goals (follow the table's goals) · Lab.feeder (expert: shoot
+///                     the shot that returns to the other flipper) · Lab.intentBySkill · Lab.twoBall (expert:
+///                     a second flipper catches and aims in multiball; Lab.twoBallAdvanced=1 adds the advanced robot) · Lab.riskPick (prefer the lit shot
+///                     that drains least) · Lab.postPass (expert, only where a flipper has a measured passDelay;
+///                     =1 forces the old guessed ladder)
+///     OFF by default: Lab.deadBounce (expert) · Lab.mbTrap (expert: hold one ball while another is loose) ·
+///                     Lab.passExplore (measure pass timings instead of playing them)
+///   Values: Lab.sigmaBeginner 0.040 · Lab.sigmaIntermediate 0.018 · Lab.sigmaAdvanced 0.010 · Lab.sigmaExpert 0.0045
+///     (flip timing error, seconds) · Lab.intermediateCatch 0.7 · Lab.advancedCatch 0.85 · Lab.intermediateAim 0.6 ·
+///     Lab.tipLead (per flipper, default 0) · Lab.feedCatchSpeed (per flipper, default 900) · Lab.cradleStill (per
+///     flipper, default 60)
+/// Table what-ifs: Cth.kickbackStart (1) · Cth.elderSign (10) · Nl.coreInnerGap (110) — and others next to their code.
 /// A name nobody reads is ignored silently, but it still appears in the recorded overrides, so check the spelling.
 /// On the phone, the pause card's override field (LabOverridesField, Debug) replaces them while the app runs; every
 /// tunable is read when it's used, so a change applies at once.

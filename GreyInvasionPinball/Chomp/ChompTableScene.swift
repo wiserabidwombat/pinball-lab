@@ -3365,6 +3365,13 @@ extension ChompTableScene: PlayLabHost {
             print(String(format: "LAB: RACTION %.3f flipLock", elapsed))
             if flipLockAction() { pierCatchUntil = -1 }
         }
+        // If all floor balls ended up stacked on the Flip-Locked pier flipper, release Flip-Lock to keep playing.
+        if flipLocked, !floor.isEmpty, floor.allSatisfy({ b in
+            let v = b.physicsBody?.velocity ?? .zero
+            return hypot(b.position.x - Self.flipLockSpot.x, b.position.y - Self.flipLockSpot.y) < 62 && hypot(v.dx, v.dy) < 40
+        }) {
+            _ = flipLockAction()
+        }
     }
 
     fileprivate func updatePlayLab(_ now: TimeInterval) {
@@ -3430,8 +3437,10 @@ extension ChompTableScene: PlayLabHost {
         for (i, pressed) in [leftFlipper.isPressed, rightFlipper.isPressed, miniFlipper.isPressed].enumerated()
             where pressed && i < specs.count {
             // M4 v1 review: the pier's Shot Lab "cradle" (500, 600) is its drop point; a held ball rests at ~(490, 562).
+            // During Flip-Lock, a second ball can briefly stack ~30 pt above the first (~500, 591).
             let c = i == 2 ? CGPoint(x: 490, y: 562) : specs[i].cradle
-            if hypot(ball.position.x - c.x, ball.position.y - c.y) < 30 { return true }
+            let radius: CGFloat = (i == 2 && flipLocked) ? 62 : 30
+            if hypot(ball.position.x - c.x, ball.position.y - c.y) < radius { return true }
         }
         return false
     }

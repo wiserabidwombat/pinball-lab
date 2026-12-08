@@ -1,6 +1,6 @@
 {
  "table": "lamplight",
- "date": "2026-12-08T14-56-43Z",
+ "date": "2026-12-08T17-50-07Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -17,9 +17,9 @@
    ],
    [
     246,
-    996,
+    997,
     1,
-    9
+    10
    ],
    [
     570,
@@ -34,7 +34,7 @@
     20
    ]
   ],
-  "file": "shotlab-the-lamplight-scatter-2026-12-08T14-56-53Z-p15113.json"
+  "file": "shotlab-the-lamplight-scatter-2026-12-08T17-50-13Z-p78107.json"
  },
  "windows": {
   "trials": 288,
@@ -110,49 +110,49 @@
    "left": 4,
    "right": 4
   },
-  "file": "shotlab-the-lamplight-2026-12-08T14-57-04Z-p15523.json"
+  "file": "shotlab-the-lamplight-2026-12-08T17-50-21Z-p78271.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 0.87,
-  "lo": 0.61,
-  "hi": 1.15,
+  "drains_per_min": 0.9,
+  "lo": 0.63,
+  "hi": 1.2,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.44,
-    "lo": 0.44,
-    "hi": 2.43,
-    "seconds_per_ball": 56,
-    "verdict": "short",
-    "median_score": 177325.0
+    "drains_per_min": 0.92,
+    "lo": 0.28,
+    "hi": 1.56,
+    "seconds_per_ball": 87,
+    "verdict": "in range",
+    "median_score": 264975.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.88,
-    "lo": 0.42,
-    "hi": 1.33,
-    "seconds_per_ball": 320,
+    "drains_per_min": 0.8,
+    "lo": 0.41,
+    "hi": 1.19,
+    "seconds_per_ball": 250,
     "verdict": "long",
-    "median_score": 634065.0
+    "median_score": 885535.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 0.62,
-    "lo": 0.24,
-    "hi": 1.01,
-    "seconds_per_ball": 240,
+    "drains_per_min": 0.56,
+    "lo": 0.25,
+    "hi": 0.86,
+    "seconds_per_ball": 309,
     "verdict": "in range",
-    "median_score": 484215.0
+    "median_score": 842570.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 0.94,
-    "lo": 0.36,
-    "hi": 1.89,
-    "seconds_per_ball": 146,
-    "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
-    "median_score": 645740.0
+    "drains_per_min": 1.43,
+    "lo": 0.89,
+    "hi": 1.97,
+    "seconds_per_ball": 189,
+    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
+    "median_score": 1229805.0
    }
   },
   "incidents": [],
@@ -175,6 +175,7 @@
   "reached": [
    "bonus3x",
    "cat",
+   "catGift",
    "find",
    "fireplace",
    "fireplaceOpen",
@@ -187,61 +188,58 @@
    "windowSeat"
   ],
   "unreached": [
-   "catGift",
    "festival"
   ],
   "aims": {
    "bookTarget": [
-    63,
-    51
+    99,
+    77
    ],
    "fireplace": [
-    9,
-    8
+    4,
+    4
    ],
    "kettle": [
     40,
-    21
+    26
    ],
    "leftLoop": [
-    14,
-    11
+    19,
+    12
    ],
    "mail": [
-    24,
-    10
+    44,
+    19
    ],
    "ramp": [
-    18,
-    14
-   ],
-   "rightLoop": [
-    6,
-    4
+    27,
+    21
    ],
    "windowSeat": [
-    85,
-    77
+    164,
+    161
+   ],
+   "rightLoop": [
+    5,
+    4
    ]
   },
   "intent": {
-   "goal": 134,
-   "ignored": 2,
-   "lit": 34,
-   "upperFlipper": 67,
-   "wrongFlipper": 4,
-   "feeder": 16,
-   "nothingLit": 2
+   "goal": 165,
+   "lit": 57,
+   "upperFlipper": 122,
+   "wrongFlipper": 5,
+   "nothingLit": 4,
+   "feeder": 49
   },
   "flags": [
-   "objective 'catGift' was never reached by an advanced or expert robot",
    "objective 'festival' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-the-lamplight-2026-12-08T14-57-08Z-p15993.json"
+  "file": "playlab-the-lamplight-2026-12-08T17-50-25Z-p78416.json"
  },
  "rules": {
   "script": "all",
-  "pass": 40,
+  "pass": 43,
   "fail": 0,
   "done": true,
   "scripts": {
@@ -265,6 +263,10 @@
     "pass": 4,
     "fail": 0
    },
+   "plungeAndCat": {
+    "pass": 3,
+    "fail": 0
+   },
    "requests": {
     "pass": 11,
     "fail": 0
@@ -280,6 +282,16 @@
   },
   "failures": []
  },
+ "rules_doc": {
+  "total": 15,
+  "covered": 15,
+  "passing": 15,
+  "untested": 0,
+  "pct": 100.0,
+  "broken_refs": [],
+  "dup_ids": [],
+  "missing_sections": []
+ },
  "table_name": "The Lamplight",
- "minutes": 1.2
+ "minutes": 1.0
 }

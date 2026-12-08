@@ -3000,7 +3000,7 @@ extension LmpTableScene: RulesLabHost {
             "armchair": [.act("equipArmchair"), .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"),
                          .assertMultiplier(2), .drain, .wait(1.0), .assertMultiplier(2)],
             "plungeAndCat": [.plunge(1.0), .expect("LUCKY EVENING"), .assertFlag("lucky", true),
-                             .wait(1.0), .shot("cat"), .expect("MRRP")],
+                             .wait(1.0), .shot("cat"), .expect("event:cat")],
             "savesAndTilt": [.wait(0.4), .act("equipClock"), .plunge(0.6), .wait(0.4), .drain, .expect("SAVED"),
                              .wait(1.2), .shot("leftLoop"),
                              .nudge(.left), .nudge(.right), .nudge(.up),

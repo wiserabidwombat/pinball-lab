@@ -1,6 +1,6 @@
 {
  "table": "neon",
- "date": "2026-12-08T14-57-54Z",
+ "date": "2026-12-08T16-50-27Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -16,7 +16,7 @@
     19
    ]
   ],
-  "file": "shotlab-neon-scatter-2026-12-08T14-58-01Z-p17294.json"
+  "file": "shotlab-neon-scatter-2026-12-08T16-50-33Z-p56837.json"
  },
  "windows": {
   "trials": 313,
@@ -78,49 +78,49 @@
    "left": 11,
    "right": 10
   },
-  "file": "shotlab-neon-2026-12-08T14-58-24Z-p17577.json"
+  "file": "shotlab-neon-2026-12-08T16-50-52Z-p57173.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 0.54,
-  "lo": 0.36,
-  "hi": 0.76,
+  "drains_per_min": 0.7,
+  "lo": 0.51,
+  "hi": 0.93,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.03,
-    "lo": 0.47,
-    "hi": 1.59,
-    "seconds_per_ball": 166,
+    "drains_per_min": 0.75,
+    "lo": 0.33,
+    "hi": 1.17,
+    "seconds_per_ball": 320,
     "verdict": "long",
-    "median_score": 111245.0
+    "median_score": 851420.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.56,
-    "lo": 0.2,
-    "hi": 0.93,
-    "seconds_per_ball": 480,
+    "drains_per_min": 0.75,
+    "lo": 0.23,
+    "hi": 5.85,
+    "seconds_per_ball": 157,
     "verdict": "long",
-    "median_score": 575505.0
+    "median_score": 102490.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 0.38,
-    "lo": 0.07,
-    "hi": 0.68,
-    "seconds_per_ball": 360,
+    "drains_per_min": 0.63,
+    "lo": 0.34,
+    "hi": 0.91,
+    "seconds_per_ball": 363,
     "verdict": "long",
-    "median_score": 158710.0
+    "median_score": 1108365.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 0.31,
-    "lo": 0.04,
-    "hi": 0.59,
-    "seconds_per_ball": 240,
-    "verdict": "cap too low to tell (a ball can show at most ~240 s; raise CAP)",
-    "median_score": 639410.0
+    "drains_per_min": 0.75,
+    "lo": 0.37,
+    "hi": 1.14,
+    "seconds_per_ball": 199,
+    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
+    "median_score": 212640.0
    }
   },
   "incidents": [],
@@ -192,59 +192,59 @@
   ],
   "aims": {
    "block1": [
-    12,
-    6
+    18,
+    10
    ],
    "block2": [
-    52,
-    24
+    57,
+    26
    ],
    "block3": [
-    20,
+    21,
     13
    ],
    "block4": [
-    11,
-    6
-   ],
-   "rails": [
-    53,
-    24
-   ],
-   "ramp": [
-    25,
-    8
-   ],
-   "switchLeft": [
-    7,
-    6
-   ],
-   "uplink": [
-    7,
-    7
+    16,
+    9
    ],
    "coreHit": [
-    5,
-    3
+    11,
+    5
+   ],
+   "rails": [
+    88,
+    40
+   ],
+   "ramp": [
+    59,
+    13
+   ],
+   "uplink": [
+    6,
+    6
+   ],
+   "switchLeft": [
+    8,
+    8
    ],
    "switchRight": [
-    5,
-    5
+    16,
+    16
    ]
   },
   "intent": {
-   "goal": 194,
-   "wrongFlipper": 2,
-   "feeder": 1
+   "goal": 295,
+   "wrongFlipper": 1,
+   "feeder": 4
   },
   "flags": [
    "objective 'tilt' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-neon-2026-12-08T14-58-28Z-p18216.json"
+  "file": "playlab-neon-2026-12-08T16-50-56Z-p57887.json"
  },
  "rules": {
   "script": "all",
-  "pass": 26,
+  "pass": 32,
   "fail": 0,
   "done": true,
   "scripts": {
@@ -257,7 +257,7 @@
     "fail": 0
    },
    "core": {
-    "pass": 5,
+    "pass": 7,
     "fail": 0
    },
    "floorsAndPortals": {
@@ -266,6 +266,10 @@
    },
    "kickback": {
     "pass": 3,
+    "fail": 0
+   },
+   "multiplierAndSave": {
+    "pass": 4,
     "fail": 0
    },
    "switchyard": {
@@ -279,6 +283,16 @@
   },
   "failures": []
  },
+ "rules_doc": {
+  "total": 11,
+  "covered": 11,
+  "passing": 11,
+  "untested": 0,
+  "pct": 100.0,
+  "broken_refs": [],
+  "dup_ids": [],
+  "missing_sections": []
+ },
  "table_name": "Neon",
- "minutes": 3.0
+ "minutes": 2.9
 }

@@ -1575,7 +1575,7 @@ final class PlayLab {
 
     /// Whether the game in progress has run past the cap.
     func isTimeUp(now: TimeInterval) -> Bool {
-        let cap = current.map { config.capSeconds(for: $0.skill) } ?? config.maxGameSeconds
+        let cap = current.flatMap { PlaySkill(rawValue: $0.skill) }.map { config.capSeconds(for: $0) } ?? config.maxGameSeconds
         return now - gameStart > cap
     }
 

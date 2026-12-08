@@ -1,6 +1,6 @@
 {
  "table": "cthulhu",
- "date": "2026-12-08T14-56-43Z",
+ "date": "2026-12-08T16-49-00Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -22,7 +22,7 @@
     25
    ]
   ],
-  "file": "shotlab-cthulhu-rising-scatter-2026-12-08T14-57-00Z-p15454.json"
+  "file": "shotlab-cthulhu-rising-scatter-2026-12-08T16-49-15Z-p55173.json"
  },
  "windows": {
   "trials": 288,
@@ -87,9 +87,9 @@
    },
    "upper": {
     "lagoon": {
-     "trials": 34,
+     "trials": 35,
      "mid": 0.358,
-     "lo": 0.292,
+     "lo": 0.283,
      "hi": 0.475
     },
     "lane": {
@@ -110,49 +110,49 @@
    "left": 2,
    "right": 2
   },
-  "file": "shotlab-cthulhu-rising-2026-12-08T14-57-09Z-p15772.json"
+  "file": "shotlab-cthulhu-rising-2026-12-08T16-49-24Z-p55417.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.37,
-  "lo": 0.97,
-  "hi": 1.77,
+  "drains_per_min": 1.66,
+  "lo": 1.22,
+  "hi": 1.97,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.67,
-    "lo": 0.43,
-    "hi": 2.91,
-    "seconds_per_ball": 42,
+    "drains_per_min": 1.77,
+    "lo": 0.67,
+    "hi": 2.88,
+    "seconds_per_ball": 56,
     "verdict": "in range",
-    "median_score": 104730.0
+    "median_score": 239365.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 1.16,
-    "lo": 0.3,
-    "hi": 2.01,
-    "seconds_per_ball": 60,
+    "drains_per_min": 1.14,
+    "lo": 0.29,
+    "hi": 1.98,
+    "seconds_per_ball": 62,
     "verdict": "in range",
-    "median_score": 274850.0
+    "median_score": 340780.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 1.26,
-    "lo": 0.62,
-    "hi": 1.9,
-    "seconds_per_ball": 119,
-    "verdict": "short",
-    "median_score": 9740100.0
+    "drains_per_min": 1.29,
+    "lo": 0.74,
+    "hi": 1.85,
+    "seconds_per_ball": 162,
+    "verdict": "in range",
+    "median_score": 17801190.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.48,
-    "lo": 0.78,
-    "hi": 2.19,
-    "seconds_per_ball": 154,
-    "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
-    "median_score": 10818460.0
+    "drains_per_min": 1.89,
+    "lo": 1.45,
+    "hi": 2.32,
+    "seconds_per_ball": 387,
+    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
+    "median_score": 274238790.0
    }
   },
   "incidents": [],
@@ -205,45 +205,47 @@
   "unreached": [],
   "aims": {
    "cthulhu": [
-    33,
-    14
-   ],
-   "lagoon": [
-    55,
-    52
-   ],
-   "library": [
-    45,
-    39
-   ],
-   "orbit": [
-    45,
-    30
-   ],
-   "rightRamp": [
-    61,
+    94,
     43
    ],
+   "lagoon": [
+    139,
+    113
+   ],
+   "library": [
+    130,
+    111
+   ],
+   "orbit": [
+    128,
+    97
+   ],
+   "rightRamp": [
+    186,
+    144
+   ],
    "sigil": [
-    30,
-    21
+    80,
+    68
    ],
    "skillShot": [
-    6,
+    12,
     4
    ]
   },
   "intent": {
-   "goal": 219,
-   "upperFlipper": 40,
-   "wrongFlipper": 2,
-   "feeder": 7,
-   "ignored": 1
+   "goal": 634,
+   "ignored": 8,
+   "upperFlipper": 95,
+   "wrongFlipper": 6,
+   "feeder": 12,
+   "nothingLit": 1,
+   "lit": 1
   },
   "flags": [
    "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)"
   ],
-  "file": "playlab-cthulhu-rising-2026-12-08T14-57-14Z-p16198.json"
+  "file": "playlab-cthulhu-rising-2026-12-08T16-49-29Z-p55708.json"
  },
  "rules": {
   "script": "all",
@@ -286,6 +288,16 @@
   },
   "failures": []
  },
+ "rules_doc": {
+  "total": 18,
+  "covered": 18,
+  "passing": 18,
+  "untested": 0,
+  "pct": 100.0,
+  "broken_refs": [],
+  "dup_ids": [],
+  "missing_sections": []
+ },
  "table_name": "Cthulhu Rising",
- "minutes": 0.9
+ "minutes": 1.2
 }

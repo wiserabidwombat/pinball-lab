@@ -2230,6 +2230,15 @@ extension TableScene: RulesLabHost {
                           .wait(1.0), .shot("abduction"), .expect("MULTIBALL"),
                           .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
                           .shot("rightRamp"), .expect("JACKPOT"), .assertScoreDelta(50_000)],
+            "skillAndBonus": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
+                              .shot("leftRamp"), .expect("event:leftRamp"),
+                              .act("expireSave"), .drain, .wait(2.5), .assertScoreDelta(13_000)],
+            "waveAndEscape": [.shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
+                              .shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
+                              .act("expireWave"), .assertFlag("hangarLit", true),
+                              .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+                              .shot("hangar"), .expect("MOTHERSHIP!"),
+                              .act("escapeMothership"), .assertFlag("wizardLit", true)],
             "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
                              .wait(1.2), .shot("orbit"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -2250,6 +2259,7 @@ extension TableScene: RulesLabHost {
         var f: Set<String> = []
         if kickbackLit { f.insert("kickbackLit") }
         if multiballActive { f.insert("multiball") }
+        if campaign.phase == .ready { f.insert("hangarLit") }
         if campaign.phase == .ready && campaign.wave == 4 { f.insert("wizardLit") }
         if campaign.mothershipActive { f.insert("wizardActive") }
         if campaign.coreOpen { f.insert("coreOpen") }
@@ -2319,9 +2329,9 @@ extension TableScene: RulesLabHost {
     }
 
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
-        let wasServed = (servedBall === old)
-        removeBall(old)
+        let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
+        let wasServed = (old != nil && servedBall === old)
+        if let old { removeBall(old) }
         let ball = Ball(at: point)
         addChild(ball)
         balls.append(ball)
@@ -2356,6 +2366,10 @@ extension TableScene: RulesLabHost {
         switch action {
         case "skipWave": debugSkipWave()
         case "mothership": debugLightMothership()
+        case "armSkill": ballLaunched = true; setSkillLane(0)
+        case "expireSave": shieldsUsed = true; outlaneSaveLit = false
+        case "expireWave": handle(campaign.tick(35, active: true))
+        case "escapeMothership": handle(campaign.mothershipEscaped())
         default: print("RULES unknown act \(action)")
         }
     }

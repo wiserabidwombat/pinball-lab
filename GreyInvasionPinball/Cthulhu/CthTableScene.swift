@@ -2587,7 +2587,21 @@ extension CthTableScene: RulesLabHost {
             "awakening": [.markScore, .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
                           .wait(2.5), .assertBalls(2...4), .assertFlag("wizardActive", true),
                           .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"),
-                          .expect("THE EYE OPENS"), .assertFlag("eyeOpen", true), .assertScoreDelta(100_000)],
+                          .expect("THE EYE OPENS"), .assertFlag("eyeOpen", true),
+                          .shot("cthulhu"), .expect("EYE STRUCK 1 OF 3"),
+                          .shot("cthulhu"), .expect("EYE STRUCK 2 OF 3"),
+                          .shot("cthulhu"), .expect("CTHULHU BANISHED! · CYCLE 2"),
+                          .assertScoreDelta(1_000_000)],
+            "skillShot": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
+                          .assertScoreDelta(10_000)],
+            "retriesAndEscapes": [.shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
+                                  .shot("library"), .expect("TOME I: NECRONOMICON"),
+                                  .shot("rightRamp"), .act("expireTome"), .assertFlag("libraryLit", true),
+                                  .act("lightRitual"), .expect("RITUAL LIT!"),
+                                  .shot("library"), .expect("THE RITUAL BEGINS"),
+                                  .shot("orbit"), .act("endMultiball"), .assertFlag("ritualLit", true),
+                                  .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
+                                  .act("endMultiball"), .assertFlag("ritualLit", true)],
             "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
                              .wait(1.2), .shot("orbit"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -2659,6 +2673,9 @@ extension CthTableScene: RulesLabHost {
         case "lagoon":
             let c = CthTableLayout.lagoonCenter
             return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 600))
+        case "cthulhu":
+            let c = cthulhu?.position ?? CthTableLayout.lagoonCenter
+            return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 1400))
         case "lane0", "lane1", "lane2":
             let i = Int(String(name.last!))!
             return (CGPoint(x: CthTableLayout.laneCenterXs[i], y: CthTableLayout.laneSensorY + 35),
@@ -2674,9 +2691,9 @@ extension CthTableScene: RulesLabHost {
     }
 
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
-        let wasServed = (servedBall === old)
-        removeBall(old)
+        let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
+        let wasServed = (old != nil && servedBall === old)
+        if let old { removeBall(old) }
         let ball = CthBall(at: point)
         addChild(ball)
         balls.append(ball)
@@ -2712,6 +2729,9 @@ extension CthTableScene: RulesLabHost {
         case "skipTome": debugSkipTome()
         case "lightRitual": debugLightRitual()
         case "awaken": debugAwaken()
+        case "armSkill": ballLaunched = true; setSkillLane(0)
+        case "expireTome": handle(campaign.tick(55, active: true))
+        case "endMultiball": handle(campaign.multiballEnded())
         default: print("RULES unknown act \(action)")
         }
     }

@@ -27,14 +27,14 @@ A 3-ball classic alien-invasion campaign table. Light the Hangar to launch four 
 
 ## Skill Shots
 
-- **[GI-SKL-01]** *Pulsing U-F-O Lane Skill Shot* — Plunging directly into the pulsing top lane awards 10,000 pts. `covers: untested`
+- **[GI-SKL-01]** *Pulsing U-F-O Lane Skill Shot* — Plunging directly into the pulsing top lane awards 10,000 pts. `covers: skillAndBonus`
 
 ## Core Progression & Modes
 
 - **[GI-PRG-01]** *Light Hangar via Ramps* — Making 3 ramps (`leftRamp` or `rightRamp`) during `.building` lights the Hangar for the next wave. `covers: waves`
 - **[GI-PRG-02]** *Light Hangar via U-F-O Lanes* — Completing all 3 U-F-O lanes (`lane0`–`lane2`) immediately lights the Hangar if building. `covers: waves`
 - **[GI-MOD-01]** *Wave 1: Scout Saucers* — Shooting lit `hangar` starts a 30 s wave with 2 random lit shots; each hit pays `5,000 + 250/s` left; clearing both pays +25,000 wave clear bonus. `covers: waves`
-- **[GI-MOD-02]** *Wave 1 Timeout Retry* — Letting the 30 s Wave 1 timer expire ends the wave failed and keeps the Hangar lit for retry. `covers: untested`
+- **[GI-MOD-02]** *Wave 1 Timeout Retry* — Letting the 30 s Wave 1 timer expire ends the wave failed and keeps the Hangar lit for retry. `covers: waveAndEscape`
 - **[GI-MOD-03]** *Wave 2: Fighter Squadron* — Untimed wave: knock down all 4 `fighter0`–`fighter3` targets, then shoot `leftRamp` (Defense Cannon) for 10,000 + 50,000 wave clear bonus and light Extra Ball at `hangar`. `covers: waves`
 - **[GI-MOD-04]** *Wave 3: Abductors* — Save 3 cows via `abduction` or `rightRamp` (20 s per cow, 7,500 each + 75,000 wave clear bonus); scoop does not lock balls while active. `covers: waves`
 
@@ -48,7 +48,7 @@ A 3-ball classic alien-invasion campaign table. Light the Hangar to launch four 
 - **[GI-WIZ-01]** *Mothership Start* — Shooting lit `hangar` on Wave 4 launches the Mothership 2-ball multiball with 3 shield generators (3 hits each). `covers: mothership`
 - **[GI-WIZ-02]** *Mothership Shields & Core Open* — Knocking all 3 shield generators to 0 via `bumper` or shield shots (`orbit`, `hangar`, `abduction`) pays 25,000 and opens the Core on `leftRamp`/`rightRamp`. `covers: mothership`
 - **[GI-WIZ-03]** *Mothership Core Hits & Destruction* — 3 Core hits (250,000 each; shields reset after hits 1 and 2) destroy the Mothership (+1,000,000) and advance to Invasion 2+ (all campaign awards × invasion). `covers: mothership`
-- **[GI-WIZ-04]** *Mothership Escape* — Draining to 1 ball before destruction ends the wave, relights `hangar`, and preserves `coreHits` made so far. `covers: untested`
+- **[GI-WIZ-04]** *Mothership Escape* — Draining to 1 ball before destruction ends the wave, relights `hangar`, and preserves `coreHits` made so far. `covers: waveAndEscape`
 
 ## Saves, Extras & Specials
 
@@ -59,5 +59,5 @@ A 3-ball classic alien-invasion campaign table. Light the Hangar to launch four 
 ## Bonus, Multipliers & Tilt
 
 - **[GI-BON-01]** *U-F-O Lane Multiplier* — Completing all 3 U-F-O lanes raises the playfield multiplier by +1X (up to 5X); resets to 1X on ball drain. `covers: lanes`
-- **[GI-BON-02]** *End-of-Ball Bonus* — Draining a non-tilted ball tallies end-of-ball bonus × multiplier before serving the next ball. `covers: untested`
+- **[GI-BON-02]** *End-of-Ball Bonus* — Draining a non-tilted ball tallies end-of-ball bonus × multiplier before serving the next ball. `covers: skillAndBonus`
 - **[GI-NEG-01]** *Tilt Wipes Bonus & Flippers* — Exceeding nudge warnings tilts the ball, disabling flippers and awarding 0 end-of-ball bonus. `covers: savesAndTilt`

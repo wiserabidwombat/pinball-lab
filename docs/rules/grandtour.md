@@ -35,11 +35,11 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 - **[GT-MOD-01]** *Mercury Dash* — 30 s: one shot lit on left (`leftOrbit`/`moon`) and one on right (`saturn`/`rightOrbit`); make both to visit Mercury (25,000/shot + 250,000 × tour). `covers: mercury`
 - **[GT-MOD-02]** *Venus Veil* — 40 s: 3 hidden shots; each R-O-C-K-E-T hit reveals one; make all 3 revealed shots to visit Venus. `covers: venusAndMars`
 - **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets, then shoot the Rover hole to visit Mars. `covers: venusAndMars`
-- **[GT-MOD-04]** *Jupiter Storm* — 40 s: build 40 spinner spins, then make either `moon` or `saturn` ramp to visit Jupiter. `covers: untested`
+- **[GT-MOD-04]** *Jupiter Storm* — 40 s: build 40 spinner spins, then make either `moon` or `saturn` ramp to visit Jupiter. `covers: jupiterAndNeptune`
 - **[GT-MOD-05]** *Ring Runner (Saturn)* — 45 s: make 3 `saturn` ramps, each within 8 s of the previous one (chain resets to 0 if the 8 s window expires). `covers: saturnAndUranus`
 - **[GT-MOD-06]** *Uranus Roll* — 40 s: make 5 lit shots with the active side alternating between left (`leftOrbit`/`moon`) and right (`saturn`/`rightOrbit`) after each make. `covers: saturnAndUranus`
-- **[GT-MOD-07]** *Neptune Deep* — 50 s: build 60 spinner spins, then score 10 `bumper` hits to visit Neptune. `covers: untested`
-- **[GT-MOD-08]** *Stop Timeout / Drain Retry* — Letting a stop's timer expire or draining ends the stop unvisited and keeps it queued for the next Mission Control. `covers: untested`
+- **[GT-MOD-07]** *Neptune Deep* — 50 s: build 60 spinner spins, then score 10 `bumper` hits to visit Neptune. `covers: jupiterAndNeptune`
+- **[GT-MOD-08]** *Stop Timeout / Drain Retry* — Letting a stop's timer expire or draining ends the stop unvisited and keeps it queued for the next Mission Control. `covers: stopRetry`
 
 ## Multiballs
 
@@ -53,10 +53,10 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 ## Saves, Extras & Specials
 
 - **[GT-SAV-01]** *Ball Save & Rocket Post Save* — Early drains return the ball; the center Rocket Post save catches center drains when lit (+1,000). `covers: savesAndTilt`
-- **[GT-SAV-02]** *Kickback & Extra Ball* — Lit kickback saves left-outlane drains; earning an Extra Ball increments `ballsLeft`. `covers: untested`
+- **[GT-SAV-02]** *Kickback & Extra Ball* — Lit kickback saves left-outlane drains; earning an Extra Ball increments `ballsLeft`. `covers: kickbackAndBonus`
 
 ## Bonus, Multipliers & Tilt
 
 - **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing top lanes raises playfield multiplier up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt`
-- **[GT-BON-02]** *End-of-Ball Bonus* — Tallies `25,000 × planets visited + 1,000 × ramp/orbit shots this ball` × multiplier. `covers: untested`
+- **[GT-BON-02]** *End-of-Ball Bonus* — Tallies `25,000 × planets visited + 1,000 × ramp/orbit shots this ball` × multiplier. `covers: kickbackAndBonus`
 - **[GT-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and forfeits end-of-ball bonus. `covers: savesAndTilt`

@@ -3635,6 +3635,23 @@ extension TourTableScene: RulesLabHost {
                       .shot("rocket"), .expect("PLUTO · BOTH ORBITS"),
                       .shot("leftOrbit"), .shot("rightOrbit"), .shot("saturn"),
                       .expect("PLUTO STILL COUNTS"), .assertScoreDelta(2_500_000)],
+            "jupiterAndNeptune": [.markScore, .act("skipToJupiter"),
+                                  .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                                  .expect("LIFTOFF"), .shot("rocket"), .expect("JUPITER STORM"),
+                                  .act("addSpins"), .shot("moon"), .expect("JUPITER VISITED"),
+                                  .act("skipToNeptune"),
+                                  .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                                  .expect("LIFTOFF"), .shot("rocket"), .expect("NEPTUNE DEEP"),
+                                  .act("addSpins"), .act("addBumpers"), .expect("NEPTUNE VISITED"),
+                                  .assertScoreDelta(500_000)],
+            "kickbackAndBonus": [.markScore, .assertFlag("kickbackLit", true),
+                                 .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+                                 .shot("moon"), .expect("event:moon"),
+                                 .act("expireBallSave"), .drain, .wait(2.5), .assertScoreDelta(8_500)],
+            "stopRetry": [.shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                          .expect("LIFTOFF"), .shot("rocket"), .expect("MERCURY DASH"),
+                          .assertFlag("modeActive", true),
+                          .wait(1.3), .act("expireBallSave"), .drain, .wait(1.5), .assertFlag("modeActive", false)],
             "savesAndTilt": [.wait(0.4), .shot("leftOrbit"), .drain, .expect("BALL SAVED"),
                              .wait(1.2), .shot("leftOrbit"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -3732,6 +3749,9 @@ extension TourTableScene: RulesLabHost {
             let i = Int(String(name.last!))!
             return (CGPoint(x: TourTableLayout.laneRolloverXs[i], y: TourTableLayout.laneRolloverY + 45),
                     CGVector(dx: 0, dy: -900))
+        case "leftOutlane":
+            return (CGPoint(x: TourTableLayout.kickbackLaneX, y: TourTableLayout.kickbackTriggerY + 25),
+                    CGVector(dx: 0, dy: -600))
         case "tourLit":
             guard let shot = modes.lit.sorted().first else { return nil }
             return rulesLabCannon(shot)
@@ -3778,10 +3798,15 @@ extension TourTableScene: RulesLabHost {
         case "skipToVenus": modes.debugSkip(to: "venus")
         case "skipToMars": modes.debugSkip(to: "mars")
         case "skipToMoon": modes.debugSkip(to: "moon")
+        case "skipToJupiter": modes.debugSkip(to: "jupiter")
         case "skipToSaturn": modes.debugSkip(to: "saturn")
         case "skipToUranus": modes.debugSkip(to: "uranus")
+        case "skipToNeptune": modes.debugSkip(to: "neptune")
         case "skipToSun": modes.debugSkip(to: "sun")
         case "lightPluto": modes.debugLightPluto()
+        case "addSpins": modeEvent("spin", amount: 65)
+        case "addBumpers": modeEvent("bumper", amount: 10)
+        case "expireBallSave": ballSaveUsed = true; launchedAt = gameTime - 30; stopSaveUntil = -1
         default: print("RULES unknown act \(action)")
         }
     }

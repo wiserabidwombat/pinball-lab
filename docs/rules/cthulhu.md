@@ -26,7 +26,7 @@ A 3-ball cosmic-horror story table in three acts: **Act 1 (Research)** earns clu
 
 ## Skill Shots
 
-- **[CTH-SKL-01]** *Top Lane Skill Shot* — Plunging into the lit skill-shot top lane awards 10,000 pts. `covers: untested`
+- **[CTH-SKL-01]** *Top Lane Skill Shot* — Plunging into the lit skill-shot top lane awards 10,000 pts. `covers: skillShot`
 
 ## Core Progression & Modes
 
@@ -34,20 +34,20 @@ A 3-ball cosmic-horror story table in three acts: **Act 1 (Research)** earns clu
 - **[CTH-MOD-01]** *Tome I: Necronomicon* — 50 s timer: turn 40 pages (1 per spinner spin at 500 pts, 10 per `rightRamp`) to finish Tome I (+25,000 × cycle). `covers: tomes`
 - **[CTH-MOD-02]** *Tome II: Pnakotic Manuscripts* — 30 s timer: hit 2 random lit glyph shots (5,000 each) to finish Tome II (+50,000 × cycle). `covers: tomes`
 - **[CTH-MOD-03]** *Tome III: Sea Captain's Log* — Untimed: break all 4 `sigil0`–`sigil3` seals (+5,000), then shoot `rightRamp` to finish Tome III (+75,000 × cycle) and light the Ritual. `covers: tomes`
-- **[CTH-MOD-04]** *Tome Timeout Preserves Progress* — Running out of time on Tome I or II returns to `libraryLit` and keeps pages/glyphs already earned for the retry. `covers: untested`
+- **[CTH-MOD-04]** *Tome Timeout Preserves Progress* — Running out of time on Tome I or II returns to `libraryLit` and keeps pages/glyphs already earned for the retry. `covers: retriesAndEscapes`
 
 ## Multiballs
 
 - **[CTH-MB-01]** *The Ritual Start* — Shooting `library` when `ritualLit` starts the 2-ball Ritual multiball (`THE RITUAL BEGINS`). `covers: ritual`
 - **[CTH-MB-02]** *Light Five Candles → Summoning* — Hitting all 5 ritual shots (`orbit`, `rightRamp`, `library`, `lagoon`, `sigil`) awards 10,000 per candle, 100,000 Summoning bonus, and immediately launches The Awakening. `covers: ritual`
-- **[CTH-MB-03]** *Ritual Falter Retains Candles* — Draining to 1 ball during the Ritual returns to `ritualLit` while keeping all already-lit candles. `covers: untested`
+- **[CTH-MB-03]** *Ritual Falter Retains Candles* — Draining to 1 ball during the Ritual returns to `ritualLit` while keeping all already-lit candles. `covers: retriesAndEscapes`
 
 ## Wizard Mode
 
 - **[CTH-WIZ-01]** *The Awakening Start* — Completing all 5 candles (or re-entering `library` with 5 candles lit) launches the 3-ball Awakening finale (`THE AWAKENING! CTHULHU RISES`). `covers: awakening`
 - **[CTH-WIZ-02]** *Cut Four Tentacles → Eye Open* — 4 tentacle hits via Cthulhu, `rightRamp`, or `orbit` (5,000 + 25,000 cut each) open the Eye. `covers: awakening`
-- **[CTH-WIZ-03]** *Strike the Eye → Banish Cthulhu* — 3 direct hits on Cthulhu while the Eye is open (250,000 each) banish Cthulhu (+1,000,000) and advance to Cycle 2+. `covers: untested`
-- **[CTH-WIZ-04]** *Cthulhu Escape Preserves Eye Hits* — Draining to 1 ball during the Awakening resets tentacles to 4, keeps all 5 candles and `eyeHits`, and relights `library`. `covers: untested`
+- **[CTH-WIZ-03]** *Strike the Eye → Banish Cthulhu* — 3 direct hits on Cthulhu while the Eye is open (250,000 each) banish Cthulhu (+1,000,000) and advance to Cycle 2+. `covers: awakening`
+- **[CTH-WIZ-04]** *Cthulhu Escape Preserves Eye Hits* — Draining to 1 ball during the Awakening resets tentacles to 4, keeps all 5 candles and `eyeHits`, and relights `library`. `covers: retriesAndEscapes`
 
 ## Saves, Extras & Specials
 

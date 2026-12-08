@@ -123,6 +123,17 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         case .custom: return PlayCustom.base.plungePower(&rng)
         }
     }
+
+    /// Default per-game time cap (seconds) when `-playlab-cap` is not explicitly set.
+    var defaultCapSeconds: TimeInterval {
+        switch style {
+        case .beginner: return 480
+        case .intermediate: return 600
+        case .advanced: return 900
+        case .expert: return 1200
+        case .custom: return 900
+        }
+    }
 }
 
 /// Deterministic PRNG for reproducible Play Lab / Shot Lab runs (`-lab-seed <UInt64>`).
@@ -1232,6 +1243,10 @@ struct PlayLabConfig {
     var passes: [PlayPass] = [.hz120]          // 120 Hz by default; -playlab-hz 60|both for the old 60 Hz pass
     /// A game that runs this long (table time) is closed early.
     var maxGameSeconds: TimeInterval = 480
+    var explicitCap = false
+    func capSeconds(for skill: PlaySkill) -> TimeInterval {
+        explicitCap ? maxGameSeconds : skill.defaultCapSeconds
+    }
     /// A flip "made" its shot if that shot's event comes within this long.
     var aimWindow: TimeInterval = 3
     /// Screenshots per game at most (the first of each objective, incidents, the end of the game).
@@ -1272,6 +1287,7 @@ struct PlayLabConfig {
     static var recording: PlayLabConfig {
         var c = PlayLabConfig.quick
         c.maxGameSeconds = 900
+        c.explicitCap = true
         c.recording = true
         return c
     }
@@ -1290,6 +1306,7 @@ struct PlayLabConfig {
         let fps = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.maximumFramesPerSecond }.max() ?? 60
         c.passes = [fps >= 100 ? .hz120 : .hz60]
         c.maxGameSeconds = 180
+        c.explicitCap = true
         c.maxCapturesPerGame = 4
         c.nativeSpeed = true
         c.shareOnSave = true
@@ -1313,7 +1330,10 @@ struct PlayLabConfig {
             let picked = s.split(separator: ",").compactMap { PlaySkill(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
             if !picked.isEmpty { c.skills = picked }
         }
-        if let cap = d.object(forKey: "playlab-cap") as? String, let v = Double(cap), v > 30 { c.maxGameSeconds = v }
+        if let cap = d.object(forKey: "playlab-cap") as? String, let v = Double(cap), v > 30 {
+            c.maxGameSeconds = v
+            c.explicitCap = true
+        }
         if let r = d.object(forKey: "playlab-plunge") as? String {
             c.plungeSweep = true
             c.plungeRepeats = max(1, Int(r) ?? 2)
@@ -1321,6 +1341,7 @@ struct PlayLabConfig {
             // Three balls per game on every table; a short cap, since an unflipped ball rarely lives long.
             c.gamesPerSkill = (c.plungePowers.count * c.plungeRepeats + 2) / 3
             c.maxGameSeconds = 240
+            c.explicitCap = true
             c.maxCapturesPerGame = 0
         }
         return c
@@ -1553,7 +1574,10 @@ final class PlayLab {
     func elapsed(now: TimeInterval) -> TimeInterval { now - gameStart }
 
     /// Whether the game in progress has run past the cap.
-    func isTimeUp(now: TimeInterval) -> Bool { now - gameStart > config.maxGameSeconds }
+    func isTimeUp(now: TimeInterval) -> Bool {
+        let cap = current.map { config.capSeconds(for: $0.skill) } ?? config.maxGameSeconds
+        return now - gameStart > cap
+    }
 
     /// One frame of play: the robot looks and decides. Returns nil between games.
     /// Round 12: catches made by a human — a lower ball resting at a flipper's cradle (within 26 pt, under 60 pt/s)
@@ -2060,7 +2084,8 @@ final class PlayLab {
         }
         let report = Report(table: host.playLabTableName, date: stamp, build: config.build,
                             fps: real > 0 ? (Double(frames) / real * 10).rounded() / 10 : 0,
-                            gamesPerSkill: config.gamesPerSkill, maxGameSeconds: config.maxGameSeconds,
+                            gamesPerSkill: config.gamesPerSkill,
+                            maxGameSeconds: config.explicitCap ? config.maxGameSeconds : (config.skills.map(\.defaultCapSeconds).max() ?? config.maxGameSeconds),
                             objectives: host.playLabObjectives, flippers: flippers, games: games)
         let name = LabFiles.write(report, prefix: "playlab", table: host.playLabTableName, stamp: stamp)
         if config.shareOnSave, name.hasSuffix(".json") {

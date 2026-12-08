@@ -3703,6 +3703,28 @@ extension ChompTableScene {
                          .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
                          .expect("SAY CHEESE, KEVIN! RELIT"),
                          .shot("centerRamp"), .expect("SAY CHEESE, KEVIN! · SALTY")]
+        s["cameo"] = [.markScore, .shot("boat"), .expect("CAMEO LIT"),
+                      .shot("boat"), .expect("event:boat"), .assertScoreDelta(5_000_000)]
+        s["kmb"] = [.markScore,
+                    .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                    .expect("STINK LINE FULL"),
+                    .shot("centerRamp"), .wait(0.5),
+                    .shot("fin"), .expect("FLAMINGO 1/1 · KEVIN MULTIBALL LIT"),
+                    .shot("centerRamp"), .expect("REEL HIM IN-ISH!"),
+                    .wait(2.5), .assertBalls(2...4), .assertFlag("multiball", true),
+                    .assertScoreDelta(5_000_000)]
+        s["taxi"] = [.markScore, .wait(0.4), .shot("centerRamp"), .wait(1.6),
+                     .act("taxi"), .expect("TOURIST TAXI"),
+                     .wait(3.0), .assertBalls(2...4), .assertFlag("multiball", true), .assertFlag("exclusive", true)]
+        s["search"] = [.markScore, .wait(0.4), .shot("centerRamp"), .wait(1.6),
+                       .act("search"), .expect("MISSING SUNSCREEN"),
+                       .wait(3.0), .assertBalls(2...4), .assertFlag("multiball", true), .assertFlag("exclusive", true)]
+        s["innerTubeAndTilt"] = [.wait(0.4), .shot("buoy"), .expect("INNER TUBE · HIT THE BUOY AGAIN"),
+                                 .shot("buoy"), .expect("INNER TUBE LIT"), .assertFlag("kickbackLit", true),
+                                 .action, .drain, .expect("BALL SAVED"),
+                                 .wait(1.2), .shot("centerRamp"),
+                                 .nudge(.left), .nudge(.right), .nudge(.up),
+                                 .expect("TILT"), .assertFlag("tilted", true)]
         return s
     }()
 
@@ -3786,6 +3808,46 @@ extension ChompTableScene {
 extension ChompTableScene: RulesLabHost {
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if ballSaveNow { f.insert("ballSave") }
+        if kickbackLit { f.insert("kickbackLit") }
+        if anyMultiball { f.insert("multiball") }
+        if exclusive { f.insert("exclusive") }
+        if wizard.lit { f.insert("wizardLit") }
+        if wizard.active { f.insert("wizardActive") }
+        if celebration.active { f.insert("celebrationActive") }
+        if flipLocked { f.insert("flipLocked") }
+        if hunts.multiballActive { f.insert("huntMultiball") }
+        if knots.lit { f.insert("knotLit") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: !$0.isOnFloor, isHeld: false, onPlunger: isOnPlunger($0),
+                               id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * ChompTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.setLayer(.floor)
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 284, y: -ChompTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabAction() { actionPressed() }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() {
         rulesKeepChumming = false
         newGame()

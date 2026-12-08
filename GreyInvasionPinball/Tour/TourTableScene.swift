@@ -3581,6 +3581,28 @@ extension TourTableScene: RulesLabHost {
                         .expect("LIFTOFF · MISSION CONTROL OPEN"), .assertScoreDelta(1)],
             "samples": [.markScore, .shot("sample0"), .shot("sample1"), .shot("sample2"),
                         .expect("SAMPLES COLLECTED · ROVER OPEN"), .assertScoreDelta(1)],
+            "rocketWord": [.markScore, .shot("roc0"), .shot("roc1"), .shot("roc2"),
+                           .shot("ketK"), .shot("ketE"), .shot("ketT"),
+                           .expect("R-O-C-K-E-T"), .assertScoreDelta(10_000)],
+            "mercury": [.markScore,
+                        .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                        .expect("LIFTOFF · MISSION CONTROL OPEN"),
+                        .shot("rocket"), .expect("MERCURY DASH"), .assertFlag("stop:mercury", true),
+                        .shot("tourLit"), .shot("tourLit"), .expect("MERCURY VISITED"),
+                        .assertScoreDelta(250_000)],
+            "moonshot": [.markScore, .act("skipToMoon"),
+                         .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                         .expect("LIFTOFF · MISSION CONTROL OPEN"),
+                         .shot("rocket"), .expect("MOONSHOT"), .assertFlag("stop:moon", true),
+                         .shot("moon"), .expect("BALL LOCKED"), .wait(1.0),
+                         .shot("moon"), .expect("MOONSHOT MULTIBALL"),
+                         .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
+                         .shot("saturn"), .expect("JACKPOT · MOON VISITED"),
+                         .assertScoreDelta(150_000)],
+            "savesAndTilt": [.wait(0.4), .shot("leftOrbit"), .drain, .expect("BALL SAVED"),
+                             .wait(1.2), .shot("leftOrbit"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
     }()
 
@@ -3592,6 +3614,43 @@ extension TourTableScene: RulesLabHost {
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if ballSaveNow { f.insert("ballSave") }
+        if kickbackLit { f.insert("kickbackLit") }
+        if balls.count > 1 { f.insert("multiball") }
+        if let active = modes.active {
+            f.insert("modeActive")
+            f.insert("stop:\(active.planet)")
+            if active.planet == "sun" { f.insert("wizardActive") }
+        }
+        if modes.plutoLit { f.insert("plutoLit") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: !$0.isOnFloor, isHeld: $0.heldIn != nil || $0.moonReleaseAt != nil,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * TourTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 280, y: -TourTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
@@ -3603,8 +3662,9 @@ extension TourTableScene: RulesLabHost {
         case "rocket":
             let c = TourTableLayout.blastDoor
             return (CGPoint(x: c.x, y: c.y - 50), CGVector(dx: 0, dy: 1400))
-        case "roc0":
-            return at(TourTableLayout.rocketCenters[0], normal: TourTableLayout.rocketNormal)
+        case "roc0", "roc1", "roc2":
+            let i = Int(String(name.last!))!
+            return at(TourTableLayout.rocketCenters[i], normal: TourTableLayout.rocketNormal)
         case "sample0", "sample1", "sample2":
             let i = Int(String(name.last!))!
             return at(TourTableLayout.sampleCenters[i], normal: TourTableLayout.sampleNormal)
@@ -3629,6 +3689,9 @@ extension TourTableScene: RulesLabHost {
         case "bumper":
             let c = TourTableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 50), CGVector(dx: 0, dy: -1200))
+        case "tourLit":
+            guard let shot = modes.lit.sorted().first else { return nil }
+            return rulesLabCannon(shot)
         default: return nil
         }
     }
@@ -3647,7 +3710,7 @@ extension TourTableScene: RulesLabHost {
 
     func rulesLabParkBalls() {
         let spots = shotLabFlippers.prefix(2).map(\.cradle)
-        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+        for (i, b) in balls.enumerated() where !isOnPlunger(b) && b.heldIn == nil && b.moonReleaseAt == nil {
             let wasServed = (servedBall === b)
             if i < spots.count {
                 removeBall(b)
@@ -3668,7 +3731,10 @@ extension TourTableScene: RulesLabHost {
     }
 
     func rulesLabAct(_ action: String) {
-        print("RULES unknown act \(action)")
+        switch action {
+        case "skipToMoon": modes.debugSkip(to: "moon")
+        default: print("RULES unknown act \(action)")
+        }
     }
 }
 #endif

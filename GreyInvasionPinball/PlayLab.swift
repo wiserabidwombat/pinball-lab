@@ -1079,7 +1079,7 @@ nonisolated struct FlightDump: Codable {
     let events: [FlightEvent]
 }
 
-private final class FlightRecorder {
+final class FlightRecorder {
     let windowSeconds: TimeInterval = 5.0
     private(set) var frames: [FlightFrame] = []
     private(set) var events: [FlightEvent] = []

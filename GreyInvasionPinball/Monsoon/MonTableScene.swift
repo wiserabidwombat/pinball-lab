@@ -2888,16 +2888,27 @@ extension MonTableScene: RulesLabHost {
         ]
         var s: [String: [RulesStep]] = [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+            "lanesAndBanks": [.markScore, .assertMultiplier(1),
+                              .shot("lane0"), .shot("lane1"), .shot("lane2"),
+                              .expect("2X"), .assertMultiplier(2),
+                              .shot("standup0"), .shot("standup1"), .shot("standup2"),
+                              .expect("SAGUAROS"),
+                              .shot("captive"), .expect("CAPTIVE BALL"),
+                              .assertScoreDelta(5000)],
             "monsoon": [.markScore, .act("lightMonsoon"), .expect("MONSOON IS LIT"),
                         .shot("arroyo"), .expect("MONSOON!"),
-                        .wait(1.5), .assertBalls(2...4),
+                        .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
                         .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/"),
                         .assertScoreDelta(1)],
             "superbloom": [.markScore, .act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
                            .shot("arroyo"), .expect("SUPERBLOOM!"),
-                           .wait(2.0), .assertBalls(2...4),
+                           .wait(2.0), .assertBalls(2...4), .assertFlag("multiball", true),
                            .shot("mesaRamp"), .expect("SUPER JACKPOT"),
                            .assertScoreDelta(1)],
+            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
+                             .wait(1.2), .shot("orbit"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
         return s
     }()
@@ -2910,6 +2921,37 @@ extension MonTableScene: RulesLabHost {
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if ballSaveNow { f.insert("ballSave") }
+        if kickbackLit { f.insert("kickbackLit") }
+        if balls.count > 1 { f.insert("multiball") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: !$0.isOnFloor, isHeld: $0.heldIn != nil,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * MonTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 280, y: -MonTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {

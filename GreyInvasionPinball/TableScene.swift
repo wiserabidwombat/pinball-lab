@@ -2196,15 +2196,44 @@ extension TableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
+        var mship: [RulesStep] = [.markScore, .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+                                  .assertFlag("wizardLit", true),
+                                  .shot("hangar"), .expect("MOTHERSHIP!"),
+                                  .wait(1.5), .assertBalls(2...4), .assertFlag("wizardActive", true)]
+        for _ in 0..<7 { mship.append(.shot("orbit")) }
+        mship += [.assertFlag("coreOpen", true),
+                  .shot("rightRamp"), .expect("CORE HIT! 2 TO GO"), .assertScoreDelta(250_000)]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "mothership": [.markScore, .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
-                           .shot("hangar"), .expect("MOTHERSHIP!"),
-                           .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
+            "lanes": [.markScore, .assertMultiplier(1),
+                      .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("2X"), .assertMultiplier(2),
+                      .shot("fighter0"), .shot("fighter1"), .shot("fighter2"), .shot("fighter3"),
+                      .expect("KICKBACK LIT"), .assertFlag("kickbackLit", true), .assertScoreDelta(1000)],
+            "waves": [.markScore,
+                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
+                      .shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
+                      .shot("waveLit"), .shot("waveLit"), .expect("WAVE 1 CLEARED"),
+                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
+                      .shot("hangar"), .expect("WAVE 2: FIGHTER SQUADRON"),
+                      .shot("fighter0"), .shot("fighter1"), .shot("fighter2"), .shot("fighter3"),
+                      .expect("SHOOT THE DEFENSE CANNON"),
+                      .shot("leftRamp"), .expect("WAVE 2 CLEARED"), .assertFlag("extraBallLit", true),
+                      .shot("hangar"), .expect("EXTRA BALL"), .assertFlag("extraBallLit", false),
+                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
+                      .shot("hangar"), .expect("WAVE 3: ABDUCTORS"),
+                      .shot("rightRamp"), .expect("COW SAVED"),
+                      .shot("rightRamp"), .expect("COW SAVED"),
+                      .shot("rightRamp"), .expect("WAVE 3 CLEARED"), .assertScoreDelta(50_000)],
+            "mothership": mship,
             "multiball": [.markScore, .shot("abduction"), .expect("BALL LOCKED"),
                           .wait(1.0), .shot("abduction"), .expect("BALL LOCKED"),
                           .wait(1.0), .shot("abduction"), .expect("MULTIBALL"),
-                          .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
+                          .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
+                          .shot("rightRamp"), .expect("JACKPOT"), .assertScoreDelta(50_000)],
+            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
+                             .wait(1.2), .shot("orbit"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
     }()
 
@@ -2216,6 +2245,40 @@ extension TableScene: RulesLabHost {
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if kickbackLit { f.insert("kickbackLit") }
+        if multiballActive { f.insert("multiball") }
+        if campaign.phase == .ready && campaign.wave == 4 { f.insert("wizardLit") }
+        if campaign.mothershipActive { f.insert("wizardActive") }
+        if campaign.coreOpen { f.insert("coreOpen") }
+        if campaign.extraBallLit { f.insert("extraBallLit") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: $0.layer != .floor, isHeld: $0.heldIn != nil,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * TableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 280, y: -TableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
@@ -2248,6 +2311,9 @@ extension TableScene: RulesLabHost {
         case "bumper":
             let c = TableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        case "waveLit":
+            guard let shot = campaign.litShots.first else { return nil }
+            return rulesLabCannon(shot.rawValue)
         default: return nil
         }
     }

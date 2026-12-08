@@ -2848,20 +2848,35 @@ extension QfTableScene {
         ]
         s["calibrate"] = cal.flatMap { c -> [RulesStep] in [.wait(0.6), .shot(c.0), .expect("event:" + c.1)] }
         s["treant"] = [
-            .markScore, .wait(0.6), .shot("bark0"), .shot("bark1"), .shot("bark2"), .expect("BARK BROKEN"),
+            .markScore, .wait(0.6), .shot("bark0"), .shot("bark1"), .shot("bark2"),
+            .expect("BARK BROKEN"), .assertFlag("barkBroken", true),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TREANT FELLED"),
-            .wait(1.4), .expect("THE FOREST GATE OPENS"),
-            .assertScoreDelta(1)
+            .wait(1.4), .expect("THE FOREST GATE OPENS"), .assertFlag("exitLit", true),
+            .assertScoreDelta(25_000)
         ]
         s["witch"] = [
-            .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
+            .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"), .assertFlag("witchActive", true),
             .shot("witchLit"), .expect("WITCH −")
         ]
         s["escape"] = [
-            .wait(0.4), .act("lightExit"),
-            .shot("oldRoad"), .expect("THE FOREST GATE"), .expect("YOU LEAVE THE FOREST")
+            .wait(0.4), .act("lightExit"), .assertFlag("exitLit", true),
+            .shot("oldRoad"), .expect("THE FOREST GATE"), .expect("YOU LEAVE THE FOREST"),
+            .assertFlag("leftForest", true), .assertFlag("gameOver", true)
+        ]
+        s["guards"] = [
+            .wait(0.4), .shot("bark1"), .expect("event:bark"), .assertFlag("barkBroken", false),
+            .shot("trunk"), .expect("THE BARK HOLDS"), .forbid("TRUNK −", 0.5),
+            .act("startWitch"), .expect("THE LANTERN WITCH RISES"), .assertFlag("witchActive", true),
+            .shot("witchEmpty"), .expect("EMPTY LANTERN")
+        ]
+        s["drainAndTilt"] = [
+            .wait(0.4), .shot("eastLantern"), .expect("event:eastLantern"),
+            .drain, .expect("−5 HP · 25 LEFT"),
+            .wait(1.2), .shot("eastLantern"), .expect("event:eastLantern"),
+            .nudge(.left), .nudge(.right), .nudge(.up),
+            .expect("TILT"), .assertFlag("tilted", true)
         ]
         return s
     }()
@@ -2893,6 +2908,9 @@ extension QfTableScene {
             return (CGPoint(x: 130, y: 550), CGVector(dx: -900, dy: 950))
         case "witchLit":
             return rulesCannon(["well", "trunk", "eastLantern"][witch.lantern])
+        case "witchEmpty":
+            let empty = [0, 1, 2].first { $0 != witch.lantern } ?? 0
+            return rulesCannon(["well", "trunk", "eastLantern"][empty])
         default: return nil
         }
     }
@@ -2933,6 +2951,41 @@ extension QfTableScene {
 extension QfTableScene: RulesLabHost {
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if exitLit { f.insert("exitLit") }
+        if bark.allSatisfy({ $0.isDown }) { f.insert("barkBroken") }
+        if witch.active { f.insert("witchActive") }
+        if rootsUp { f.insert("rootsUp") }
+        if graveUp { f.insert("graveUp") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.leftForest { f.insert("leftForest") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: $0.layer == .rampUp || $0.layer == .rampDown, isHeld: $0.layer == .ride,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * QfTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.setLayer(.floor)
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: QfForestLayout.centerX, y: QfForestLayout.drainLineY - 20)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
@@ -2946,7 +2999,14 @@ extension QfTableScene: RulesLabHost {
     }
     func rulesLabAct(_ a: String) {
         switch a {
-        case "startWitch": startWitch()
+        case "startWitch":
+            for i in bark.indices {
+                bark[i].isDown = true
+                bark[i].hitPending = false
+                bark[i].node.physicsBody = nil
+                bark[i].node.alpha = 0.18
+            }
+            startWitch()
         case "lightExit": setExitLit(true)
         default: print("RULES unknown act \(a)")
         }

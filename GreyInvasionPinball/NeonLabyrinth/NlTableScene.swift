@@ -1981,6 +1981,9 @@ extension NlTableScene: RulesLabHost {
             "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
                        .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
                        .assertScoreDelta(1)],
+            "tiltAndDrain": [.wait(0.6), .shot("block1"), .expect("event:block1"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
     }()
 
@@ -1988,11 +1991,35 @@ extension NlTableScene: RulesLabHost {
         isAttractMode = false
         guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
         rulesLab = lab
+        rulesLabResetForNextScript()
     }
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
-    /// Reset in place without calling newGame() so a generated maze doesn't replace cell 0 (NlVaultRoom).
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if balls.count > 1 { f.insert("multiball") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: !$0.isOnFloor, isHeld: !$0.isOnFloor,
+                               onPlunger: false, id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 300, y: NlCellLayout.drainLineY - 20)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
+    /// Reset in place and move to a guaranteed NlVaultRoom cell regardless of random maze layout.
     func rulesLabResetForNextScript() {
         removeAllBalls()
         nextBallAt = nil
@@ -2006,13 +2033,14 @@ extension NlTableScene: RulesLabHost {
         }
         refreshKickLamps()
         pendingArrival = nil
-        newBallCell = 0
+        let vaultCell = floors.firstIndex(where: { $0.room is NlVaultRoom }) ?? 0
+        newBallCell = vaultCell
         drains = 0
         floorDrops = 0
         visited = []
         coreReached = false
         game.reset()
-        arrive(.fromBelow, on: 0, newBall: true)
+        arrive(.fromBelow, on: vaultCell, newBall: true)
     }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {

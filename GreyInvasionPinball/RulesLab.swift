@@ -1,9 +1,9 @@
 // Pinball Lab: the Rules Lab (debug builds), shared across tables.
-// A shot cannon fires a fresh ball straight at a named shot, a script checks that the expected banners, switch
-// events, or state assertions follow, and between shots the ball is parked on a raised flipper so it can't drain
-// while rule timers keep running. Supports single scripts, comma-separated lists, or `"all"` in a single Simulator
-// launch (resetting the table between scripts). Prints `RULES PASS|FAIL …`, `RULES SCRIPT …`, and `RULES DONE …`,
-// then quits.
+// A shot cannon fires a fresh ball straight at a named shot, or drives real physical inputs (plunge, drain,
+// nudge, action button), while scripts verify expected banners, forbidden events, table state flags, score
+// ranges, multipliers, and ball counts. Supports single scripts, comma-separated lists, or `"all"` in a single
+// Simulator launch (resetting cleanly between scripts). Auto-dumps a 5-second 120 Hz FlightRecorder JSON on any
+// failure so broken rule steps open straight in `tools/lab_replay.py --html`.
 #if DEBUG
 import Foundation
 import CoreGraphics
@@ -11,11 +11,19 @@ import CoreGraphics
 enum RulesStep {
     case shot(String)                   // fire the cannon at a shot
     case expect(String)                 // a banner (or "event:<switch>") containing this, within the timeout
+    case forbid(String, TimeInterval)   // wait `duration` s and fail if any banner/event since logStart contains this
     case act(String)                    // a host-specific debug action (lightWizard, taxi, kmb1…)
     case wait(TimeInterval)
-    case markScore                      // snapshot host.rulesLabScore for a later .assertScoreDelta
+    case plunge(CGFloat)                // pull & release plunger at power (0...1)
+    case drain                          // drop active ball(s) below the drain line (tests saves, bonus, game over)
+    case action                         // press the table's Action button (e.g. CHOMP! Inner Tube / Flip-Lock)
+    case nudge(Nudge.Direction)         // apply a nudge (repeat to test tilt warning + TILT)
+    case markScore                      // snapshot host.rulesLabScore for a later .assertScoreDelta / .assertScoreRange
     case assertScoreDelta(Int)          // verify score increased by at least N since .markScore (or script start)
+    case assertScoreRange(ClosedRange<Int>) // verify score delta is within [lo...hi]
+    case assertMultiplier(Int)          // verify host.rulesLabMultiplier == expected
     case assertBalls(ClosedRange<Int>)  // verify active ball count is within range (allows brief multiball spawn)
+    case assertFlag(String, Bool)       // verify host.rulesLabFlags.contains(flag) == expected
     case assert(String, () -> Bool)     // custom state assertion with a readable label
 }
 
@@ -23,6 +31,12 @@ enum RulesStep {
 protocol RulesLabHost: AnyObject {
     var rulesLabBallCount: Int { get }
     var rulesLabScore: Int { get }
+    var rulesLabMultiplier: Int { get }
+    var rulesLabFlags: Set<String> { get }
+    var rulesLabTableName: String { get }
+    var rulesLabBallRadius: CGFloat { get }
+    var rulesLabFlippers: [PlayRobotFlipper] { get }
+    var rulesLabBalls: [PlayRobotView.Ball] { get }
     var rulesLabIsFinUp: Bool { get }
     var rulesLabFinDebugInfo: String { get }
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)?
@@ -31,16 +45,36 @@ protocol RulesLabHost: AnyObject {
     func rulesLabParkBalls()
     func rulesLabAct(_ action: String)
     func rulesLabSetHold(_ hold: Bool)
+    func rulesLabPlunge(power: CGFloat) -> Bool
+    func rulesLabDrain()
+    func rulesLabAction()
+    func rulesLabNudge(_ direction: Nudge.Direction)
     /// Resets the table cleanly between scripts when running a multi-script suite (`-ruleslab-script all`).
     func rulesLabResetForNextScript()
 }
 
 extension RulesLabHost {
     var rulesLabScore: Int { 0 }
+    var rulesLabMultiplier: Int { 1 }
+    var rulesLabFlags: Set<String> { [] }
+    var rulesLabTableName: String { "Table" }
+    var rulesLabBallRadius: CGFloat { 15 }
+    var rulesLabFlippers: [PlayRobotFlipper] { [] }
+    var rulesLabBalls: [PlayRobotView.Ball] { [] }
     var rulesLabIsFinUp: Bool { false }
     var rulesLabFinDebugInfo: String { "" }
     func rulesLabShouldSkipShot(_ name: String) -> Bool { false }
+    func rulesLabPlunge(power: CGFloat) -> Bool { false }
+    func rulesLabDrain() {}
+    func rulesLabAction() {}
+    func rulesLabNudge(_ direction: Nudge.Direction) {}
     func rulesLabResetForNextScript() {}
+}
+
+extension RulesLabHost where Self: PlayLabHost {
+    var rulesLabTableName: String { playLabTableName }
+    var rulesLabBallRadius: CGFloat { playLabBallRadius }
+    var rulesLabFlippers: [PlayRobotFlipper] { playLabFlippers }
 }
 
 @MainActor
@@ -58,12 +92,20 @@ final class RulesLab {
     private var waitUntil: TimeInterval = 0
     private var expectStart: TimeInterval?
     private var parkAt: TimeInterval?
+    private var holdSuspendedUntil: TimeInterval = 0
     private var markedScore = 0
     private var scriptPass = 0
     private var scriptFail = 0
     private var totalPass = 0
     private var totalFail = 0
     private var doneAt: TimeInterval?
+
+    // 5-second 120 Hz flight recorder for auto-dumping failures.
+    private let flight = FlightRecorder()
+    private let stamp = ISO8601DateFormatter().string(from: Date())
+    private var scriptStart: TimeInterval = 0
+    private var lastNow: TimeInterval = 0
+    private var flightDumpCount = 0
 
     /// Resolves `"all"`, a comma-separated list (`"calibrate,monsoon"`), or a single script name into a `RulesLab`.
     static func make(host: RulesLabHost, scripts: [String: [RulesStep]], requested: String) -> RulesLab? {
@@ -112,10 +154,61 @@ final class RulesLab {
 
     func log(_ entry: String) {
         logLines.append(entry)
+        let kind = entry.hasPrefix("event:") ? "shot" : "banner"
+        let text = entry.hasPrefix("event:") ? String(entry.dropFirst(6)) : entry
+        flight.recordEvent(t: max(0, lastNow - scriptStart), kind: kind, text: text)
+    }
+
+    private func recordFail(_ message: String, now: TimeInterval) {
+        print("RULES FAIL \(message)")
+        scriptFail += 1
+        totalFail += 1
+        dumpFailureFlight(stepIndex: index, now: now)
+    }
+
+    private func dumpFailureFlight(stepIndex: Int, now: TimeInterval) {
+        guard flightDumpCount < 8, !flight.frames.isEmpty else { return }
+        flightDumpCount += 1
+        let elapsed = max(0, now - scriptStart)
+        let reason = "rules-\(currentScriptName)-step\(stepIndex)"
+        flight.recordEvent(t: elapsed, kind: "incident", text: reason)
+        let fls = host.rulesLabFlippers.map {
+            FlightFlipper(name: $0.name, pivot: [Double($0.pivot.x), Double($0.pivot.y)],
+                          length: Double($0.length), restAngle: Double($0.restAngle),
+                          pointsLeft: $0.pointsLeft, rightButton: $0.rightButton, upper: $0.upper)
+        }
+        let dump = FlightDump(table: host.rulesLabTableName, date: stamp, skill: "ruleslab", pass: "hz120",
+                              gameIndex: scriptIndex + 1, reason: reason, at: (elapsed * 100).rounded() / 100,
+                              ballRadius: Double(host.rulesLabBallRadius), flippers: fls,
+                              frames: flight.frames, events: flight.events)
+        let safeReason = String(reason.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "-" })
+        let stem = LabFiles.fileStem(prefix: "flight", table: host.rulesLabTableName, stamp: stamp)
+        let fileName = "\(stem)-\(safeReason)-\(flightDumpCount).json"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(dump) else { return }
+        do {
+            try FileManager.default.createDirectory(at: LabFiles.folder, withIntermediateDirectories: true)
+            let url = LabFiles.folder.appendingPathComponent(fileName)
+            try data.write(to: url)
+            print("RULES FLIGHT \(url.path)")
+        } catch {
+            print("RULES FLIGHT save failed: \(error)")
+        }
     }
 
     func update(now: TimeInterval) {
-        host.rulesLabSetHold(true)
+        if scriptStart == 0 { scriptStart = now }
+        lastNow = now
+        let holdFlippers = now >= holdSuspendedUntil
+        host.rulesLabSetHold(holdFlippers)
+
+        let balls = host.rulesLabBalls
+        if !balls.isEmpty {
+            flight.recordFrame(t: max(0, now - scriptStart), buttons: holdFlippers ? 3 : 0,
+                               mode: "rules:\(currentScriptName)", balls: balls)
+        }
+
         if let park = parkAt, now >= park {
             parkAt = nil
             host.rulesLabParkBalls()
@@ -146,6 +239,9 @@ final class RulesLab {
                 lastShotAt = now - 10
                 expectStart = nil
                 parkAt = nil
+                holdSuspendedUntil = 0
+                scriptStart = now
+                flight.reset()
                 host.rulesLabResetForNextScript()
                 markedScore = host.rulesLabScore
                 waitUntil = now + 0.6
@@ -169,6 +265,35 @@ final class RulesLab {
             logStart = logLines.count
             host.rulesLabAct(a)
             index += 1
+        case .plunge(let power):
+            logStart = logLines.count
+            if host.rulesLabPlunge(power: power) {
+                lastShot = String(format: "plunge(%.2f)", Double(power))
+                lastShotAt = now
+                waitUntil = now + 0.4
+                parkAt = now + 2.5
+                index += 1
+            } else {
+                recordFail("\(tag): plunge(\(power)) — no ball on plunger", now: now)
+                index += 1
+            }
+        case .drain:
+            logStart = logLines.count
+            parkAt = nil
+            holdSuspendedUntil = now + 0.4
+            host.rulesLabSetHold(false)
+            host.rulesLabDrain()
+            lastShot = "drain"
+            lastShotAt = now
+            waitUntil = now + 0.3
+            index += 1
+        case .action:
+            host.rulesLabAction()
+            index += 1
+        case .nudge(let dir):
+            host.rulesLabNudge(dir)
+            waitUntil = now + 0.15
+            index += 1
         case .markScore:
             markedScore = host.rulesLabScore
             index += 1
@@ -178,8 +303,25 @@ final class RulesLab {
                 print("RULES PASS \(tag): score +\(delta) >= +\(minDelta)")
                 scriptPass += 1; totalPass += 1
             } else {
-                print("RULES FAIL \(tag): score +\(delta) < +\(minDelta)")
-                scriptFail += 1; totalFail += 1
+                recordFail("\(tag): score +\(delta) < +\(minDelta)", now: now)
+            }
+            index += 1
+        case .assertScoreRange(let range):
+            let delta = host.rulesLabScore - markedScore
+            if range.contains(delta) {
+                print("RULES PASS \(tag): score +\(delta) in \(range.lowerBound)...\(range.upperBound)")
+                scriptPass += 1; totalPass += 1
+            } else {
+                recordFail("\(tag): score +\(delta) not in \(range.lowerBound)...\(range.upperBound)", now: now)
+            }
+            index += 1
+        case .assertMultiplier(let expected):
+            let actual = host.rulesLabMultiplier
+            if actual == expected {
+                print("RULES PASS \(tag): multiplier \(actual)x")
+                scriptPass += 1; totalPass += 1
+            } else {
+                recordFail("\(tag): multiplier \(actual)x != expected \(expected)x", now: now)
             }
             index += 1
         case .assertBalls(let range):
@@ -192,8 +334,23 @@ final class RulesLab {
             } else {
                 if expectStart == nil { expectStart = now }
                 if now - expectStart! > 2.5 {
-                    print("RULES FAIL \(tag): balls \(count) not in \(range.lowerBound)...\(range.upperBound)")
-                    scriptFail += 1; totalFail += 1
+                    recordFail("\(tag): balls \(count) not in \(range.lowerBound)...\(range.upperBound)", now: now)
+                    expectStart = nil
+                    index += 1
+                }
+            }
+        case .assertFlag(let flag, let expected):
+            let actual = host.rulesLabFlags.contains(flag)
+            if actual == expected {
+                print("RULES PASS \(tag): flag \(flag) == \(expected)")
+                scriptPass += 1; totalPass += 1
+                expectStart = nil
+                index += 1
+            } else {
+                if expectStart == nil { expectStart = now }
+                if now - expectStart! > 1.0 {
+                    let active = host.rulesLabFlags.sorted().joined(separator: ", ")
+                    recordFail("\(tag): flag \(flag) was \(actual), expected \(expected) (flags: [\(active)])", now: now)
                     expectStart = nil
                     index += 1
                 }
@@ -203,18 +360,29 @@ final class RulesLab {
                 print("RULES PASS \(tag): assert(\(label))")
                 scriptPass += 1; totalPass += 1
             } else {
-                print("RULES FAIL \(tag): assert(\(label))")
-                scriptFail += 1; totalFail += 1
+                recordFail("\(tag): assert(\(label))", now: now)
             }
             index += 1
+        case .forbid(let text, let duration):
+            if expectStart == nil { expectStart = now }
+            if logLines[logStart...].contains(where: { $0.contains(text) }) {
+                let seen = logLines[logStart...].suffix(6).joined(separator: " | ")
+                recordFail("\(tag): forbade \"\(text)\" — saw: \(seen)", now: now)
+                expectStart = nil
+                index += 1
+            } else if now - expectStart! >= duration {
+                print("RULES PASS \(tag): forbade \"\(text)\" (\(String(format: "%.1f", duration))s clean)")
+                scriptPass += 1; totalPass += 1
+                expectStart = nil
+                index += 1
+            }
         case .shot(let shotName):
             if let pk = parkAt, now < pk { return }
             if now - lastShotAt < 1.6 { return }
             if shotName == "fin", !host.rulesLabIsFinUp {
                 if expectStart == nil { expectStart = now }
                 if now - expectStart! < 8 { return }
-                print("RULES FAIL \(tag): the fin never came up — \(host.rulesLabFinDebugInfo)")
-                scriptFail += 1; totalFail += 1
+                recordFail("\(tag): the fin never came up — \(host.rulesLabFinDebugInfo)", now: now)
                 expectStart = nil
                 index += 1
                 return
@@ -225,8 +393,7 @@ final class RulesLab {
                 return
             }
             guard let cannon = host.rulesLabCannon(shotName) else {
-                print("RULES FAIL \(tag): no cannon for \(shotName)")
-                scriptFail += 1; totalFail += 1
+                recordFail("\(tag): no cannon for \(shotName)", now: now)
                 index += 1
                 return
             }
@@ -249,8 +416,7 @@ final class RulesLab {
                 }
             } else if now - expectStart! > 4 {
                 let seen = logLines[logStart...].suffix(6).joined(separator: " | ")
-                print("RULES FAIL \(tag): \(lastShot ?? "-") → \"\(text)\" — saw: \(seen)")
-                scriptFail += 1; totalFail += 1
+                recordFail("\(tag): \(lastShot ?? "-") → \"\(text)\" — saw: \(seen)", now: now)
             } else {
                 return
             }

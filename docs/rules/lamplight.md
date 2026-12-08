@@ -1,0 +1,58 @@
+---
+table: The Lamplight
+slug: lamplight
+prefix: LMP
+scene: GreyInvasionPinball/Lamplight/LmpTableScene.swift
+balls: 3
+---
+
+# The Lamplight — Rulesheet
+
+## Overview
+
+A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friendship progression, seasonal cycles, and untimed Regular Requests. Help regulars complete their shot sequences to raise the bonus multiplier (1X–5X), earn finds and tips, trigger Evening Rushes, and reach each season's Festival Night.
+
+## Canonical Shots & Switches
+
+| Cannon / Event | Feature | Notes |
+| :--- | :--- | :--- |
+| `book0`–`book3` | 4-bank fire screen / bookshelf drop targets | Opens the Fireplace when all 4 drop |
+| `fireplace` | Fireplace scoop | Opens after clearing `book0`–`book3` |
+| `kettle` | Tea kettle target | Step 2 of Tea requests |
+| `mail` | Mail slot scoop | Completes Favor requests; reachable from loft |
+| `ramp` | Loft ramp | Feeds the upper loft flipper; Step 1 of Tea |
+| `leftLoop` / `rightLoop` | Left & right orbits | Completes Book requests & Loop Combos |
+| `windowSeat` | Upper-loft Window Seat shot | Loft flipper target |
+
+## Skill Shots
+
+- **[LMP-SKL-01]** *Full Plunge to Loft (Lucky Evening)* — A full plunge reaching the loft awards a Lucky Evening (improved rare-book odds until closing). `covers: untested`
+
+## Core Progression & Modes
+
+- **[LMP-PRG-01]** *Fire Screen Opens Fireplace* — Knocking down all 4 `book0`–`book3` targets lights and opens the Fireplace (`FIREPLACE OPEN`), and shooting `fireplace` collects the Fireplace award. `covers: fireplace`
+- **[LMP-MOD-01]** *Regular Requests (Book)* — Completing `book0`–`book3` followed by `leftLoop` or `rightLoop` fulfills a Book request, awarding points, tips, and +1X bonus multiplier. `covers: untested`
+- **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: untested`
+- **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: untested`
+- **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: untested`
+- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk and awards a Cat Gift. `covers: untested`
+- **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft`
+
+## Multiballs
+
+- **[LMP-MB-01]** *Evening Rush* — Fulfilling consecutive requests triggers an Evening Rush multiball/frenzy and increments `rushesTonight`. `covers: untested`
+
+## Wizard Mode
+
+- **[LMP-WIZ-01]** *Festival Night* — Reaching the seasonal request threshold lights and starts the season's Festival Night (`festivalTonight`). `covers: untested`
+
+## Saves, Extras & Specials
+
+- **[LMP-SAV-01]** *Ball Save* — Early drains return the ball without decrementing `ballsLeft`. `covers: savesAndTilt`
+- **[LMP-SAV-02]** *Cozy Spots (Armchair Bonus Hold)* — When the Armchair cozy spot is active, `bonusX` is retained across ball drains instead of resetting to 1X. `covers: untested`
+
+## Bonus, Multipliers & Tilt
+
+- **[LMP-BON-01]** *Loop Combo → Lucky Evening* — Chaining `leftLoop`/`rightLoop` triggers a Loop Combo and sets `lucky = true`. `covers: loopCombo`
+- **[LMP-BON-02]** *Request Bonus Multiplier (1X–5X)* — Each completed regular request raises `bonusX` by +1X up to 5X (reaching 3X+ triggers `bonus3x`). `covers: untested`
+- **[LMP-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and cancels the end-of-ball bonus. `covers: savesAndTilt`

@@ -2558,11 +2558,40 @@ extension CthTableScene: RulesLabHost {
         ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "ritual": [.markScore, .act("lightRitual"), .expect("RITUAL LIT!"),
+            "lanesAndSigils": [.markScore, .assertMultiplier(1),
+                               .shot("sigil0"), .forbid("CLUE", 0.5),
+                               .shot("sigil1"), .shot("sigil2"), .shot("sigil3"),
+                               .expect("SIGILS BROKEN"), .assertFlag("kickbackLit", true),
+                               .shot("lane0"), .shot("lane1"), .shot("lane2"),
+                               .expect("2X"), .assertMultiplier(2),
+                               .assertFlag("libraryLit", true), .assertScoreDelta(5000)],
+            "tomes": [.markScore,
+                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
+                      .shot("library"), .expect("TOME I: NECRONOMICON"),
+                      .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"),
+                      .expect("NECRONOMICON READ"),
+                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
+                      .shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"),
+                      .shot("tomeLit"), .shot("tomeLit"), .expect("PNAKOTIC READ"),
+                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
+                      .shot("library"), .expect("TOME III: SEA CAPTAIN'S LOG"),
+                      .shot("sigil0"), .shot("sigil1"), .shot("sigil2"), .shot("sigil3"),
+                      .expect("SEALS BROKEN"),
+                      .shot("rightRamp"), .expect("CAPTAIN'S LOG READ"),
+                      .assertFlag("ritualLit", true), .assertScoreDelta(100_000)],
+            "ritual": [.markScore, .act("lightRitual"), .expect("RITUAL LIT!"), .assertFlag("ritualLit", true),
                        .shot("library"), .expect("THE RITUAL BEGINS"),
-                       .wait(1.5), .assertBalls(2...4), .assertScoreDelta(1)],
-            "awakening": [.act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
-                          .wait(2.5), .assertBalls(2...4)],
+                       .wait(1.5), .assertBalls(2...4), .assertFlag("ritualActive", true),
+                       .shot("orbit"), .shot("rightRamp"), .shot("library"), .shot("lagoon"), .shot("sigil0"),
+                       .expect("THE SUMMONING!"), .assertFlag("wizardActive", true), .assertScoreDelta(100_000)],
+            "awakening": [.markScore, .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
+                          .wait(2.5), .assertBalls(2...4), .assertFlag("wizardActive", true),
+                          .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"),
+                          .expect("THE EYE OPENS"), .assertFlag("eyeOpen", true), .assertScoreDelta(100_000)],
+            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
+                             .wait(1.2), .shot("orbit"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
     }()
 
@@ -2574,6 +2603,41 @@ extension CthTableScene: RulesLabHost {
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.multiplier }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if kickbackLit { f.insert("kickbackLit") }
+        if balls.count > 1 || campaign.phase == .ritual || campaign.phase == .awakening { f.insert("multiball") }
+        if campaign.phase == .libraryLit { f.insert("libraryLit") }
+        if campaign.phase == .ritualLit { f.insert("ritualLit") }
+        if campaign.phase == .ritual { f.insert("ritualActive") }
+        if campaign.phase == .awakening { f.insert("wizardActive") }
+        if campaign.phase == .awakening && campaign.tentaclesLeft == 0 { f.insert("eyeOpen") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: $0.layer != .floor, isHeld: $0.heldIn != nil || $0 === magnetBall,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * CthTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 280, y: -CthTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
@@ -2602,6 +2666,9 @@ extension CthTableScene: RulesLabHost {
         case "bumper":
             let c = CthTableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        case "tomeLit":
+            guard let shot = campaign.litShots.first else { return nil }
+            return rulesLabCannon(shot == .sigil ? "sigil0" : shot.rawValue)
         default: return nil
         }
     }

@@ -2983,6 +2983,15 @@ extension LmpTableScene: RulesLabHost {
             "fireplace": [.markScore, .shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
                           .expect("FIREPLACE OPEN"), .shot("fireplace"), .expect("FIREPLACE"),
                           .assertScoreDelta(1)],
+            "loopCombo": [.markScore, .shot("leftLoop"), .expect("event:leftLoop"),
+                          .shot("rightLoop"), .expect("LOOP COMBO"),
+                          .assertFlag("lucky", true), .assertScoreDelta(1000)],
+            "loft": [.markScore, .shot("ramp"), .expect("UP TO THE LOFT"),
+                     .shot("windowSeat"), .expect("WINDOW SEAT"), .assertScoreDelta(1000)],
+            "savesAndTilt": [.wait(0.4), .act("equipClock"), .plunge(0.6), .wait(0.4), .drain, .expect("SAVED"),
+                             .wait(1.2), .shot("leftLoop"),
+                             .nudge(.left), .nudge(.right), .nudge(.up),
+                             .expect("TILT"), .assertFlag("tilted", true)],
         ]
     }()
 
@@ -2994,6 +3003,37 @@ extension LmpTableScene: RulesLabHost {
 
     var rulesLabBallCount: Int { balls.count }
     var rulesLabScore: Int { game.score }
+    var rulesLabMultiplier: Int { game.bonusX }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if gameTime <= ballSaveUntil { f.insert("ballSave") }
+        if game.lucky { f.insert("lucky") }
+        if balls.count > 1 { f.insert("multiball") }
+        if nudge.tilted { f.insert("tilted") }
+        if game.isGameOver { f.insert("gameOver") }
+        return f
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
+                               isUpper: $0.isUpper, isHeld: $0.heldIn != nil || $0.ride != nil,
+                               onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = power * LmpTableLayout.plungerMaxPull
+        releasePlunger()
+        return true
+    }
+    func rulesLabDrain() {
+        for b in balls {
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 280, y: -LmpTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
@@ -3063,7 +3103,13 @@ extension LmpTableScene: RulesLabHost {
     }
 
     func rulesLabAct(_ action: String) {
-        print("RULES unknown act \(action)")
+        switch action {
+        case "equipClock":
+            cozy.insert(.clock)
+            ballSaveArmed = true
+        default:
+            print("RULES unknown act \(action)")
+        }
     }
 }
 #endif

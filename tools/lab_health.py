@@ -447,7 +447,7 @@ def main():
     if args.all or args.table == "all":
         tables = list(ALL_TABLES)
     elif args.table:
-        tables = [args.table]
+        tables = [t.strip() for t in args.table.split(",") if t.strip()]
     else:
         ap.error("table (greyinvasion, cthulhu, monsoon, lamplight, grandtour, chomp, neon, quest, or --all)")
     steps = set(args.only.split(","))

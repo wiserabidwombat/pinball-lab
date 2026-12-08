@@ -26,12 +26,12 @@ A 3-ball watercolor-painting desert table. Every shot lays real-time washes of c
 
 ## Skill Shots
 
-- **[MON-SKL-01]** *Ringed Top Lane Skill Shot* — Plunging straight into the ringed top lane awards 10,000 pts. `covers: untested`
+- **[MON-SKL-01]** *Ringed Top Lane Skill Shot* — Plunging straight into the ringed top lane awards 10,000 pts. `covers: skillAndKickback`
 
 ## Core Progression & Modes
 
-- **[MON-PRG-01]** *Paint Regions (Sky / Mesas / Saguaros / Arroyo / Desert)* — Repeated shots to each region's feature lay color washes (+250) until the region completes (+10,000). `covers: untested`
-- **[MON-PRG-02]** *Dust Storm* — Painting the Desert floor starts Dust Storm, where Dust Devil passes award 5,000 × cycle. `covers: untested`
+- **[MON-PRG-01]** *Paint Regions (Sky / Mesas / Saguaros / Arroyo / Desert)* — Repeated shots to each region's feature lay color washes (+250) until the region completes (+10,000). `covers: lanesAndBanks,dustStorm`
+- **[MON-PRG-02]** *Dust Storm* — Painting the Desert floor starts Dust Storm, where Dust Devil passes award 5,000 × cycle. `covers: dustStorm`
 - **[MON-PRG-03]** *Captive Ball Top* — Driving the captive ball to the top switch (`captiveTop`) awards 2,500 and advances its region/lit feature. `covers: lanesAndBanks`
 - **[MON-PRG-04]** *Saguaro Standup Bank* — Hitting all 3 `standup0`–`standup2` targets awards 5,000 and advances the Saguaros region. `covers: lanesAndBanks`
 
@@ -49,7 +49,7 @@ A 3-ball watercolor-painting desert table. Every shot lays real-time washes of c
 ## Saves, Extras & Specials
 
 - **[MON-SAV-01]** *Ball Save* — Early drains return the ball without losing `ballsLeft` or `multiplier`. `covers: savesAndTilt`
-- **[MON-SAV-02]** *Kickback & Outlane Save* — Lit kickback / outlane save returns a ball draining down the outlane. `covers: untested`
+- **[MON-SAV-02]** *Kickback & Outlane Save* — Lit kickback / outlane save returns a ball draining down the outlane. `covers: skillAndKickback`
 
 ## Bonus, Multipliers & Tilt
 

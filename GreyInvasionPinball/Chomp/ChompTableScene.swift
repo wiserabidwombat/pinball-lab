@@ -3719,6 +3719,13 @@ extension ChompTableScene {
         s["search"] = [.markScore, .wait(0.4), .shot("centerRamp"), .wait(1.6),
                        .act("search"), .expect("MISSING SUNSCREEN"),
                        .wait(3.0), .assertBalls(2...4), .assertFlag("multiball", true), .assertFlag("exclusive", true)]
+        s["skillShots"] = [.markScore, .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1 · 5M"),
+                           .wait(1.6), .act("armSkill3"), .shot("fishPhone1"), .expect("SKILL SHOT 3 · 15M"),
+                           .assertScoreDelta(20_000_000)]
+        s["victoryAndBonus"] = [.markScore, .wait(0.4), .shot("centerRamp"), .expect("event:centerRamp"),
+                                .act("victory"), .expect("VICTORY"),
+                                .act("expireBallSave"), .drain, .wait(1.5),
+                                .assertScoreDelta(750_000)]
         s["innerTubeAndTilt"] = [.wait(0.4), .shot("buoy"), .expect("INNER TUBE · HIT THE BUOY AGAIN"),
                                  .shot("buoy"), .expect("INNER TUBE LIT"), .assertFlag("kickbackLit", true),
                                  .action, .drain, .expect("BALL SAVED"),
@@ -3861,7 +3868,7 @@ extension ChompTableScene: RulesLabHost {
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
     func rulesLabShouldSkipShot(_ name: String) -> Bool { name == "knotNext" && knots.nextTarget == nil }
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
         rulesPlaceBall(replacing: ball, at: point, velocity: velocity)
         return true
     }
@@ -3884,6 +3891,9 @@ extension ChompTableScene: RulesLabHost {
             debugStartCelebration()                         // M5 v17
         case "searchPlayed": searchPlayed = true                            // M5 v17: the perk, for a script
         case "rescuePlayed": rescuePlayed = true
+        case "armSkill1": launchedAt = gameTime; skillShotLive = true; skillPeakY = 0
+        case "armSkill3": launchedAt = gameTime; skillShotLive = true; skillTarget = 1
+        case "expireBallSave": ballSaveUsed = true; launchedAt = gameTime - 30
         default: print("RULES unknown act \(a)")
         }
     }

@@ -1992,6 +1992,9 @@ extension NlTableScene: RulesLabHost {
             "kickback": [.wait(0.6), .assertFlag("kickbackLit", true),
                          .shot("leftOutlane"), .expect("event:kickback"),
                          .assertFlag("kickbackLit", false)],
+            "floorsAndPortals": [.wait(0.6), .expect("event:fromBelow"), .assertBalls(1...1),
+                                 .act("testExitTop"), .expect("event:exitTop"), .expect("event:floorUp"),
+                                 .wait(2.4), .drain, .expect("event:floorDown")],
             "tiltAndDrain": [.wait(0.6), .shot("block1"), .expect("event:block1"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
                              .expect("TILT"), .assertFlag("tilted", true)],
@@ -2113,6 +2116,9 @@ extension NlTableScene: RulesLabHost {
                 removeAllBalls()
                 arrive(.fromBelow, on: idx, newBall: false)
             }
+        case "testExitTop":
+            setActiveFloor(0)
+            if let b = balls.first { leave(b, by: .top, from: floor) }
         default:
             print("RULES unknown act \(action)")
         }

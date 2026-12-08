@@ -2871,6 +2871,15 @@ extension QfTableScene {
             .act("startWitch"), .expect("THE LANTERN WITCH RISES"), .assertFlag("witchActive", true),
             .shot("witchEmpty"), .expect("EMPTY LANTERN")
         ]
+        s["wisps"] = [
+            .markScore, .wait(0.4), .shot("wisp0"), .expect("WISP · +"),
+            .assertScoreDelta(500)
+        ]
+        s["witchBanish"] = [
+            .markScore, .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
+            .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
+            .assertScoreDelta(50_000)
+        ]
         s["drainAndTilt"] = [
             .wait(0.4), .shot("eastLantern"), .expect("event:eastLantern"),
             .drain, .expect("−5 HP · 25 LEFT"),
@@ -2911,6 +2920,10 @@ extension QfTableScene {
         case "witchEmpty":
             let empty = [0, 1, 2].first { $0 != witch.lantern } ?? 0
             return rulesCannon(["well", "trunk", "eastLantern"][empty])
+        case "wisp0":
+            guard let w = wisps.first(where: { $0.alive }) else { return nil }
+            let p = w.node.position
+            return (CGPoint(x: p.x, y: p.y - 45), CGVector(dx: 0, dy: 1400))
         default: return nil
         }
     }
@@ -2989,7 +3002,7 @@ extension QfTableScene: RulesLabHost {
     func rulesLabResetForNextScript() { newGame() }
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
+        let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
         rulesPlaceBall(replacing: ball, at: point, velocity: velocity)
         return true
     }
@@ -3007,6 +3020,9 @@ extension QfTableScene: RulesLabHost {
                 bark[i].node.alpha = 0.18
             }
             startWitch()
+        case "weakWitch":
+            if graveUp { sinkGravestone() }
+            witch.hp = 1
         case "lightExit": setExitLit(true)
         default: print("RULES unknown act \(a)")
         }

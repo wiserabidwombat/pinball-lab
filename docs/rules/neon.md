@@ -26,14 +26,14 @@ A 3-ball procedural multi-room dungeon-crawl pinball table. Navigate connected p
 
 ## Skill Shots
 
-- **[NL-SKL-01]** *Clean Launch Into Active Cell* — Plunging enters the active cell's playfield without triggering an early drain. `covers: untested`
+- **[NL-SKL-01]** *Clean Launch Into Active Cell* — Plunging enters the active cell's playfield without triggering an early drain. `covers: floorsAndPortals`
 
 ## Core Progression & Modes
 
 - **[NL-PRG-01]** *Vault Room Breach & Uplink* — Clearing all 4 barrier targets (`block1`–`block4`) triggers `event:breach`, exposing `uplink` (`event:uplink`). `covers: breach`
 - **[NL-PRG-02]** *Switchyard Rails & Switches* — Hitting `switchLeft`/`switchRight` aligns tracks for `rails` runs (avoiding `derail`). `covers: switchyard`
-- **[NL-PRG-03]** *Room Portal Transitions* — Making `exitLeft`, `exitTop`, or `exitRight` awards 5,000 and transitions the ball into the adjacent maze cell (`fromBelow`/`fromAbove`/`fromLeft`/`fromRight`). `covers: untested`
-- **[NL-PRG-04]** *Multi-Floor Transitions* — Using floor portals transitions cleanly between floors (`floorDown` / `floorUp`) while preserving per-floor room state. `covers: untested`
+- **[NL-PRG-03]** *Room Portal Transitions* — Making `exitLeft`, `exitTop`, or `exitRight` awards 5,000 and transitions the ball into the adjacent maze cell (`fromBelow`/`fromAbove`/`fromLeft`/`fromRight`). `covers: floorsAndPortals`
+- **[NL-PRG-04]** *Multi-Floor Transitions* — Using floor portals transitions cleanly between floors (`floorDown` / `floorUp`) while preserving per-floor room state. `covers: floorsAndPortals`
 
 ## Multiballs
 

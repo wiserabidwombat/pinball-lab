@@ -33,9 +33,9 @@ A 3-ball modern-scale shark-hunt table modeled on Jaws-style depth: 3-tier Skill
 
 ## Skill Shots
 
-- **[CH-SKL-01]** *Skill Shot 1 (Bumper)* — Plunging onto `bumper` as first switch (below peak-Y cap) awards 5,000,000 + bonus ball-save time. `covers: untested`
+- **[CH-SKL-01]** *Skill Shot 1 (Bumper)* — Plunging onto `bumper` as first switch (below peak-Y cap) awards 5,000,000 + bonus ball-save time. `covers: skillShots`
 - **[CH-SKL-02]** *Skill Shot 2 (Mini Lane)* — Plunging into `miniLane` without touching `bumper` awards 10,000,000 + Beach Junk lit. `covers: untested`
-- **[CH-SKL-03]** *Skill Shot 3 (Flashing Fish Phone)* — Hitting the flashing `fishPhone` target as the first switch after launch awards 15,000,000 + Beach Junk lit. `covers: untested`
+- **[CH-SKL-03]** *Skill Shot 3 (Flashing Fish Phone)* — Hitting the flashing `fishPhone` target as the first switch after launch awards 15,000,000 + Beach Junk lit. `covers: skillShots`
 
 ## Core Progression & Modes
 
@@ -49,7 +49,7 @@ A 3-ball modern-scale shark-hunt table modeled on Jaws-style depth: 3-tier Skill
 - **[CH-MB-01]** *Stink Line, Flamingos & Kevin Multiball 1–3* — `chumBucket` fills the Stink Line to raise `fin` for Flamingos; harpooning Flamingos lights Kevin Multiball; refilling Stink Line mid-multiball awards Add-a-Ball; completing KMB awards Victory Combos; finishing KMB 3 qualifies Say Cheese, Kevin!. `covers: kmb`
 - **[CH-MB-02]** *Tourist Taxi (Rescue Multiball)* — Closing all 5 beaches queues Tourist Taxi (or choice on odd waves); save waiting tourists, spot the shark via Fish Phone bank, and collect Taxi Jackpots / Super Jackpot. `covers: taxi`
 - **[CH-MB-03]** *Missing Sunscreen (Search Multiball)* — Alternate 5-beach closure multiball: light `fin` via `chumBucket` or Shark Tower, collect Fin Jackpots, then 5 Shark Jackpots at `boat`. `covers: search`
-- **[CH-MB-04]** *Victory Combos* — Finishing a multiball activates timed Victory Combos on beach shots with closed-beach boosts. `covers: untested`
+- **[CH-MB-04]** *Victory Combos* — Finishing a multiball activates timed Victory Combos on beach shots with closed-beach boosts. `covers: victoryAndBonus`
 
 ## Wizard Mode
 
@@ -65,6 +65,6 @@ A 3-ball modern-scale shark-hunt table modeled on Jaws-style depth: 3-tier Skill
 
 ## Bonus, Multipliers & Tilt
 
-- **[CH-BON-01]** *End-of-Ball Bonus* — Tallies `(ballBonus + frenzyBank) × (bonusX + ballBonusX)` where major shots add 250K and other non-spinner switches add 25K. `covers: untested`
+- **[CH-BON-01]** *End-of-Ball Bonus* — Tallies `(ballBonus + frenzyBank) × (bonusX + ballBonusX)` where major shots add 250K and other non-spinner switches add 25K. `covers: victoryAndBonus`
 - **[CH-NEG-01]** *Tilt Wipes Bonus, Flip-Lock & Captures* — Tilting ends Flip-Lock, disables flippers, blocks Bounty captures, and awards `TILT · NO BONUS`. `covers: innerTubeAndTilt`
 - **[CH-NEG-02]** *Exclusive Mode Isolation* — While Rescue, Search, Bounty MB, Wizard, or Super Celebration runs, Stink Line, Knots, and other exclusive modes do not stack. `covers: taxi,search`

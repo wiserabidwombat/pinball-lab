@@ -57,13 +57,13 @@ python3 tools/rules_doc.py --sync          # refresh the table below
 
 | Table | Rules | Covered | Live Pass | Untested | Coverage | Swift Scripts |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| [Chomp](chomp.md) | 20 | 13 | 13 | 7 | 65% | `calibrate`, `cameo`, `celebration`, `chumming`, `hunt`, `innerTubeAndTilt`, `kmb`, `knots`, `search`, `taxi`, `wizard` |
+| [Chomp](chomp.md) | 20 | 17 | 17 | 3 | 85% | `calibrate`, `cameo`, `celebration`, `chumming`, `hunt`, `innerTubeAndTilt`, `kmb`, `knots`, `search`, `skillShots`, `taxi`, `victoryAndBonus`, `wizard` |
 | [Cthulhu Rising](cthulhu.md) | 18 | 13 | 13 | 5 | 72% | `awakening`, `calibrate`, `lanesAndSigils`, `ritual`, `savesAndTilt`, `tomes` |
 | [Grand Tour](grandtour.md) | 20 | 15 | 15 | 5 | 75% | `calibrate`, `liftoff`, `mercury`, `moonshot`, `orbt`, `pluto`, `rocketWord`, `samples`, `saturnAndUranus`, `savesAndTilt`, `sun`, `venusAndMars` |
 | [Grey Invasion](greyinvasion.md) | 19 | 15 | 15 | 4 | 79% | `calibrate`, `lanes`, `mothership`, `multiball`, `savesAndTilt`, `waves` |
 | [The Lamplight](lamplight.md) | 15 | 13 | 13 | 2 | 87% | `armchair`, `calibrate`, `fireplace`, `loft`, `loopCombo`, `requests`, `rushAndFestival`, `savesAndTilt` |
-| [Monsoon](monsoon.md) | 14 | 9 | 9 | 5 | 64% | `calibrate`, `lanesAndBanks`, `monsoon`, `savesAndTilt`, `superbloom` |
-| [Neon Labyrinth](neon.md) | 11 | 5 | 5 | 6 | 45% | `breach`, `calibrate`, `core`, `kickback`, `switchyard`, `tiltAndDrain` |
-| [Quest & Flipper](quest.md) | 13 | 8 | 8 | 5 | 62% | `calibrate`, `drainAndTilt`, `escape`, `guards`, `treant`, `witch` |
-| **Total** | **130** | **91** | **91** | **39** | **70%** | |
+| [Monsoon](monsoon.md) | 14 | 13 | 13 | 1 | 93% | `calibrate`, `dustStorm`, `lanesAndBanks`, `monsoon`, `savesAndTilt`, `skillAndKickback`, `superbloom` |
+| [Neon Labyrinth](neon.md) | 11 | 8 | 8 | 3 | 73% | `breach`, `calibrate`, `core`, `floorsAndPortals`, `kickback`, `switchyard`, `tiltAndDrain` |
+| [Quest & Flipper](quest.md) | 13 | 10 | 10 | 3 | 77% | `calibrate`, `drainAndTilt`, `escape`, `guards`, `treant`, `wisps`, `witch`, `witchBanish` |
+| **Total** | **130** | **104** | **104** | **26** | **80%** | |
 <!-- COVERAGE_END -->

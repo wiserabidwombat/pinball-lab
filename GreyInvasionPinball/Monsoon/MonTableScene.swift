@@ -2905,6 +2905,12 @@ extension MonTableScene: RulesLabHost {
                            .wait(2.0), .assertBalls(2...4), .assertFlag("multiball", true),
                            .shot("mesaRamp"), .expect("SUPER JACKPOT"),
                            .assertScoreDelta(1)],
+            "skillAndKickback": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
+                                 .assertScoreDelta(10_000),
+                                 .assertFlag("kickbackLit", true),
+                                 .shot("leftOutlane"), .expect("KICKBACK"),
+                                 .assertFlag("kickbackLit", false)],
+            "dustStorm": [.act("dustStorm"), .expect("DUST STORM!")],
             "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
                              .wait(1.2), .shot("orbit"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -2981,14 +2987,17 @@ extension MonTableScene: RulesLabHost {
         case "bumper":
             let c = MonTableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        case "leftOutlane":
+            return (CGPoint(x: MonTableLayout.kickbackMaxX - 15, y: MonTableLayout.kickbackTriggerY + 25),
+                    CGVector(dx: 0, dy: -600))
         default: return nil
         }
     }
 
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
-        let wasServed = (servedBall === old)
-        removeBall(old)
+        let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
+        let wasServed = (old != nil && servedBall === old)
+        if let old { removeBall(old) }
         let ball = MonBall(at: point)
         addChild(ball)
         balls.append(ball)
@@ -3023,6 +3032,8 @@ extension MonTableScene: RulesLabHost {
         switch action {
         case "lightMonsoon": debugLightMonsoon()
         case "lightSuperbloom": debugLightSuperbloom()
+        case "armSkill": ballLaunched = true; setSkillLane(0)
+        case "dustStorm": startDustStorm()
         default: print("RULES unknown act \(action)")
         }
     }

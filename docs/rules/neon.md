@@ -31,7 +31,7 @@ A 3-ball procedural multi-room dungeon-crawl pinball table. Navigate connected p
 ## Core Progression & Modes
 
 - **[NL-PRG-01]** *Vault Room Breach & Uplink* — Clearing all 4 barrier targets (`block1`–`block4`) triggers `event:breach`, exposing `uplink` (`event:uplink`). `covers: breach`
-- **[NL-PRG-02]** *Switchyard Rails & Switches* — Hitting `switchLeft`/`switchRight` aligns tracks for `rails` runs (avoiding `derail`). `covers: untested`
+- **[NL-PRG-02]** *Switchyard Rails & Switches* — Hitting `switchLeft`/`switchRight` aligns tracks for `rails` runs (avoiding `derail`). `covers: switchyard`
 - **[NL-PRG-03]** *Room Portal Transitions* — Making `exitLeft`, `exitTop`, or `exitRight` awards 5,000 and transitions the ball into the adjacent maze cell (`fromBelow`/`fromAbove`/`fromLeft`/`fromRight`). `covers: untested`
 - **[NL-PRG-04]** *Multi-Floor Transitions* — Using floor portals transitions cleanly between floors (`floorDown` / `floorUp`) while preserving per-floor room state. `covers: untested`
 
@@ -41,11 +41,11 @@ A 3-ball procedural multi-room dungeon-crawl pinball table. Navigate connected p
 
 ## Wizard Mode
 
-- **[NL-WIZ-01]** *Core Room Breach* — Reaching the Core cell (`NlCoreRoom`), scoring `coreHit`s, and completing `coreBreach` awards 250,000 pts. `covers: untested`
+- **[NL-WIZ-01]** *Core Room Breach* — Reaching the Core cell (`NlCoreRoom`), scoring `coreHit`s, and completing `coreBreach` awards 250,000 pts. `covers: core`
 
 ## Saves, Extras & Specials
 
-- **[NL-SAV-01]** *Per-Floor Kickback & Outlane Save* — Each floor starts with `kickbackLit = true`; completing save targets lights `outlaneSave` to rescue outlane drains. `covers: untested`
+- **[NL-SAV-01]** *Per-Floor Kickback & Outlane Save* — Each floor starts with `kickbackLit = true`; completing save targets lights `outlaneSave` to rescue outlane drains. `covers: kickback`
 - **[NL-SAV-02]** *Ball Save* — Early drains return the ball without losing `ballsLeft` or `multiplier`. `covers: untested`
 
 ## Bonus, Multipliers & Tilt

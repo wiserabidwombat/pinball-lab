@@ -31,28 +31,28 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 ## Core Progression & Modes
 
 - **[LMP-PRG-01]** *Fire Screen Opens Fireplace* — Knocking down all 4 `book0`–`book3` targets lights and opens the Fireplace (`FIREPLACE OPEN`), and shooting `fireplace` collects the Fireplace award. `covers: fireplace`
-- **[LMP-MOD-01]** *Regular Requests (Book)* — Completing `book0`–`book3` followed by `leftLoop` or `rightLoop` fulfills a Book request, awarding points, tips, and +1X bonus multiplier. `covers: untested`
-- **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: untested`
-- **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: untested`
-- **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: untested`
+- **[LMP-MOD-01]** *Regular Requests (Book)* — Completing `book0`–`book3` followed by `leftLoop` or `rightLoop` fulfills a Book request, awarding points, tips, and +1X bonus multiplier. `covers: requests`
+- **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: requests`
+- **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: requests`
+- **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: requests`
 - **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk and awards a Cat Gift. `covers: untested`
 - **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft`
 
 ## Multiballs
 
-- **[LMP-MB-01]** *Evening Rush* — Fulfilling consecutive requests triggers an Evening Rush multiball/frenzy and increments `rushesTonight`. `covers: untested`
+- **[LMP-MB-01]** *Evening Rush* — Fulfilling consecutive requests triggers an Evening Rush multiball/frenzy and increments `rushesTonight`. `covers: rushAndFestival`
 
 ## Wizard Mode
 
-- **[LMP-WIZ-01]** *Festival Night* — Reaching the seasonal request threshold lights and starts the season's Festival Night (`festivalTonight`). `covers: untested`
+- **[LMP-WIZ-01]** *Festival Night* — Reaching the seasonal request threshold lights and starts the season's Festival Night (`festivalTonight`). `covers: rushAndFestival`
 
 ## Saves, Extras & Specials
 
 - **[LMP-SAV-01]** *Ball Save* — Early drains return the ball without decrementing `ballsLeft`. `covers: savesAndTilt`
-- **[LMP-SAV-02]** *Cozy Spots (Armchair Bonus Hold)* — When the Armchair cozy spot is active, `bonusX` is retained across ball drains instead of resetting to 1X. `covers: untested`
+- **[LMP-SAV-02]** *Cozy Spots (Armchair Bonus Hold)* — When the Armchair cozy spot is active, `bonusX` is retained across ball drains instead of resetting to 1X. `covers: armchair`
 
 ## Bonus, Multipliers & Tilt
 
 - **[LMP-BON-01]** *Loop Combo → Lucky Evening* — Chaining `leftLoop`/`rightLoop` triggers a Loop Combo and sets `lucky = true`. `covers: loopCombo`
-- **[LMP-BON-02]** *Request Bonus Multiplier (1X–5X)* — Each completed regular request raises `bonusX` by +1X up to 5X (reaching 3X+ triggers `bonus3x`). `covers: untested`
+- **[LMP-BON-02]** *Request Bonus Multiplier (1X–5X)* — Each completed regular request raises `bonusX` by +1X up to 5X (reaching 3X+ triggers `bonus3x`). `covers: requests`
 - **[LMP-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and cancels the end-of-ball bonus. `covers: savesAndTilt`

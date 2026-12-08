@@ -3599,6 +3599,42 @@ extension TourTableScene: RulesLabHost {
                          .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
                          .shot("saturn"), .expect("JACKPOT · MOON VISITED"),
                          .assertScoreDelta(150_000)],
+            "orbt": [.markScore, .assertMultiplier(1),
+                     .shot("orbt0"), .shot("orbt1"), .shot("orbt2"), .shot("orbt3"),
+                     .expect("ORBT"), .assertMultiplier(2), .assertScoreDelta(5000)],
+            "venusAndMars": [.markScore, .act("skipToVenus"),
+                             .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                             .expect("LIFTOFF"), .shot("rocket"), .expect("VENUS VEIL"), .assertFlag("stop:venus", true),
+                             .shot("roc0"), .expect("SHOT REVEALED"), .shot("tourLit"),
+                             .shot("roc1"), .expect("SHOT REVEALED"), .shot("tourLit"),
+                             .shot("roc2"), .expect("SHOT REVEALED"), .shot("tourLit"),
+                             .expect("VENUS VISITED"),
+                             .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                             .expect("LIFTOFF"), .shot("rocket"), .expect("MARS RECON"), .assertFlag("stop:mars", true),
+                             .shot("sample0"), .shot("sample1"), .shot("sample2"), .expect("SAMPLES COLLECTED"),
+                             .shot("rover"), .expect("MARS VISITED"), .assertScoreDelta(500_000)],
+            "saturnAndUranus": [.markScore, .act("skipToSaturn"),
+                                .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                                .expect("LIFTOFF"), .shot("rocket"), .expect("RING RUNNER"), .assertFlag("stop:saturn", true),
+                                .shot("saturn"), .shot("saturn"), .shot("saturn"), .expect("SATURN VISITED"),
+                                .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                                .expect("LIFTOFF"), .shot("rocket"), .expect("URANUS ROLL"), .assertFlag("stop:uranus", true),
+                                .shot("tourLit"), .shot("tourLit"), .shot("tourLit"), .shot("tourLit"), .shot("tourLit"),
+                                .expect("URANUS VISITED"), .assertScoreDelta(500_000)],
+            "sun": [.markScore, .act("skipToSun"),
+                    .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                    .expect("LIFTOFF"), .shot("rocket"), .expect("SUN SLINGSHOT"),
+                    .wait(2.0), .assertBalls(2...4), .assertFlag("wizardActive", true),
+                    .shot("leftOrbit"), .shot("moon"), .shot("saturn"), .shot("rightOrbit"),
+                    .expect("SUPER JACKPOT LIT"),
+                    .shot("rocket"), .expect("SUPER JACKPOT · TOUR 2 BEGINS"), .assertFlag("plutoLit", true),
+                    .assertScoreDelta(1_000_000)],
+            "pluto": [.markScore,
+                      .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                      .expect("LIFTOFF"), .act("lightPluto"),
+                      .shot("rocket"), .expect("PLUTO · BOTH ORBITS"),
+                      .shot("leftOrbit"), .shot("rightOrbit"), .shot("saturn"),
+                      .expect("PLUTO STILL COUNTS"), .assertScoreDelta(2_500_000)],
             "savesAndTilt": [.wait(0.4), .shot("leftOrbit"), .drain, .expect("BALL SAVED"),
                              .wait(1.2), .shot("leftOrbit"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -3689,6 +3725,13 @@ extension TourTableScene: RulesLabHost {
         case "bumper":
             let c = TourTableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 50), CGVector(dx: 0, dy: -1200))
+        case "rover":
+            let c = TourTableLayout.roverScoop
+            return (CGPoint(x: c.x - 50, y: c.y), CGVector(dx: 1200, dy: 0))
+        case "orbt0", "orbt1", "orbt2", "orbt3":
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: TourTableLayout.laneRolloverXs[i], y: TourTableLayout.laneRolloverY + 45),
+                    CGVector(dx: 0, dy: -900))
         case "tourLit":
             guard let shot = modes.lit.sorted().first else { return nil }
             return rulesLabCannon(shot)
@@ -3697,9 +3740,9 @@ extension TourTableScene: RulesLabHost {
     }
 
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
-        let wasServed = (servedBall === old)
-        removeBall(old)
+        let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
+        let wasServed = (old != nil && servedBall === old)
+        if let old { removeBall(old) }
         let ball = TourBall(at: point)
         addChild(ball)
         balls.append(ball)
@@ -3732,7 +3775,13 @@ extension TourTableScene: RulesLabHost {
 
     func rulesLabAct(_ action: String) {
         switch action {
+        case "skipToVenus": modes.debugSkip(to: "venus")
+        case "skipToMars": modes.debugSkip(to: "mars")
         case "skipToMoon": modes.debugSkip(to: "moon")
+        case "skipToSaturn": modes.debugSkip(to: "saturn")
+        case "skipToUranus": modes.debugSkip(to: "uranus")
+        case "skipToSun": modes.debugSkip(to: "sun")
+        case "lightPluto": modes.debugLightPluto()
         default: print("RULES unknown act \(action)")
         }
     }

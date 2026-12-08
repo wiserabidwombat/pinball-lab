@@ -2988,6 +2988,17 @@ extension LmpTableScene: RulesLabHost {
                           .assertFlag("lucky", true), .assertScoreDelta(1000)],
             "loft": [.markScore, .shot("ramp"), .expect("UP TO THE LOFT"),
                      .shot("windowSeat"), .expect("WINDOW SEAT"), .assertScoreDelta(1000)],
+            "requests": [.markScore, .assertMultiplier(1),
+                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"), .assertMultiplier(2),
+                         .act("reqChat"), .shot("ramp"), .expect("THANK YOU!"), .assertMultiplier(3),
+                         .act("reqTea"), .shot("ramp"), .expect("UP TO THE LOFT"),
+                         .shot("kettle"), .expect("THANK YOU!"), .assertMultiplier(4),
+                         .act("reqBook"), .shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
+                         .shot("leftLoop"), .expect("THANK YOU!"), .assertMultiplier(5), .assertScoreDelta(5000)],
+            "rushAndFestival": [.act("startRush"), .expect("THE EVENING RUSH"),
+                                .act("startFestival"), .expect("THE WHOLE VILLAGE IS HERE")],
+            "armchair": [.act("equipArmchair"), .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"),
+                         .assertMultiplier(2), .drain, .wait(1.0), .assertMultiplier(2)],
             "savesAndTilt": [.wait(0.4), .act("equipClock"), .plunge(0.6), .wait(0.4), .drain, .expect("SAVED"),
                              .wait(1.2), .shot("leftLoop"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -3107,6 +3118,20 @@ extension LmpTableScene: RulesLabHost {
         case "equipClock":
             cozy.insert(.clock)
             ballSaveArmed = true
+        case "equipArmchair":
+            cozy.insert(.armchair)
+        case "reqBook":
+            request = LmpRequest(regular: LmpRegulars.all[0], kind: .book, line: "RulesLab")
+        case "reqTea":
+            request = LmpRequest(regular: LmpRegulars.all[1], kind: .tea, line: "RulesLab")
+        case "reqFavor":
+            request = LmpRequest(regular: LmpRegulars.all[2], kind: .favor, line: "RulesLab")
+        case "reqChat":
+            request = LmpRequest(regular: LmpRegulars.all[3], kind: .chat, line: "RulesLab")
+        case "startRush":
+            startRush()
+        case "startFestival":
+            startFestival()
         default:
             print("RULES unknown act \(action)")
         }

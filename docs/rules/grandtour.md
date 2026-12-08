@@ -25,7 +25,7 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Skill Shots
 
-- **[GT-SKL-01]** *ORBT / STAR Top Lane Skill Shot* — Plunging into the lit top lane awards the skill shot and advances the lane bank. `covers: untested`
+- **[GT-SKL-01]** *ORBT / STAR Top Lane Skill Shot* — Plunging into the lit top lane awards the skill shot and advances the lane bank. `covers: orbt`
 
 ## Core Progression & Modes
 
@@ -33,11 +33,11 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 - **[GT-PRG-02]** *Samples Open Rover* — Dropping all 3 `sample0`–`sample2` targets completes the bank (`SAMPLES COLLECTED · ROVER OPEN`) and lights the Rover scoop (2,000 / 15,000 home). `covers: samples`
 - **[GT-PRG-03]** *R-O-C-K-E-T Word* — Spelling all 6 letters (`roc0`–`roc2`, `ketK`, `ketE`, `ketT`) awards 10,000 and advances rocket perks. `covers: rocketWord`
 - **[GT-MOD-01]** *Mercury Dash* — 30 s: one shot lit on left (`leftOrbit`/`moon`) and one on right (`saturn`/`rightOrbit`); make both to visit Mercury (25,000/shot + 250,000 × tour). `covers: mercury`
-- **[GT-MOD-02]** *Venus Veil* — 40 s: 3 hidden shots; each R-O-C-K-E-T hit reveals one; make all 3 revealed shots to visit Venus. `covers: untested`
-- **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets, then shoot the Rover hole to visit Mars. `covers: untested`
+- **[GT-MOD-02]** *Venus Veil* — 40 s: 3 hidden shots; each R-O-C-K-E-T hit reveals one; make all 3 revealed shots to visit Venus. `covers: venusAndMars`
+- **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets, then shoot the Rover hole to visit Mars. `covers: venusAndMars`
 - **[GT-MOD-04]** *Jupiter Storm* — 40 s: build 40 spinner spins, then make either `moon` or `saturn` ramp to visit Jupiter. `covers: untested`
-- **[GT-MOD-05]** *Ring Runner (Saturn)* — 45 s: make 3 `saturn` ramps, each within 8 s of the previous one (chain resets to 0 if the 8 s window expires). `covers: untested`
-- **[GT-MOD-06]** *Uranus Roll* — 40 s: make 5 lit shots with the active side alternating between left (`leftOrbit`/`moon`) and right (`saturn`/`rightOrbit`) after each make. `covers: untested`
+- **[GT-MOD-05]** *Ring Runner (Saturn)* — 45 s: make 3 `saturn` ramps, each within 8 s of the previous one (chain resets to 0 if the 8 s window expires). `covers: saturnAndUranus`
+- **[GT-MOD-06]** *Uranus Roll* — 40 s: make 5 lit shots with the active side alternating between left (`leftOrbit`/`moon`) and right (`saturn`/`rightOrbit`) after each make. `covers: saturnAndUranus`
 - **[GT-MOD-07]** *Neptune Deep* — 50 s: build 60 spinner spins, then score 10 `bumper` hits to visit Neptune. `covers: untested`
 - **[GT-MOD-08]** *Stop Timeout / Drain Retry* — Letting a stop's timer expire or draining ends the stop unvisited and keeps it queued for the next Mission Control. `covers: untested`
 
@@ -47,8 +47,8 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Wizard Mode
 
-- **[GT-WIZ-01]** *Sun Slingshot (3-Ball Multiball)* — 60 s: make all 4 floor jackpots (`leftOrbit`, `moon`, `saturn`, `rightOrbit` at 250,000 × tour each) to drop the blast door and light the 1,000,000 × tour Super Jackpot at Mission Control, completing the tour. `covers: untested`
-- **[GT-WIZ-02]** *Hidden Bonus Stop: Pluto* — Completing a tour lights Pluto at the next Mission Control for that ball only: both orbits, then `saturn` in 30 s for a one-off 2,500,000 award (lost on drain if unplayed). `covers: untested`
+- **[GT-WIZ-01]** *Sun Slingshot (3-Ball Multiball)* — 60 s: make all 4 floor jackpots (`leftOrbit`, `moon`, `saturn`, `rightOrbit` at 250,000 × tour each) to drop the blast door and light the 1,000,000 × tour Super Jackpot at Mission Control, completing the tour. `covers: sun`
+- **[GT-WIZ-02]** *Hidden Bonus Stop: Pluto* — Completing a tour lights Pluto at the next Mission Control for that ball only: both orbits, then `saturn` in 30 s for a one-off 2,500,000 award (lost on drain if unplayed). `covers: sun,pluto`
 
 ## Saves, Extras & Specials
 
@@ -57,6 +57,6 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Bonus, Multipliers & Tilt
 
-- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing top lanes raises playfield multiplier up to 6X; chaining shots awards 10,000–50,000 combos. `covers: untested`
+- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing top lanes raises playfield multiplier up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt`
 - **[GT-BON-02]** *End-of-Ball Bonus* — Tallies `25,000 × planets visited + 1,000 × ramp/orbit shots this ball` × multiplier. `covers: untested`
 - **[GT-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and forfeits end-of-ball bonus. `covers: savesAndTilt`

@@ -1981,6 +1981,17 @@ extension NlTableScene: RulesLabHost {
             "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
                        .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
                        .assertScoreDelta(1)],
+            "switchyard": [.act("goSwitchyard"), .wait(0.6),
+                           .shot("switchLeft"), .expect("event:switchLeft"),
+                           .shot("ramp"), .expect("event:ramp")],
+            "core": [.act("goCore"), .expect("event:core"), .wait(0.6), .markScore,
+                     .shot("core"), .expect("event:coreHit"),
+                     .shot("core"), .expect("event:coreHit"),
+                     .shot("core"), .expect("event:coreBreach"),
+                     .assertScoreDelta(500_000)],
+            "kickback": [.wait(0.6), .assertFlag("kickbackLit", true),
+                         .shot("leftOutlane"), .expect("event:kickback"),
+                         .assertFlag("kickbackLit", false)],
             "tiltAndDrain": [.wait(0.6), .shot("block1"), .expect("event:block1"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
                              .expect("TILT"), .assertFlag("tilted", true)],
@@ -2000,6 +2011,7 @@ extension NlTableScene: RulesLabHost {
     var rulesLabFlags: Set<String> {
         var f: Set<String> = []
         if balls.count > 1 { f.insert("multiball") }
+        if floor?.kickbackLit == true { f.insert("kickbackLit") }
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
         return f
@@ -2052,6 +2064,15 @@ extension NlTableScene: RulesLabHost {
         case "uplink":
             let c = NlVaultRoom.uplink
             return (CGPoint(x: c.x, y: c.y - 60), CGVector(dx: 0, dy: 700))
+        case "switchLeft":
+            return (CGPoint(x: 214, y: 540), CGVector(dx: 0, dy: 1400))
+        case "ramp":
+            return (CGPoint(x: 300, y: 520), CGVector(dx: 0, dy: 1600))
+        case "core":
+            return (CGPoint(x: 300, y: 728), CGVector(dx: 0, dy: 1200))
+        case "leftOutlane":
+            return (CGPoint(x: NlTableLayout.kickFromLeft.x, y: NlTableLayout.outlaneTriggerY + 30),
+                    CGVector(dx: 0, dy: -600))
         default: return nil
         }
     }
@@ -2081,7 +2102,20 @@ extension NlTableScene: RulesLabHost {
     }
 
     func rulesLabAct(_ action: String) {
-        print("RULES unknown act \(action)")
+        switch action {
+        case "goSwitchyard":
+            if let idx = floors.firstIndex(where: { $0.room is NlSwitchyardRoom }) {
+                removeAllBalls()
+                arrive(.fromBelow, on: idx, newBall: false)
+            }
+        case "goCore":
+            if let idx = floors.firstIndex(where: { $0.room is NlCoreRoom }) {
+                removeAllBalls()
+                arrive(.fromBelow, on: idx, newBall: false)
+            }
+        default:
+            print("RULES unknown act \(action)")
+        }
     }
 }
 #endif

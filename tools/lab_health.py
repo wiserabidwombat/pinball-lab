@@ -26,6 +26,7 @@ def log(msg):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import playlab_report as R  # noqa: E402
+import rules_doc as RD  # noqa: E402
 
 ACCEPTED = os.path.join(ROOT, "tools", "lab_accepted")
 SKILLS = ["beginner", "intermediate", "advanced", "expert"]
@@ -249,6 +250,25 @@ def compare(now, old):
             out.append(("FAIL", msg))
         else:
             out.append(("OK", f"rules lab: {r.get('pass', 0)} passed, 0 failed{script_note}"))
+    rd, rdo = now.get("rules_doc"), (old or {}).get("rules_doc")
+    if rd:
+        drift = []
+        if rd.get("broken_refs"):
+            drift.append("broken covers: " + ", ".join(rd["broken_refs"][:4]))
+        if rd.get("dup_ids"):
+            drift.append("duplicate IDs: " + ", ".join(rd["dup_ids"][:4]))
+        if rd.get("missing_sections"):
+            drift.append("missing sections: " + ", ".join(rd["missing_sections"][:4]))
+        if drift:
+            out.append(("FAIL", "rulesheet drift: " + "; ".join(drift)))
+        else:
+            cov_msg = f"rulesheet coverage: {rd['passing']}/{rd['total']} rules live-passing ({rd['pct']:.0f}%)"
+            if rd["passing"] < rd["covered"]:
+                out.append(("WARN", f"{cov_msg} ({rd['covered'] - rd['passing']} covered rule(s) not passing)"))
+            elif rdo and rd["passing"] < rdo.get("passing", 0):
+                out.append(("WARN", f"{cov_msg} (dropped from {rdo['passing']}/{rdo['total']})"))
+            else:
+                out.append(("OK", cov_msg))
     return out
 
 
@@ -354,6 +374,26 @@ def run_table(table, steps, args, env, games, prefix=""):
         done = any(l.startswith("RULES DONE ") for l in out.splitlines())
         summary["rules"] = {"script": rules_env["RULES_SCRIPT"], "pass": passes, "fail": len(fails),
                             "done": done, "scripts": scripts, "failures": fails}
+        md_path = os.path.join(RD.RULES_DIR, f"{table}.md")
+        if os.path.isfile(md_path):
+            a = RD.audit_file(md_path)
+            passing = 0
+            for rule in a["rules"]:
+                if not rule["covers"]:
+                    continue
+                known = [scripts[s] for s in rule["covers"] if s in scripts]
+                if known and all(k.get("fail", 0) == 0 for k in known):
+                    passing += 1
+            summary["rules_doc"] = {
+                "total": a["total"],
+                "covered": a["covered"],
+                "passing": passing,
+                "untested": a["untested"],
+                "pct": round(100.0 * passing / a["total"], 1) if a["total"] else 0.0,
+                "broken_refs": [f"{rid}:{','.join(miss)}" for rid, miss in a["broken_refs"]],
+                "dup_ids": a["dup_ids"],
+                "missing_sections": a["missing_sections"],
+            }
     summary["table_name"] = name
     summary["minutes"] = round((time.time() - t_start) / 60, 1)
     path = os.path.join(ROOT, "ShotLab", f"health-{table}-{summary['date']}.json")
@@ -439,6 +479,7 @@ def main():
                     help="parallel Simulator workers for multi-table runs (auto-clones DEVICE as needed)")
     ap.add_argument("--gui", action="store_true", help="render Metal frames (FAST=N) instead of zero-render HEADLESS=1")
     ap.add_argument("--rules-script", default="all", help="RulesLab script(s) to run (default: all)")
+    ap.add_argument("--sync-rules", action="store_true", help="refresh docs/rules/README.md coverage table after rules run")
     ap.add_argument("--compare", nargs=2, metavar=("NOW", "ACCEPTED"), help="compare two saved summaries; no run")
     args = ap.parse_args()
     if args.compare:
@@ -507,6 +548,8 @@ def main():
             warns = sum(1 for lv, _ in checks if lv == "WARN")
             status = "FAILED" if fails else "WARN" if warns else "PASSED"
             print(f"  {label:20} {status:6}  ({fails} failed, {warns} warnings, {mins} min)")
+    if (args.sync_rules or args.accept) and "rules" in steps:
+        RD.sync_readme(RD.load_all())
     sys.exit(1 if any(r[0] != 0 for r in results) else 0)
 
 

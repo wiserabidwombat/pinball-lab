@@ -1,11 +1,11 @@
 {
  "table": "lamplight",
- "date": "2026-12-07T19-04-40Z",
+ "date": "2026-12-08T14-56-43Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 10,
+  "stuck": 11,
   "moving": 2,
   "freed": 0,
   "spots": [
@@ -17,18 +17,24 @@
    ],
    [
     246,
-    997,
+    996,
     1,
-    10
+    9
    ],
    [
     570,
     50,
     1,
     25
+   ],
+   [
+    142,
+    894,
+    1,
+    20
    ]
   ],
-  "file": "shotlab-the-lamplight-scatter-2026-12-07T19-05-59Z.json"
+  "file": "shotlab-the-lamplight-scatter-2026-12-08T14-56-53Z-p15113.json"
  },
  "windows": {
   "trials": 288,
@@ -104,49 +110,49 @@
    "left": 4,
    "right": 4
   },
-  "file": "shotlab-the-lamplight-2026-12-07T19-09-55Z.json"
+  "file": "shotlab-the-lamplight-2026-12-08T14-57-04Z-p15523.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 0.68,
-  "lo": 0.44,
-  "hi": 0.98,
+  "drains_per_min": 0.87,
+  "lo": 0.61,
+  "hi": 1.15,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 0.77,
-    "lo": 0.2,
-    "hi": 2.12,
-    "seconds_per_ball": 91,
-    "verdict": "in range",
-    "median_score": 197235.0
+    "drains_per_min": 1.44,
+    "lo": 0.44,
+    "hi": 2.43,
+    "seconds_per_ball": 56,
+    "verdict": "short",
+    "median_score": 177325.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.44,
-    "lo": 0.11,
-    "hi": 0.76,
-    "seconds_per_ball": 360,
+    "drains_per_min": 0.88,
+    "lo": 0.42,
+    "hi": 1.33,
+    "seconds_per_ball": 320,
     "verdict": "long",
-    "median_score": 865800.0
+    "median_score": 634065.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 0.5,
-    "lo": 0.15,
-    "hi": 0.85,
-    "seconds_per_ball": 200,
-    "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
-    "median_score": 479380.0
+    "drains_per_min": 0.62,
+    "lo": 0.24,
+    "hi": 1.01,
+    "seconds_per_ball": 240,
+    "verdict": "in range",
+    "median_score": 484215.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.25,
-    "lo": 0.57,
-    "hi": 1.92,
-    "seconds_per_ball": 104,
-    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 365625.0
+    "drains_per_min": 0.94,
+    "lo": 0.36,
+    "hi": 1.89,
+    "seconds_per_ball": 146,
+    "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
+    "median_score": 645740.0
    }
   },
   "incidents": [],
@@ -169,7 +175,6 @@
   "reached": [
    "bonus3x",
    "cat",
-   "catGift",
    "find",
    "fireplace",
    "fireplaceOpen",
@@ -182,62 +187,99 @@
    "windowSeat"
   ],
   "unreached": [
+   "catGift",
    "festival"
   ],
   "aims": {
    "bookTarget": [
-    40,
-    33
+    63,
+    51
    ],
    "fireplace": [
-    5,
-    4
-   ],
-   "kettle": [
-    32,
-    12
-   ],
-   "leftLoop": [
-    12,
+    9,
     8
    ],
-   "ramp": [
-    16,
-    12
+   "kettle": [
+    40,
+    21
    ],
-   "windowSeat": [
-    102,
-    100
+   "leftLoop": [
+    14,
+    11
    ],
    "mail": [
+    24,
+    10
+   ],
+   "ramp": [
     18,
-    4
+    14
    ],
    "rightLoop": [
-    3,
-    2
+    6,
+    4
+   ],
+   "windowSeat": [
+    85,
+    77
    ]
   },
   "intent": {
-   "goal": 97,
-   "ignored": 1,
-   "lit": 31,
-   "upperFlipper": 83,
-   "wrongFlipper": 7,
-   "nothingLit": 1,
-   "feeder": 8
+   "goal": 134,
+   "ignored": 2,
+   "lit": 34,
+   "upperFlipper": 67,
+   "wrongFlipper": 4,
+   "feeder": 16,
+   "nothingLit": 2
   },
   "flags": [
+   "objective 'catGift' was never reached by an advanced or expert robot",
    "objective 'festival' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-the-lamplight-2026-12-07T19-10-18Z.json"
+  "file": "playlab-the-lamplight-2026-12-08T14-57-08Z-p15993.json"
  },
  "rules": {
-  "pass": 11,
+  "script": "all",
+  "pass": 40,
   "fail": 0,
   "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 11,
+    "fail": 0
+   },
+   "armchair": {
+    "pass": 3,
+    "fail": 0
+   },
+   "fireplace": {
+    "pass": 3,
+    "fail": 0
+   },
+   "loft": {
+    "pass": 3,
+    "fail": 0
+   },
+   "loopCombo": {
+    "pass": 4,
+    "fail": 0
+   },
+   "requests": {
+    "pass": 11,
+    "fail": 0
+   },
+   "rushAndFestival": {
+    "pass": 2,
+    "fail": 0
+   },
+   "savesAndTilt": {
+    "pass": 3,
+    "fail": 0
+   }
+  },
   "failures": []
  },
  "table_name": "The Lamplight",
- "minutes": 19.1
+ "minutes": 1.2
 }

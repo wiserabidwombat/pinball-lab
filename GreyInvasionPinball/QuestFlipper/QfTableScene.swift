@@ -2184,6 +2184,38 @@ final class QfTableScene: SKScene, RendererHostedScene {
         }
     }
 
+    /// High-speed cabinet containment: if a 3,000+ pt/s shot tunnels through the 0-thickness outerWall edge chain
+    /// (e.g. upper-right arch at ~3,200 pt/s), reflect it cleanly back inside the cabinet.
+    private static let outerCabinetPolygon: [CGPoint] = QfForestLayout.outerWall + [QfForestLayout.outerWall[0]]
+    private func keepInsideOuterWall(_ ball: QfBall) {
+        let p = ball.position
+        guard p.y > 120, p.x < 40 || p.x > 560 || p.y > 1130 else { return }
+        guard !Self.inside(p, Self.outerCabinetPolygon) else { return }
+        let wall = QfForestLayout.outerWall
+        var best = CGFloat.greatestFiniteMagnitude
+        var q = p
+        for i in 0..<(wall.count - 1) {
+            let a = wall[i], b = wall[i + 1]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / max(dx * dx + dy * dy, 0.001)))
+            let c = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
+            let d = hypot(p.x - c.x, p.y - c.y)
+            if d < best { best = d; q = c }
+        }
+        let len = max(best, 0.001)
+        let n = CGVector(dx: (q.x - p.x) / len, dy: (q.y - p.y) / len)           // inward (outside → edge)
+        let r = QfTableLayout.ballRadius + 0.5
+        ball.position = CGPoint(x: q.x + n.dx * r, y: q.y + n.dy * r)
+        if let body = ball.physicsBody {
+            let v = body.velocity
+            let vn = v.dx * n.dx + v.dy * n.dy
+            if vn < 0 {
+                let bounce: CGFloat = 1 + QfTableLayout.railRestitution
+                body.velocity = CGVector(dx: v.dx - bounce * vn * n.dx, dy: v.dy - bounce * vn * n.dy)
+            }
+        }
+    }
+
     /// Which side of the launch gate's line a point is on (> 0 = above it, the playfield side).
     private static func aboveLaunchGate(_ p: CGPoint) -> Bool {
         let (a, b) = QfForestLayout.launchGate
@@ -2216,6 +2248,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 rightFlipper.solveSwing(ball, ballRadius: r)
                 upperFlipper.solveSwing(ball, ballRadius: r)
                 keepOutOfSolids(ball)
+                keepInsideOuterWall(ball)
                 let v = body.velocity
                 let speed = hypot(v.dx, v.dy)
                 if speed > QfTableLayout.maxBallSpeed {

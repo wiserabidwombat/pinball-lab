@@ -1,6 +1,6 @@
 {
  "table": "monsoon",
- "date": "2026-12-07T19-40-03Z",
+ "date": "2026-12-08T14-56-43Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -28,7 +28,7 @@
     7
    ]
   ],
-  "file": "shotlab-monsoon-scatter-2026-12-07T19-41-06Z.json"
+  "file": "shotlab-monsoon-scatter-2026-12-08T14-57-00Z-p15465.json"
  },
  "windows": {
   "trials": 288,
@@ -86,17 +86,17 @@
     }
    },
    "upper": {
-    "lane": {
-     "trials": 16,
-     "mid": 0.421,
-     "lo": 0.358,
-     "hi": 0.517
-    },
     "arroyo": {
-     "trials": 1,
+     "trials": 5,
      "mid": 0.367,
-     "lo": 0.367,
-     "hi": 0.367
+     "lo": 0.35,
+     "hi": 0.542
+    },
+    "lane": {
+     "trials": 17,
+     "mid": 0.425,
+     "lo": 0.358,
+     "hi": 0.533
     },
     "standup": {
      "trials": 4,
@@ -110,49 +110,49 @@
    "left": 2,
    "right": 2
   },
-  "file": "shotlab-monsoon-2026-12-07T19-45-27Z.json"
+  "file": "shotlab-monsoon-2026-12-08T14-57-12Z-p15877.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 0.71,
-  "lo": 0.46,
-  "hi": 1.04,
+  "drains_per_min": 1.2,
+  "lo": 0.89,
+  "hi": 1.56,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.48,
-    "lo": 0.61,
-    "hi": 2.36,
-    "seconds_per_ball": 74,
+    "drains_per_min": 1.37,
+    "lo": 0.56,
+    "hi": 2.17,
+    "seconds_per_ball": 80,
     "verdict": "long",
-    "median_score": 337560.0
+    "median_score": 442840.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 0.51,
-    "lo": 0.13,
-    "hi": 0.89,
-    "seconds_per_ball": 178,
-    "verdict": "long",
-    "median_score": 1419385.0
+    "drains_per_min": 1.46,
+    "lo": 0.6,
+    "hi": 2.32,
+    "seconds_per_ball": 75,
+    "verdict": "in range",
+    "median_score": 693895.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 0.56,
-    "lo": 0.11,
-    "hi": 1.43,
-    "seconds_per_ball": 268,
+    "drains_per_min": 1.33,
+    "lo": 0.75,
+    "hi": 1.91,
+    "seconds_per_ball": 150,
     "verdict": "in range",
-    "median_score": 844180.0
+    "median_score": 4189460.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 0.62,
-    "lo": 0.24,
-    "hi": 1.01,
-    "seconds_per_ball": 160,
+    "drains_per_min": 0.86,
+    "lo": 0.39,
+    "hi": 1.33,
+    "seconds_per_ball": 151,
     "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 893585.0
+    "median_score": 1889515.0
    }
   },
   "incidents": [],
@@ -181,6 +181,7 @@
   ],
   "reached": [
    "arroyoPainted",
+   "bloom",
    "captiveTop",
    "desertPainted",
    "helix",
@@ -190,74 +191,97 @@
    "monsoon",
    "monsoonLit",
    "multiplier",
+   "newSketch",
    "outlaneSave",
+   "paintingFinished",
    "saguarosPainted",
    "skillShot",
    "skyPainted",
+   "superJackpot",
+   "superbloom",
+   "superbloomLit",
    "wildflower"
   ],
-  "unreached": [
-   "superbloomLit",
-   "superbloom",
-   "bloom",
-   "superJackpot",
-   "paintingFinished",
-   "newSketch"
-  ],
+  "unreached": [],
   "aims": {
+   "captiveTop": [
+    23,
+    9
+   ],
+   "lane": [
+    114,
+    39
+   ],
+   "mesaRamp": [
+    73,
+    36
+   ],
+   "orbit": [
+    72,
+    44
+   ],
+   "standup": [
+    43,
+    30
+   ],
    "arroyo": [
     3,
     3
    ],
-   "captiveTop": [
-    17,
-    10
-   ],
-   "lane": [
-    72,
-    39
-   ],
-   "mesaRamp": [
-    46,
-    16
-   ],
-   "orbit": [
-    41,
-    33
-   ],
    "skillShot": [
     9,
     4
-   ],
-   "standup": [
-    14,
-    12
    ]
   },
   "intent": {
-   "goal": 109,
-   "lit": 7,
-   "upperFlipper": 40,
-   "nothingLit": 33,
-   "wrongFlipper": 4
+   "goal": 203,
+   "lit": 9,
+   "upperFlipper": 102,
+   "wrongFlipper": 4,
+   "nothingLit": 10
   },
   "flags": [
-   "no 60 Hz window in the Shot Lab for captiveTop from the right flipper (the robot doesn't aim at them on that pass)",
-   "objective 'superbloomLit' was never reached by an advanced or expert robot",
-   "objective 'superbloom' was never reached by an advanced or expert robot",
-   "objective 'bloom' was never reached by an advanced or expert robot",
-   "objective 'superJackpot' was never reached by an advanced or expert robot",
-   "objective 'paintingFinished' was never reached by an advanced or expert robot",
-   "objective 'newSketch' was never reached by an advanced or expert robot"
+   "no 60 Hz window in the Shot Lab for captiveTop from the right flipper (the robot doesn't aim at them on that pass)"
   ],
-  "file": "playlab-monsoon-2026-12-07T19-45-55Z.json"
+  "file": "playlab-monsoon-2026-12-08T14-57-16Z-p16307.json"
  },
  "rules": {
-  "pass": 11,
+  "script": "all",
+  "pass": 38,
   "fail": 0,
   "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 11,
+    "fail": 0
+   },
+   "dustStorm": {
+    "pass": 1,
+    "fail": 0
+   },
+   "lanesAndBanks": {
+    "pass": 6,
+    "fail": 0
+   },
+   "monsoon": {
+    "pass": 6,
+    "fail": 0
+   },
+   "savesAndTilt": {
+    "pass": 3,
+    "fail": 0
+   },
+   "skillAndKickback": {
+    "pass": 5,
+    "fail": 0
+   },
+   "superbloom": {
+    "pass": 6,
+    "fail": 0
+   }
+  },
   "failures": []
  },
  "table_name": "Monsoon",
- "minutes": 18.3
+ "minutes": 1.3
 }

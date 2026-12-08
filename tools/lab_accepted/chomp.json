@@ -1,6 +1,6 @@
 {
  "table": "chomp",
- "date": "2026-12-07T20-14-48Z",
+ "date": "2026-12-08T14-57-53Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -9,7 +9,7 @@
   "moving": 0,
   "freed": 0,
   "spots": [],
-  "file": "shotlab-chomp-scatter-2026-12-07T20-15-48Z.json"
+  "file": "shotlab-chomp-scatter-2026-12-08T14-57-58Z-p17197.json"
  },
  "windows": {
   "trials": 421,
@@ -134,49 +134,49 @@
    "right": 16,
    "pier": 35
   },
-  "file": "shotlab-chomp-2026-12-07T20-21-31Z.json"
+  "file": "shotlab-chomp-2026-12-08T14-58-15Z-p17494.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 2.87,
-  "lo": 2.04,
-  "hi": 3.7,
+  "drains_per_min": 2.14,
+  "lo": 1.44,
+  "hi": 3.01,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 4.7,
-    "lo": 1.63,
-    "hi": 7.76,
-    "seconds_per_ball": 19,
-    "verdict": "short",
-    "median_score": 16945000.0
+    "drains_per_min": 3.04,
+    "lo": 0.93,
+    "hi": 5.14,
+    "seconds_per_ball": 26,
+    "verdict": "in range",
+    "median_score": 39820000.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 2.64,
-    "lo": 1.0,
-    "hi": 4.28,
-    "seconds_per_ball": 38,
+    "drains_per_min": 3.09,
+    "lo": 1.07,
+    "hi": 5.1,
+    "seconds_per_ball": 29,
     "verdict": "short",
-    "median_score": 32702500.0
+    "median_score": 32495000.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 2.43,
-    "lo": 1.16,
-    "hi": 3.71,
-    "seconds_per_ball": 58,
+    "drains_per_min": 1.94,
+    "lo": 0.59,
+    "hi": 3.28,
+    "seconds_per_ball": 41,
     "verdict": "short",
-    "median_score": 90555000.0
+    "median_score": 64265000.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 2.84,
-    "lo": 1.29,
-    "hi": 4.38,
-    "seconds_per_ball": 46,
+    "drains_per_min": 1.53,
+    "lo": 0.63,
+    "hi": 2.44,
+    "seconds_per_ball": 72,
     "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 75070000.0
+    "median_score": 129292500.0
    }
   },
   "incidents": [],
@@ -231,6 +231,7 @@
    "wizardComplete"
   ],
   "reached": [
+   "addABall",
    "ballSaved",
    "boat",
    "buoy",
@@ -247,6 +248,8 @@
    "innerTubeLit",
    "kmbStarted",
    "leftLoop",
+   "meltdownStarted",
+   "readyFlamingo",
    "reel",
    "rightRamp",
    "sharkTowerSet",
@@ -262,12 +265,9 @@
    "skillShot3",
    "cameoJackpot",
    "cameoBackup",
-   "meltdownStarted",
    "beachClosed",
    "extraBall",
    "kmbJackpot",
-   "addABall",
-   "readyFlamingo",
    "kmbSuper",
    "taxiStarted",
    "taxiJackpot",
@@ -283,35 +283,39 @@
    "wizardComplete"
   ],
   "aims": {
-   "boat": [
-    13,
-    5
-   ],
-   "centerRamp": [
-    21,
-    7
-   ],
    "chumBucket": [
-    22,
-    12
+    24,
+    14
    ],
    "rightRamp": [
-    3,
-    3
+    14,
+    5
    ],
    "skillShot": [
-    17,
-    17
+    15,
+    15
+   ],
+   "boat": [
+    26,
+    13
+   ],
+   "centerRamp": [
+    8,
+    5
    ],
    "fishPhone": [
     5,
-    2
+    4
+   ],
+   "harpoonGate": [
+    2,
+    1
    ]
   },
   "intent": {
-   "goal": 37,
-   "ignored": 1,
-   "lit": 26
+   "goal": 46,
+   "lit": 31,
+   "feeder": 2
   },
   "flags": [
    "objective 'innerTubeSave' was never reached by an advanced or expert robot",
@@ -320,12 +324,9 @@
    "objective 'skillShot3' was never reached by an advanced or expert robot",
    "objective 'cameoJackpot' was never reached by an advanced or expert robot",
    "objective 'cameoBackup' was never reached by an advanced or expert robot",
-   "objective 'meltdownStarted' was never reached by an advanced or expert robot",
    "objective 'beachClosed' was never reached by an advanced or expert robot",
    "objective 'extraBall' was never reached by an advanced or expert robot",
    "objective 'kmbJackpot' was never reached by an advanced or expert robot",
-   "objective 'addABall' was never reached by an advanced or expert robot",
-   "objective 'readyFlamingo' was never reached by an advanced or expert robot",
    "objective 'kmbSuper' was never reached by an advanced or expert robot",
    "objective 'taxiStarted' was never reached by an advanced or expert robot",
    "objective 'taxiJackpot' was never reached by an advanced or expert robot",
@@ -340,14 +341,69 @@
    "objective 'wizardHurryUp' was never reached by an advanced or expert robot",
    "objective 'wizardComplete' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-chomp-2026-12-07T20-21-58Z.json"
+  "file": "playlab-chomp-2026-12-08T14-58-20Z-p18006.json"
  },
  "rules": {
-  "pass": 17,
+  "script": "all",
+  "pass": 113,
   "fail": 0,
   "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 17,
+    "fail": 0
+   },
+   "cameo": {
+    "pass": 3,
+    "fail": 0
+   },
+   "celebration": {
+    "pass": 8,
+    "fail": 0
+   },
+   "chumming": {
+    "pass": 4,
+    "fail": 0
+   },
+   "hunt": {
+    "pass": 21,
+    "fail": 0
+   },
+   "innerTubeAndTilt": {
+    "pass": 6,
+    "fail": 0
+   },
+   "kmb": {
+    "pass": 6,
+    "fail": 0
+   },
+   "knots": {
+    "pass": 11,
+    "fail": 0
+   },
+   "search": {
+    "pass": 4,
+    "fail": 0
+   },
+   "skillShots": {
+    "pass": 3,
+    "fail": 0
+   },
+   "taxi": {
+    "pass": 4,
+    "fail": 0
+   },
+   "victoryAndBonus": {
+    "pass": 3,
+    "fail": 0
+   },
+   "wizard": {
+    "pass": 23,
+    "fail": 0
+   }
+  },
   "failures": []
  },
  "table_name": "Chomp",
- "minutes": 11.6
+ "minutes": 1.2
 }

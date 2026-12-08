@@ -1,6 +1,6 @@
 {
  "table": "cthulhu",
- "date": "2026-12-07T19-23-44Z",
+ "date": "2026-12-08T14-56-43Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -22,7 +22,7 @@
     25
    ]
   ],
-  "file": "shotlab-cthulhu-rising-scatter-2026-12-07T19-24-50Z.json"
+  "file": "shotlab-cthulhu-rising-scatter-2026-12-08T14-57-00Z-p15454.json"
  },
  "windows": {
   "trials": 288,
@@ -87,13 +87,13 @@
    },
    "upper": {
     "lagoon": {
-     "trials": 36,
+     "trials": 34,
      "mid": 0.358,
      "lo": 0.292,
-     "hi": 0.533
+     "hi": 0.475
     },
     "lane": {
-     "trials": 11,
+     "trials": 12,
      "mid": 0.442,
      "lo": 0.417,
      "hi": 0.533
@@ -110,49 +110,49 @@
    "left": 2,
    "right": 2
   },
-  "file": "shotlab-cthulhu-rising-2026-12-07T19-28-47Z.json"
+  "file": "shotlab-cthulhu-rising-2026-12-08T14-57-09Z-p15772.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.36,
-  "lo": 0.99,
-  "hi": 1.72,
+  "drains_per_min": 1.37,
+  "lo": 0.97,
+  "hi": 1.77,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.93,
-    "lo": 0.5,
-    "hi": 3.35,
-    "seconds_per_ball": 36,
+    "drains_per_min": 1.67,
+    "lo": 0.43,
+    "hi": 2.91,
+    "seconds_per_ball": 42,
     "verdict": "in range",
-    "median_score": 153035.0
+    "median_score": 104730.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 1.26,
-    "lo": 0.33,
-    "hi": 2.2,
-    "seconds_per_ball": 56,
-    "verdict": "short",
-    "median_score": 266415.0
+    "drains_per_min": 1.16,
+    "lo": 0.3,
+    "hi": 2.01,
+    "seconds_per_ball": 60,
+    "verdict": "in range",
+    "median_score": 274850.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 1.06,
-    "lo": 0.56,
-    "hi": 1.57,
-    "seconds_per_ball": 360,
-    "verdict": "long",
-    "median_score": 52350400.0
+    "drains_per_min": 1.26,
+    "lo": 0.62,
+    "hi": 1.9,
+    "seconds_per_ball": 119,
+    "verdict": "short",
+    "median_score": 9740100.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.56,
-    "lo": 0.95,
-    "hi": 2.17,
-    "seconds_per_ball": 200,
+    "drains_per_min": 1.48,
+    "lo": 0.78,
+    "hi": 2.19,
+    "seconds_per_ball": 154,
     "verdict": "cap too low to tell (a ball can show at most ~192 s; raise CAP)",
-    "median_score": 23700790.0
+    "median_score": 10818460.0
    }
   },
   "incidents": [],
@@ -205,54 +205,87 @@
   "unreached": [],
   "aims": {
    "cthulhu": [
-    41,
-    20
+    33,
+    14
    ],
    "lagoon": [
-    85,
-    70
+    55,
+    52
    ],
    "library": [
-    82,
-    62
+    45,
+    39
    ],
    "orbit": [
-    84,
-    56
+    45,
+    30
    ],
    "rightRamp": [
-    89,
-    69
+    61,
+    43
    ],
    "sigil": [
-    43,
-    34
+    30,
+    21
    ],
    "skillShot": [
-    10,
-    3
+    6,
+    4
    ]
   },
   "intent": {
-   "goal": 347,
-   "upperFlipper": 63,
-   "wrongFlipper": 5,
-   "ignored": 4,
-   "nothingLit": 1,
-   "feeder": 4
+   "goal": 219,
+   "upperFlipper": 40,
+   "wrongFlipper": 2,
+   "feeder": 7,
+   "ignored": 1
   },
   "flags": [
-   "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)",
-   "shot 'skillShot' made 1/8 (12%) by experts"
+   "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)"
   ],
-  "file": "playlab-cthulhu-rising-2026-12-07T19-29-15Z.json"
+  "file": "playlab-cthulhu-rising-2026-12-08T14-57-14Z-p16198.json"
  },
  "rules": {
-  "pass": 12,
+  "script": "all",
+  "pass": 62,
   "fail": 0,
   "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 12,
+    "fail": 0
+   },
+   "awakening": {
+    "pass": 9,
+    "fail": 0
+   },
+   "lanesAndSigils": {
+    "pass": 8,
+    "fail": 0
+   },
+   "retriesAndEscapes": {
+    "pass": 8,
+    "fail": 0
+   },
+   "ritual": {
+    "pass": 8,
+    "fail": 0
+   },
+   "savesAndTilt": {
+    "pass": 3,
+    "fail": 0
+   },
+   "skillShot": {
+    "pass": 2,
+    "fail": 0
+   },
+   "tomes": {
+    "pass": 12,
+    "fail": 0
+   }
+  },
   "failures": []
  },
  "table_name": "Cthulhu Rising",
- "minutes": 16.3
+ "minutes": 0.9
 }

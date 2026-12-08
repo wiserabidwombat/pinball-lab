@@ -1,6 +1,6 @@
 {
  "table": "quest",
- "date": "2026-12-07T20-47-43Z",
+ "date": "2026-12-08T15-09-44Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
@@ -28,7 +28,7 @@
     19
    ]
   ],
-  "file": "shotlab-quest---flipper-scatter-2026-12-07T20-48-48Z.json"
+  "file": "shotlab-quest---flipper-scatter-2026-12-08T15-10-00Z-p24054.json"
  },
  "windows": {
   "trials": 375,
@@ -102,49 +102,49 @@
    "left": 46,
    "right": 46
   },
-  "file": "shotlab-quest---flipper-2026-12-07T20-54-13Z.json"
+  "file": "shotlab-quest---flipper-2026-12-08T15-10-15Z-p24171.json"
  },
  "play": {
   "games": 8,
-  "drains_per_min": 1.81,
-  "lo": 1.2,
-  "hi": 2.42,
+  "drains_per_min": 2.12,
+  "lo": 1.42,
+  "hi": 2.82,
   "skills": {
    "beginner": {
     "games": 2,
-    "drains_per_min": 1.4,
-    "lo": 0.53,
-    "hi": 2.26,
-    "seconds_per_ball": 44,
+    "drains_per_min": 2.44,
+    "lo": 1.06,
+    "hi": 3.82,
+    "seconds_per_ball": 25,
     "verdict": "in range",
-    "median_score": 87350.0
+    "median_score": 37390.0
    },
    "intermediate": {
     "games": 2,
-    "drains_per_min": 2.34,
-    "lo": 0.89,
-    "hi": 3.87,
-    "seconds_per_ball": 28,
+    "drains_per_min": 1.77,
+    "lo": 0.54,
+    "hi": 3.0,
+    "seconds_per_ball": 32,
     "verdict": "short, but 1 of 2 games hit the cap",
-    "median_score": 46690.0
+    "median_score": 46780.0
    },
    "advanced": {
     "games": 2,
-    "drains_per_min": 1.84,
-    "lo": 0.56,
-    "hi": 3.11,
-    "seconds_per_ball": 32,
+    "drains_per_min": 1.54,
+    "lo": 0.31,
+    "hi": 2.77,
+    "seconds_per_ball": 41,
     "verdict": "short, but 2 of 2 games hit the cap",
-    "median_score": 63605.0
+    "median_score": 61270.0
    },
    "expert": {
     "games": 2,
-    "drains_per_min": 1.99,
-    "lo": 0.4,
-    "hi": 3.58,
-    "seconds_per_ball": 30,
-    "verdict": "cap too low to tell (a ball can show at most ~160 s; raise CAP)",
-    "median_score": 44955.0
+    "drains_per_min": 2.81,
+    "lo": 0.97,
+    "hi": 4.65,
+    "seconds_per_ball": 24,
+    "verdict": "cap too low to tell (a ball can show at most ~107 s; raise CAP)",
+    "median_score": 31220.0
    }
   },
   "incidents": [],
@@ -178,46 +178,82 @@
    "log",
    "oldRoad",
    "orbit",
-   "rootsGrab",
    "treantFelled",
    "well",
    "witchRises"
   ],
   "unreached": [
    "wisp",
+   "rootsGrab",
    "witchBanished",
    "tilt"
   ],
   "aims": {
    "bark": [
-    37,
-    20
-   ],
-   "trunk": [
-    16,
-    10
+    32,
+    18
    ],
    "oldRoad": [
-    9,
-    2
+    7,
+    3
+   ],
+   "trunk": [
+    17,
+    8
    ]
   },
   "intent": {
-   "goal": 62
+   "goal": 56
   },
   "flags": [
    "objective 'wisp' was never reached by an advanced or expert robot",
+   "objective 'rootsGrab' was never reached by an advanced or expert robot",
    "objective 'witchBanished' was never reached by an advanced or expert robot",
    "objective 'tilt' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-quest---flipper-2026-12-07T20-54-33Z.json"
+  "file": "playlab-quest---flipper-2026-12-08T15-10-18Z-p24332.json"
  },
  "rules": {
-  "pass": 10,
+  "script": "all",
+  "pass": 43,
   "fail": 0,
   "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 10,
+    "fail": 0
+   },
+   "drainAndTilt": {
+    "pass": 5,
+    "fail": 0
+   },
+   "escape": {
+    "pass": 5,
+    "fail": 0
+   },
+   "guards": {
+    "pass": 7,
+    "fail": 0
+   },
+   "treant": {
+    "pass": 8,
+    "fail": 0
+   },
+   "wisps": {
+    "pass": 2,
+    "fail": 0
+   },
+   "witch": {
+    "pass": 3,
+    "fail": 0
+   },
+   "witchBanish": {
+    "pass": 3,
+    "fail": 0
+   }
+  },
   "failures": []
  },
  "table_name": "Quest & Flipper",
- "minutes": 11.9
+ "minutes": 1.0
 }

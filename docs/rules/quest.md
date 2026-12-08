@@ -27,15 +27,15 @@ An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight 
 
 ## Skill Shots
 
-- **[QF-SKL-01]** *Upper Diverter / Glade Plunge* — While any Wisp is alive, the arch orbit-stop and diverter feed plunges onto the upper flipper under the Witch's Glade. `covers: untested`
+- **[QF-SKL-01]** *Upper Diverter / Glade Plunge* — While any Wisp is alive, the arch orbit-stop and diverter feed plunges onto the upper flipper under the Witch's Glade. `covers: plungeGhostRoots`
 
 ## Core Progression & Modes
 
 - **[QF-PRG-01]** *Treant Fight Opens Forest Gate* — Dropping all 3 `bark0`–`bark2` targets (`BARK BROKEN`) exposes `trunk`; dealing 60 HP damage fells the Treant (`TREANT FELLED`, +25,000, +25 gold) and opens the Forest Gate (`THE FOREST GATE OPENS`). `covers: treant`
 - **[QF-PRG-02]** *Escaping Through the Forest Gate* — When `exitLit` is true, making `oldRoad` diverts the ball into the Forest Gate (`THE FOREST GATE`) and ends the visit cleanly (`YOU LEAVE THE FOREST`) preserving remaining HP and gold. `covers: escape`
 - **[QF-MOD-01]** *Wisps in the Glade* — Hitting any of the 3 drifting Wisps bursts it (+500, +5 gold) and lowers the upper diverter once all 3 are down. `covers: wisps`
-- **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: untested`
-- **[QF-MOD-03]** *Treant Roots Grab & Knockback* — During the Treant fight, Roots rise on the right sling: slow balls are grabbed and held (`THE ROOTS GRAB YOU`), fast hits knock them back (`ROOTS KNOCKED BACK`). `covers: untested`
+- **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: plungeGhostRoots`
+- **[QF-MOD-03]** *Treant Roots Grab & Knockback* — During the Treant fight, Roots rise on the right sling: slow balls are grabbed and held (`THE ROOTS GRAB YOU`), fast hits knock them back (`ROOTS KNOCKED BACK`). `covers: plungeGhostRoots`
 - **[QF-MOD-04]** *Scoops & Graveyard* — `well` searches and subways to the left inlane; `log` searches and ejects to the left flipper; `spinner` builds Dig spins; `orbit` scores Graveyard Orbit. `covers: calibrate`
 
 ## Multiballs

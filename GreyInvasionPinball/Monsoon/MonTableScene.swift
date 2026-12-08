@@ -2904,6 +2904,8 @@ extension MonTableScene: RulesLabHost {
                            .shot("arroyo"), .expect("SUPERBLOOM!"),
                            .wait(2.0), .assertBalls(2...4), .assertFlag("multiball", true),
                            .shot("mesaRamp"), .expect("SUPER JACKPOT"),
+                           .act("finishSuperbloom"), .expect("THE PAINTING IS FINISHED"),
+                           .act("newSketch"), .expect("A NEW SKETCH · AWARDS × 2"),
                            .assertScoreDelta(1)],
             "skillAndKickback": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
                                  .assertScoreDelta(10_000),
@@ -3034,6 +3036,8 @@ extension MonTableScene: RulesLabHost {
         case "lightSuperbloom": debugLightSuperbloom()
         case "armSkill": ballLaunched = true; setSkillLane(0)
         case "dustStorm": startDustStorm()
+        case "finishSuperbloom": endSuperbloom(gameTime)
+        case "newSketch": startNewCycle()
         default: print("RULES unknown act \(action)")
         }
     }

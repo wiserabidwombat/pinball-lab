@@ -37,7 +37,7 @@ A 3-ball procedural multi-room dungeon-crawl pinball table. Navigate connected p
 
 ## Multiballs
 
-- **[NL-MB-01]** *Core / Room Multiball (if active)* — Multi-ball play stays contained inside the active cell with independent watchdog/drain tracking. `covers: untested`
+- **[NL-MB-01]** *Core / Room Multiball (if active)* — Multi-ball play stays contained inside the active cell with independent watchdog/drain tracking. `covers: core`
 
 ## Wizard Mode
 
@@ -46,9 +46,9 @@ A 3-ball procedural multi-room dungeon-crawl pinball table. Navigate connected p
 ## Saves, Extras & Specials
 
 - **[NL-SAV-01]** *Per-Floor Kickback & Outlane Save* — Each floor starts with `kickbackLit = true`; completing save targets lights `outlaneSave` to rescue outlane drains. `covers: kickback`
-- **[NL-SAV-02]** *Ball Save* — Early drains return the ball without losing `ballsLeft` or `multiplier`. `covers: untested`
+- **[NL-SAV-02]** *Ball Save* — Early drains return the ball without losing `ballsLeft` or `multiplier`. `covers: multiplierAndSave`
 
 ## Bonus, Multipliers & Tilt
 
-- **[NL-BON-01]** *Multiplier & Reset on Drain* — Playfield multiplier scales up to 6X and resets to 1X on ball drain. `covers: untested`
+- **[NL-BON-01]** *Multiplier & Reset on Drain* — Playfield multiplier scales up to 6X and resets to 1X on ball drain. `covers: multiplierAndSave`
 - **[NL-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and forfeits end-of-ball bonus. `covers: tiltAndDrain`

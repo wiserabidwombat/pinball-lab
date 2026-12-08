@@ -2913,6 +2913,12 @@ extension QfTableScene {
             .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
             .assertScoreDelta(50_000)
         ]
+        s["plungeGhostRoots"] = [
+            .assertFlag("diverterUp", true), .plunge(0.95), .wait(1.2),
+            .act("showGhost"), .shot("ghost"), .expect("GHOST BANISHED"),
+            .act("raiseRoots"), .assertFlag("rootsUp", true),
+            .shot("roots"), .expect("ROOTS KNOCKED BACK"), .assertFlag("rootsUp", false)
+        ]
         s["drainAndTilt"] = [
             .wait(0.4), .shot("eastLantern"), .expect("event:eastLantern"),
             .drain, .expect("−5 HP · 25 LEFT"),
@@ -2957,6 +2963,12 @@ extension QfTableScene {
             guard let w = wisps.first(where: { $0.alive }) else { return nil }
             let p = w.node.position
             return (CGPoint(x: p.x, y: p.y - 45), CGVector(dx: 0, dy: 1400))
+        case "ghost":
+            let p = ghost.node.position
+            return (CGPoint(x: p.x, y: p.y - 45), CGVector(dx: 0, dy: 1400))
+        case "roots":
+            let c = QfForestLayout.roots
+            return (CGPoint(x: c.x - 54, y: c.y), CGVector(dx: 1600, dy: 0))
         default: return nil
         }
     }
@@ -3003,6 +3015,7 @@ extension QfTableScene: RulesLabHost {
         if exitLit { f.insert("exitLit") }
         if bark.allSatisfy({ $0.isDown }) { f.insert("barkBroken") }
         if witch.active { f.insert("witchActive") }
+        if diverterUp { f.insert("diverterUp") }
         if rootsUp { f.insert("rootsUp") }
         if graveUp { f.insert("graveUp") }
         if nudge.tilted { f.insert("tilted") }
@@ -3056,6 +3069,22 @@ extension QfTableScene: RulesLabHost {
         case "weakWitch":
             if graveUp { sinkGravestone() }
             witch.hp = 1
+        case "showGhost":
+            ghost.node.position = QfForestLayout.ghostHaunts[0]
+            ghost.node.alpha = 1
+            ghost.phase = .visible
+            ghost.phaseEnds = gameTime + 10
+            ghost.hp = 1
+            ghost.banished = false
+            setGhostSolid(true)
+        case "raiseRoots":
+            for i in bark.indices {
+                bark[i].isDown = true
+                bark[i].hitPending = false
+                bark[i].node.physicsBody = nil
+                bark[i].node.alpha = 0.18
+            }
+            setRootsUp(true)
         case "lightExit": setExitLit(true)
         default: print("RULES unknown act \(a)")
         }

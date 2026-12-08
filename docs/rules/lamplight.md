@@ -26,7 +26,7 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 
 ## Skill Shots
 
-- **[LMP-SKL-01]** *Full Plunge to Loft (Lucky Evening)* — A full plunge reaching the loft awards a Lucky Evening (improved rare-book odds until closing). `covers: untested`
+- **[LMP-SKL-01]** *Full Plunge to Loft (Lucky Evening)* — A full plunge reaching the loft awards a Lucky Evening (improved rare-book odds until closing). `covers: plungeAndCat`
 
 ## Core Progression & Modes
 
@@ -35,7 +35,7 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 - **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: requests`
 - **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: requests`
 - **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: requests`
-- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk and awards a Cat Gift. `covers: untested`
+- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk and awards a Cat Gift. `covers: plungeAndCat`
 - **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft`
 
 ## Multiballs

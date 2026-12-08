@@ -2999,6 +2999,8 @@ extension LmpTableScene: RulesLabHost {
                                 .act("startFestival"), .expect("THE WHOLE VILLAGE IS HERE")],
             "armchair": [.act("equipArmchair"), .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"),
                          .assertMultiplier(2), .drain, .wait(1.0), .assertMultiplier(2)],
+            "plungeAndCat": [.plunge(1.0), .expect("LUCKY EVENING"), .assertFlag("lucky", true),
+                             .wait(1.0), .shot("cat"), .expect("MRRP")],
             "savesAndTilt": [.wait(0.4), .act("equipClock"), .plunge(0.6), .wait(0.4), .drain, .expect("SAVED"),
                              .wait(1.2), .shot("leftLoop"),
                              .nudge(.left), .nudge(.right), .nudge(.up),
@@ -3074,14 +3076,17 @@ extension LmpTableScene: RulesLabHost {
         case "windowSeat":
             let c = LmpTableLayout.windowSeatCenter
             return (CGPoint(x: c.x + 50, y: c.y - 40), CGVector(dx: -800, dy: 640))
+        case "cat":
+            let c = cat.position
+            return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 1200))
         default: return nil
         }
     }
 
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
-        guard let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first else { return false }
-        let wasServed = (servedBall === old)
-        removeBall(old)
+        let old = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
+        let wasServed = (old != nil && servedBall === old)
+        if let old { removeBall(old) }
         let ball = LmpBall(at: point)
         if point.y > LmpTableLayout.loftBottomY, point.x < LmpTableLayout.loftRightX { ball.setUpper(true) }
         addChild(ball)

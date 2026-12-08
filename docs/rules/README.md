@@ -57,13 +57,13 @@ python3 tools/rules_doc.py --sync          # refresh the table below
 
 | Table | Rules | Covered | Live Pass | Untested | Coverage | Swift Scripts |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| [Chomp](chomp.md) | 20 | 17 | 17 | 3 | 85% | `calibrate`, `cameo`, `celebration`, `chumming`, `hunt`, `innerTubeAndTilt`, `kmb`, `knots`, `search`, `skillShots`, `taxi`, `victoryAndBonus`, `wizard` |
+| [Chomp](chomp.md) | 20 | 20 | 20 | 0 | 100% | `calibrate`, `cameo`, `celebration`, `chumming`, `hunt`, `innerTubeAndTilt`, `kmb`, `knots`, `search`, `skillShots`, `taxi`, `touristsAndFlipLock`, `victoryAndBonus`, `wizard` |
 | [Cthulhu Rising](cthulhu.md) | 18 | 18 | 18 | 0 | 100% | `awakening`, `calibrate`, `lanesAndSigils`, `retriesAndEscapes`, `ritual`, `savesAndTilt`, `skillShot`, `tomes` |
 | [Grand Tour](grandtour.md) | 20 | 20 | 20 | 0 | 100% | `calibrate`, `jupiterAndNeptune`, `kickbackAndBonus`, `liftoff`, `mercury`, `moonshot`, `orbt`, `pluto`, `rocketWord`, `samples`, `saturnAndUranus`, `savesAndTilt`, `stopRetry`, `sun`, `venusAndMars` |
 | [Grey Invasion](greyinvasion.md) | 19 | 19 | 19 | 0 | 100% | `calibrate`, `lanes`, `mothership`, `multiball`, `savesAndTilt`, `skillAndBonus`, `waveAndEscape`, `waves` |
-| [The Lamplight](lamplight.md) | 15 | 13 | 13 | 2 | 87% | `armchair`, `calibrate`, `fireplace`, `loft`, `loopCombo`, `requests`, `rushAndFestival`, `savesAndTilt` |
-| [Monsoon](monsoon.md) | 14 | 13 | 13 | 1 | 93% | `calibrate`, `dustStorm`, `lanesAndBanks`, `monsoon`, `savesAndTilt`, `skillAndKickback`, `superbloom` |
-| [Neon Labyrinth](neon.md) | 11 | 8 | 8 | 3 | 73% | `breach`, `calibrate`, `core`, `floorsAndPortals`, `kickback`, `switchyard`, `tiltAndDrain` |
-| [Quest & Flipper](quest.md) | 13 | 10 | 10 | 3 | 77% | `calibrate`, `drainAndTilt`, `escape`, `guards`, `treant`, `wisps`, `witch`, `witchBanish` |
-| **Total** | **130** | **118** | **118** | **12** | **91%** | |
+| [The Lamplight](lamplight.md) | 15 | 15 | 15 | 0 | 100% | `armchair`, `calibrate`, `fireplace`, `loft`, `loopCombo`, `plungeAndCat`, `requests`, `rushAndFestival`, `savesAndTilt` |
+| [Monsoon](monsoon.md) | 14 | 14 | 14 | 0 | 100% | `calibrate`, `dustStorm`, `lanesAndBanks`, `monsoon`, `savesAndTilt`, `skillAndKickback`, `superbloom` |
+| [Neon Labyrinth](neon.md) | 11 | 11 | 11 | 0 | 100% | `breach`, `calibrate`, `core`, `floorsAndPortals`, `kickback`, `multiplierAndSave`, `switchyard`, `tiltAndDrain` |
+| [Quest & Flipper](quest.md) | 13 | 13 | 13 | 0 | 100% | `calibrate`, `drainAndTilt`, `escape`, `guards`, `plungeGhostRoots`, `treant`, `wisps`, `witch`, `witchBanish` |
+| **Total** | **130** | **130** | **130** | **0** | **100%** | |
 <!-- COVERAGE_END -->

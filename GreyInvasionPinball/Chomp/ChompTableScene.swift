@@ -3720,8 +3720,14 @@ extension ChompTableScene {
                        .act("search"), .expect("MISSING SUNSCREEN"),
                        .wait(3.0), .assertBalls(2...4), .assertFlag("multiball", true), .assertFlag("exclusive", true)]
         s["skillShots"] = [.markScore, .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1 · 5M"),
+                           .wait(1.6), .act("armSkill2"), .shot("miniLane"), .expect("SKILL SHOT 2 · 10M"),
                            .wait(1.6), .act("armSkill3"), .shot("fishPhone1"), .expect("SKILL SHOT 3 · 15M"),
-                           .assertScoreDelta(20_000_000)]
+                           .assertScoreDelta(30_000_000)]
+        s["touristsAndFlipLock"] = [.wait(0.4),
+                                    .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"),
+                                    .shot("beachLit"), .expect("TOURIST"),
+                                    .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
+                                    .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s")]
         s["victoryAndBonus"] = [.markScore, .wait(0.4), .shot("centerRamp"), .expect("event:centerRamp"),
                                 .act("victory"), .expect("VICTORY"),
                                 .act("expireBallSave"), .drain, .wait(1.5),
@@ -3761,6 +3767,12 @@ extension ChompTableScene {
             return at(ChompTableLayout.buoyCenter, normal: CGVector(dx: cos(a), dy: sin(a)))
         case "bumper": return (CGPoint(x: ChompTableLayout.bumperCenter.x, y: ChompTableLayout.bumperCenter.y + 64),
                                CGVector(dx: 0, dy: -1200))                  // from above (the buoy sits below-left)
+        case "miniLane":
+            let c = ChompTableLayout.miniLaneSwitch
+            return (CGPoint(x: c.x, y: c.y + 12), CGVector(dx: 0, dy: -800))
+        case "beachLit":
+            let s = beaches.meltdownShot ?? ChompShot.beach.first { (beaches.lit[$0] ?? 0) > 0 }
+            return s.flatMap { rulesCannon($0.rawValue) }
         case "rightInlane":                                         // M6 v1: rolls down over the right inlane switch
             return (CGPoint(x: ChompTableLayout.laneRolloverXs[2], y: ChompTableLayout.laneRolloverY + 70), CGVector(dx: 0, dy: -400))
         case "knotNext":
@@ -3892,7 +3904,10 @@ extension ChompTableScene: RulesLabHost {
         case "searchPlayed": searchPlayed = true                            // M5 v17: the perk, for a script
         case "rescuePlayed": rescuePlayed = true
         case "armSkill1": launchedAt = gameTime; skillShotLive = true; skillPeakY = 0
+        case "armSkill2": launchedAt = gameTime; skillShotLive = true
         case "armSkill3": launchedAt = gameTime; skillShotLive = true; skillTarget = 1
+        case "placeOnPier":
+            if let b = balls.first { rulesPlaceBall(replacing: b, at: Self.flipLockSpot, velocity: .zero) }
         case "expireBallSave": ballSaveUsed = true; launchedAt = gameTime - 30
         default: print("RULES unknown act \(a)")
         }

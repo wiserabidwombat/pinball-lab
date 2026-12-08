@@ -44,7 +44,7 @@ A 3-ball watercolor-painting desert table. Every shot lays real-time washes of c
 
 - **[MON-WIZ-01]** *Superbloom Start* — Shooting `arroyo` when Superbloom is lit launches the Superbloom multiball finale (`SUPERBLOOM!`). `covers: superbloom`
 - **[MON-WIZ-02]** *Superbloom Super Jackpot* — Making `mesaRamp` during Superbloom awards a 75,000 × cycle Super Jackpot (`SUPER JACKPOT`). `covers: superbloom`
-- **[MON-WIZ-03]** *Painting Finished → New Sketch* — Completing Superbloom finishes the painting, resets the canvas to a fresh sketch, and increments the cycle multiplier. `covers: untested`
+- **[MON-WIZ-03]** *Painting Finished → New Sketch* — Completing Superbloom finishes the painting, resets the canvas to a fresh sketch, and increments the cycle multiplier. `covers: superbloom`
 
 ## Saves, Extras & Specials
 

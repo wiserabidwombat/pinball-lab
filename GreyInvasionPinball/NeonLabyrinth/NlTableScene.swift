@@ -1988,10 +1988,15 @@ extension NlTableScene: RulesLabHost {
                      .shot("core"), .expect("event:coreHit"),
                      .shot("core"), .expect("event:coreHit"),
                      .shot("core"), .expect("event:coreBreach"),
+                     .wait(0.8), .assertBalls(2...4), .assertFlag("multiball", true),
                      .assertScoreDelta(500_000)],
             "kickback": [.wait(0.6), .assertFlag("kickbackLit", true),
                          .shot("leftOutlane"), .expect("event:kickback"),
                          .assertFlag("kickbackLit", false)],
+            "multiplierAndSave": [.wait(0.6), .assertMultiplier(1),
+                                  .act("raiseMult"), .assertMultiplier(2),
+                                  .act("ballSaved"), .assertMultiplier(2),
+                                  .act("goBottom"), .drain, .wait(1.0), .assertMultiplier(1)],
             "floorsAndPortals": [.wait(0.6), .expect("event:fromBelow"), .assertBalls(1...1),
                                  .act("testExitTop"), .expect("event:exitTop"), .expect("event:floorUp"),
                                  .wait(2.4), .drain, .expect("event:floorDown")],
@@ -2119,6 +2124,12 @@ extension NlTableScene: RulesLabHost {
         case "testExitTop":
             setActiveFloor(0)
             if let b = balls.first { leave(b, by: .top, from: floor) }
+        case "raiseMult":
+            _ = game.raiseMultiplier()
+        case "ballSaved":
+            game.ballSaved()
+        case "goBottom":
+            setActiveFloor(0)
         default:
             print("RULES unknown act \(action)")
         }

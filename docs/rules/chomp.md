@@ -34,13 +34,13 @@ A 3-ball modern-scale shark-hunt table modeled on Jaws-style depth: 3-tier Skill
 ## Skill Shots
 
 - **[CH-SKL-01]** *Skill Shot 1 (Bumper)* — Plunging onto `bumper` as first switch (below peak-Y cap) awards 5,000,000 + bonus ball-save time. `covers: skillShots`
-- **[CH-SKL-02]** *Skill Shot 2 (Mini Lane)* — Plunging into `miniLane` without touching `bumper` awards 10,000,000 + Beach Junk lit. `covers: untested`
+- **[CH-SKL-02]** *Skill Shot 2 (Mini Lane)* — Plunging into `miniLane` without touching `bumper` awards 10,000,000 + Beach Junk lit. `covers: skillShots`
 - **[CH-SKL-03]** *Skill Shot 3 (Flashing Fish Phone)* — Hitting the flashing `fishPhone` target as the first switch after launch awards 15,000,000 + Beach Junk lit. `covers: skillShots`
 
 ## Core Progression & Modes
 
 - **[CH-MOD-01]** *Kevin's Cameos & Backup Jackpot* — Shooting `boat` lights/starts a Cameo; making lit cameo shots raises `fin` for the Cameo Jackpot (or Backup Jackpot at `boat`) and adds +1X Flip-Flop Smack. `covers: cameo`
-- **[CH-MOD-02]** *Tourists, Mayor Meltdown & Beach Closures* — Shark Tower hits place tourists at beaches; saving 3 at a beach starts a Mayor Meltdown hurry-up; collecting closes the beach (permanent 20% shot boost); 8 tourists saved awards an Extra Ball. `covers: untested`
+- **[CH-MOD-02]** *Tourists, Mayor Meltdown & Beach Closures* — Shark Tower hits place tourists at beaches; saving 3 at a beach starts a Mayor Meltdown hurry-up; collecting closes the beach (permanent 20% shot boost); 8 tourists saved awards an Extra Ball. `covers: touristsAndFlipLock`
 - **[CH-MOD-03]** *Salty's Knot School* — 4 `waveRamp` shots spell S-A-L-T and light `rightInlane`; rolling `rightInlane` starts a 4-shot timed knot sequence (1st knot = +1X `ballBonusX`, 2nd+ = +1X permanent `bonusX`, timeout = `KNOT SLIPPED`). `covers: knots`
 - **[CH-MOD-04]** *Rival Sharks (Bounty Hunt)* — `rightRamp` lights and starts a Rival Shark hunt (e.g. Mako-Moto); completing ramps, bumper, bucket, and reel spins finds the shark; `reel` starts the 2-ball Bounty Multiball; green shots light `SHARK!` at `boat` until `FINAL SHOT` → `reel` (`HOOKED`) → `boat` (`CAPTURED`) → Celebration Multiball. `covers: hunt`
 
@@ -61,7 +61,7 @@ A 3-ball modern-scale shark-hunt table modeled on Jaws-style depth: 3-tier Skill
 
 - **[CH-SAV-01]** *Ball Save* — 10 s + skill-shot bonus ball save on each ball; multiball ball save auto-serves drained balls. `covers: innerTubeAndTilt`
 - **[CH-SAV-02]** *Inner Tube Save (Buoy + Action)* — Two `buoy` hits within the double-hit window light Inner Tube; pressing Action arms a shortening window that fires a left-outlane drain back up (+1,000,000). `covers: innerTubeAndTilt`
-- **[CH-SAV-03]** *Flip-Lock (Action on Pier Flipper)* — During multiball, pressing Action while holding a ball on the raised pier flipper locks it raised for 20 s (30 s after Mako-Moto), once per ball (unlimited after Tiger). `covers: untested`
+- **[CH-SAV-03]** *Flip-Lock (Action on Pier Flipper)* — During multiball, pressing Action while holding a ball on the raised pier flipper locks it raised for 20 s (30 s after Mako-Moto), once per ball (unlimited after Tiger). `covers: touristsAndFlipLock`
 
 ## Bonus, Multipliers & Tilt
 

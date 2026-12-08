@@ -88,8 +88,8 @@ The robots are a measuring instrument, so what each skill does is written down h
 - **Two-ball play.** In multiball a second flipper may catch and aim while the first holds its ball (expert only; measured 2026-12-08, it cost the advanced robot points on Grey Invasion). `Lab.twoBallAdvanced=1` gives it to the advanced robot for a test.
 - **Completion benchmarks** are what the skill tiers are calibrated to: the share of games that reach a table's
   primary hook, core loop, mini-wizard and final wizard (bands in `playlab_report.py`: `DIGITAL_TARGETS`, and each
-  table's milestones in `TABLE_MILESTONES`). The robots are the same on every table and are held to those bands on
-  **average across the tables** — `tools/playlab_calibration.py` prints that average and each table beside it. A single
+  table's milestones in `TABLE_MILESTONES`). The robots are the same on every table and are held to those bands at the
+  **median across the tables** — `tools/playlab_calibration.py` prints that median and each table beside it. A single
   table far outside a band is a finding about that table, not a reason to retune the robots.
 - **Time-per-ball targets** come from published pinball data (beginner and expert) and estimates (the middle two); a
   table can have its own (The Lamplight is a cozy table: roughly double). The report judges every skill against them

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pinball Lab · are the robots calibrated?  The robots are the same on every table. They are tuned so that, on AVERAGE
+"""Pinball Lab · are the robots calibrated?  The robots are the same on every table. They are tuned so that, at the MEDIAN
 across the lab tables, each skill reaches the four completion milestones (hook / core loop / mini-wizard / final wizard)
-at the target rates in playlab_report.DIGITAL_TARGETS. This prints that average per skill, then every table's own
+at the target rates in playlab_report.DIGITAL_TARGETS. This prints the median across tables per skill, then every table's own
 numbers — completion and time per ball — so a table that sits far from the others stands out as a table finding.
 
     tools/playlab_calibration.py                         # the newest report of each table in ShotLab/
@@ -12,7 +12,7 @@ Rule of thumb: retune a robot only when its AVERAGE is outside a band; when one 
 Use reports with at least 12 games a skill (the newest report of a table may be a 2-game health check: pass files or
 --min-games).
 """
-import argparse, glob, json, os, sys
+import argparse, glob, json, os, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import playlab_report as R  # noqa: E402
@@ -54,17 +54,18 @@ def main():
         rows, unknown = R.benchmark_rows(d)
         balls = {r["skill"]: r for r in R.analyze(d)["ball_rows"]}
         table_rows[d["table"]] = (rows, balls, unknown, os.path.basename(f))
-    print("Robot calibration — average across " + str(len(table_rows)) + " tables (share of games reaching each milestone)")
+    print("Robot calibration — median across " + str(len(table_rows)) + " tables (share of games reaching each milestone;"
+          "\n  the median, so one table that is far too easy or too hard shows as that table's finding, not the robot's)")
     print(f"  {'skill':13}{'tables':>7}{'hook':>12}{'core':>12}{'miniWiz':>12}{'finalWiz':>12}   band")
     for sk in SKILLS:
         got = [r for rows, _, _, _ in table_rows.values() for r in rows if r["skill"] == sk]
         if not got:
             continue
-        avg = [sum(r["rates"][i] for r in got) / len(got) for i in range(4)]
+        avg = [statistics.median(r["rates"][i] for r in got) for i in range(4)]
         t = R.DIGITAL_TARGETS[sk]
-        v = ["" if avg[i] >= t[i] else " low" for i in range(3)] + [" low" if avg[3] < t[3] else " high" if avg[3] > t[4] else ""]
+        v = [{"ok": "", "low": " low", "high": " high"}[R.band_verdict(avg[i], t[i])] for i in range(4)]
         print(f"  {sk:13}{len(got):>7}" + "".join(f"{f'{avg[i]:.0f}%' + v[i]:>12}" for i in range(4))
-              + f"   ≥{t[0]} / ≥{t[1]} / ≥{t[2]} / {t[3]}–{t[4]}%")
+              + "   " + R.band_text(t))
     print("\nPer table (completion % hook/core/mini/final · median seconds per ball and its verdict)")
     for table, (rows, balls, unknown, name) in table_rows.items():
         print(f"  {table}  ·  {name}")

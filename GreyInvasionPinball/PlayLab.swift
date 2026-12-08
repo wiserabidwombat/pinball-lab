@@ -1917,9 +1917,15 @@ final class PlayLab {
             litNow[s] = nil
         }
         // An event named after the target with a suffix ("windowSeatRepeat" for "windowSeat") is the same shot made
-        // in a different state: the aim counts.
+        // in a different state: the aim counts. 2026-12-08: the suffix must start a new word (a capital, a digit, a
+        // mark) — a longer word that merely begins with the target is another shot (Grand Tour's "rocket" was being
+        // credited to aims at "roc": 6,608 rocket events in 160 games).
         pendingAims.removeAll { now > $0.until }
-        if let ai = pendingAims.firstIndex(where: { name.hasPrefix($0.target) }) {
+        if let ai = pendingAims.firstIndex(where: { aim in
+            guard name.hasPrefix(aim.target) else { return false }
+            guard let next = name.dropFirst(aim.target.count).first else { return true }
+            return !next.isLowercase
+        }) {
             let aim = pendingAims.remove(at: ai)
             current?.aims[aim.target, default: [0, 0]][1] += 1
             if let ti = tracks.firstIndex(where: { aim.ballId != 0 ? $0.id == aim.ballId : $0.target == aim.target }) {

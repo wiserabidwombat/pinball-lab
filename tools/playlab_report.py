@@ -756,15 +756,28 @@ def print_text(d, a, report_path, checks):
         print("ALL PASS" if all(ok for _, ok, _ in results) else "SOME FAILED")
 
 
-# ---------------------------------------------------------------- Digital completion benchmarks (+10% targets)
+# ---------------------------------------------------------------- Digital completion benchmarks
 
-# Target per-game (3-ball) completion bands by skill tier: (hook_lo, core_lo, mini_lo, wiz_lo, wiz_hi) in %.
+# Target per-game (3-ball) completion bands by skill tier, in %: a (low, high) pair for each of hook, core loop,
+# mini-wizard and final wizard. 2026-12-08 (Aaron): these are his completion table exactly — the earlier "+10% mobile"
+# shift had no recorded basis and is gone — and every milestone has an upper bound, so finishing too often is
+# flagged "high". Shift them again only with a measurement behind it.
 DIGITAL_TARGETS = {
-    "beginner":     (45, 15,  0,  0,  5),
-    "intermediate": (90, 50, 20,  5, 20),
-    "advanced":     (98, 90, 50, 25, 45),
-    "expert":       (99, 98, 85, 50, 75),
+    "beginner":     ((35,  50), ( 5,  15), ( 0,  2), ( 0,  0)),
+    "intermediate": ((80,  90), (40,  60), (10, 20), ( 2,  5)),
+    "advanced":     ((95, 100), (80,  90), (40, 60), (15, 25)),
+    "expert":       ((99, 100), (95, 100), (75, 85), (40, 65)),
 }
+
+
+def band_verdict(rate, band):
+    """'low' / 'high' / 'ok' for a completion rate against a (low, high) band; rates are compared as whole percents."""
+    r = round(rate)
+    return "low" if r < band[0] else "high" if r > band[1] else "ok"
+
+
+def band_text(t):
+    return " / ".join(f"≥{lo}" if hi >= 100 else f"{lo}–{hi}" for lo, hi in t) + "%"
 
 # Maps each table's PlayLab objective names into (primary_hook, core_loop, mini_wizard, final_wizard).
 TABLE_MILESTONES = {
@@ -813,11 +826,7 @@ def benchmark_rows(d):
         t = DIGITAL_TARGETS.get(sk)
         verdicts = []
         if t:
-            for i, r in enumerate(rates):
-                if i < 3:
-                    verdicts.append("ok" if r >= t[i] else "low")
-                else:
-                    verdicts.append("low" if r < t[3] else "high" if r > t[4] else "ok")
+            verdicts = [band_verdict(r, t[i]) for i, r in enumerate(rates)]
         rows.append(dict(skill=sk, games=n, minutes=sum(g.get("seconds", 0) for g in gs) / (60.0 * n),
                          score=median([g.get("score", 0) for g in gs]), rates=rates, verdicts=verdicts, target=t))
     return rows, unknown
@@ -827,16 +836,16 @@ def print_digital_benchmarks(d):
     rows, unknown = benchmark_rows(d)
     if not rows:
         return
-    print("\nDigital completion benchmarks (share of games reaching each milestone · +10% mobile targets):")
+    print("\nDigital completion benchmarks (share of games reaching each milestone):")
     print(f"  {'skill':13} {'n':>3}  {'avg min':>7}  {'med score':>12}  {'hook':>10}  {'core':>10}  {'miniWiz':>10}  {'finalWiz':>10}")
     for r in rows:
         cells = "".join(f"  {f'{x:.0f}%' + (' ' + v if v != 'ok' else ''):>10}" for x, v in zip(r["rates"], r["verdicts"] or [""] * 4))
         t = r["target"]
-        t_note = f"  (target ≥{t[0]}/{t[1]}/{t[2]}/{t[3]}–{t[4]}%)" if t else ""
+        t_note = f"  (target {band_text(t)})" if t else ""
         print(f"  {r['skill']:13} {r['games']:3d}  {r['minutes']:7.1f}  {r['score']:12,.0f}{cells}{t_note}")
     if unknown:
         print("  ! milestone names this table has no objective for (fix TABLE_MILESTONES): " + ", ".join(unknown))
-    print("  The robots are calibrated to these bands on average across tables (tools/playlab_calibration.py); one table"
+    print("  The robots are calibrated to these bands at the median across tables (tools/playlab_calibration.py); one table"
           "\n  far outside a band is a finding about that table.")
 
 

@@ -73,13 +73,47 @@ def newest(pattern, since, want=lambda d: True):
 
 # ---------------------------------------------------------------- summaries
 
+_PLUNGER_REST = {}
+
+
+def plunger_rest(table):
+    """Where this table's ball waits on the plunger: the first replay frame of a Play Lab game (the newest report
+    under 60 MB for the table). None if there is no report to read it from."""
+    if table in _PLUNGER_REST:
+        return _PLUNGER_REST[table]
+    slug = "".join(c if c.isalnum() else "-" for c in (table or "").split(" (")[0].lower())
+    spot = None
+    files = [f for f in glob.glob(os.path.join(ROOT, "ShotLab", f"playlab-{slug}-*.json"))
+             if not f.endswith("-sweep.json") and os.path.getsize(f) < 60e6]
+    for f in sorted(files, key=os.path.getmtime, reverse=True)[:6]:
+        try:
+            for g in json.load(open(f)).get("games", []):
+                v = (g.get("replay") or "").split(";")[0].split(",")
+                if len(v) >= 4:
+                    spot = (float(v[2]), float(v[3]))
+                    break
+        except Exception:
+            continue
+        if spot:
+            break
+    _PLUNGER_REST[table] = spot
+    return spot
+
+
 def stuck_summary(d):
     trials = d.get("trials", [])
     out = collections.Counter(t.get("outcome", "?") for t in trials)
     spots = []
+    # 2026-12-08: a ball that rolls back into the shooter lane and sits on the plunger is waiting to be plunged, not
+    # stuck (it was 8–9 of 80 drops on five tables, accepted as "stuck" at the same spot on each). Counted apart.
+    plunger = plunger_rest(d.get("table"))
+    shooter = 0
     for t in trials:
         if t.get("outcome") == "stuck" and t.get("rest"):
             x, y = t["rest"][:2]
+            if plunger and abs(x - plunger[0]) < 15 and abs(y - plunger[1]) < 15:
+                shooter += 1
+                continue
             # How far the ball travelled from its drop: a ball that stuck a few points from where it was dropped was
             # most likely dropped inside a part; one that came from far away found a real trap.
             far = round(math.hypot(x - t["drop"][0], y - t["drop"][1])) if len(t.get("drop", [])) >= 2 else 999
@@ -90,7 +124,7 @@ def stuck_summary(d):
                     break
             else:
                 spots.append([round(x), round(y), 1, far])
-    return dict(drops=len(trials), stuck=out.get("stuck", 0), moving=out.get("moving", 0),
+    return dict(drops=len(trials), stuck=out.get("stuck", 0) - shooter, shooter_lane=shooter, moving=out.get("moving", 0),
                 freed=sum(1 for t in trials if t.get("flipFreed")), spots=sorted(spots, key=lambda s: -s[2]))
 
 
@@ -176,6 +210,8 @@ def compare(now, old):
                 out.append(("WARN", f"more stuck balls at the known spots: {so['stuck']} → {s['stuck']} of {s['drops']}"))
             else:
                 out.append(("OK", f"stuck balls: {s['stuck']} of {s['drops']} (accepted {so['stuck']} of {so['drops']}), no new spot"))
+        if s.get("shooter_lane"):
+            out.append(("NOTE", f"{s['shooter_lane']} drop(s) came to rest on the plunger (waiting to be plunged, not counted as stuck)"))
     for label, key in (("shot", "windows"), ("inlane", "inlane"), ("pass", "pass")):
         w, wo = now.get(key), (old or {}).get(key)
         if w:

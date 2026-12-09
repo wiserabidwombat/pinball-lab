@@ -164,7 +164,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private var wizardSaveUntil: TimeInterval = -1
     private var snorkelSaveUntil: TimeInterval = -1      // M6 v5b: the Snorkel's ball save, from the moment it's collected
     private var wizardQualifies = false
-    private var exclusive: Bool { modeMB || wizard.active || celebration.active || celebrationEndsGameAt != nil || hunts.multiballActive || fish.nightActive }   // v17 / v17b
+    private var exclusive: Bool { modeMB || wizard.active || celebration.active || celebrationEndsGameAt != nil || hunts.multiballActive || fish.nightActive || festival.active }   // v17 / v17b
     /// M5 v17: SUPER CELEBRATION, the 6-ball finale after the wizard (its perks from the beach multiballs played).
     let celebration = ChompCelebration()
     /// M6 v1: SALTY'S KNOT SCHOOL (the real table's Quint's Challenge) — S-A-L-T at the wave ramp lights the right
@@ -186,6 +186,24 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     let biscuit = ChompBiscuit()
     /// M6 v12: SALTY'S BAIT, TACKLE & THERAPY (the real Quint's Shack) — a made wave ramp lights it at the right ramp.
     let shack = ChompShack()
+    /// M6 v13: SANDCASTLE FESTIVAL FIREWORKS (the real 4th of July) — lit at the center ramp once all five cameos are played.
+    let festival = ChompFestival()
+    /// M6 v16: REVENGE OF KEVIN, the video mode (the table waits while it runs).
+    private var video: ChompVideo?
+    /// v16c: the speed physics runs at outside the video (the Play Lab's pass in DEBUG).
+    private var normalPhysicsSpeed: CGFloat {
+        #if DEBUG
+        return playLab?.physicsSpeed ?? 1
+        #else
+        return 1
+        #endif
+    }
+    private var festivalQualified: Bool {
+        #if DEBUG
+        if festival.debugQualified { return !festival.played }
+        #endif
+        return cameos.festivalLit && !festival.played
+    }
     private var shackFree: [ChompShack.Award] {
         var f: [ChompShack.Award] = [.tourists, .junk, .bonus5M, .bonusX, .points5M]
         if !fish.lit, !fish.armed, !fish.nightActive { f.append(.fishPhone) }
@@ -197,6 +215,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
     private var smackInlaneBlink = false
     private var smackPermanent: Int { cameos.macheteBonus + game.smackBonus }
+    private var tigerShots = 0                           // M6 v15: major shots since a flip-lock (Tiger: 5 relight it)
     private var frenzyBlinking = false
     private var fishBlinking = false
     private var knotInlaneBlink = false
@@ -204,7 +223,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private var rescuePlayed = false, searchPlayed = false
     static let celebrationGreen = SKColor(red: 0.25, green: 0.95, blue: 0.35, alpha: 1)
     private var canStartWizard: Bool {
-        !anyMultiball && !cameos.isRunning && beaches.meltdownShot == nil && !victory.active
+        !anyMultiball && !cameos.isRunning && beaches.meltdownShot == nil && !victory.active && !festival.active   // M6 v13
             && !choicePending && !rescuePending && !searchPending          // v13b
     }
     #if DEBUG
@@ -260,6 +279,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     var isAttractMode = false {
         didSet {
             guard isAttractMode != oldValue else { return }
+            if isAttractMode { endVideoForNewGame() }          // M6 v16c: the menu closes the video
             physicsWorld.speed = isAttractMode ? 0 : 1
             if isAttractMode { releaseAllControls() }
             #if DEBUG
@@ -292,7 +312,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v12b"
+    static let buildTagText = "T7 M6 v16c"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -960,6 +980,69 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         return true
     }
 
+    /// M6 v13: the FESTIVAL's effects — its fireworks count toward SUPER CELEBRATION's jackpots.
+    private func applyFestival(_ effects: [ChompFestival.Effect]) {
+        for e in effects {
+            switch e {
+            case .score(let points, let banner):
+                if points > 0 { game.add(points) }
+                if let banner { showBanner(banner, hold: true) }
+            case .note(let text):
+                showBanner(text)
+            case .started:
+                sfx(.skillShot)
+                bigHaptic.impactOccurred()
+                cameraRig.shake(strength: 4, duration: 0.4)
+            case .ended(let n):
+                celebration.fireworks = n
+                cameos.openChallenges()                         // M6 v14: the encounter challenges (v14b: a fresh boat hit lights one)
+            }
+        }
+    }
+
+    /// M6 v16: REVENGE OF KEVIN — the video mode starts over the frozen table.
+    func startVideo() {
+        guard video == nil, !game.isGameOver, !isAttractMode, celebrationEndsGameAt == nil,
+              !balls.isEmpty, !exclusive, !anyMultiball else { return }   // v16c
+        let v = ChompVideo()
+        cameraRig.node.addChild(v)
+        video = v
+        physicsWorld.speed = 0
+        showBanner("REVENGE OF KEVIN · THE FLIPPERS SWIM", hold: true)
+        sfx(.skillShot)
+        bigHaptic.impactOccurred()
+    }
+
+    private func updateVideo(_ v: ChompVideo, _ step: TimeInterval) {
+        // v16c: camera children are already in screen points — only shrink to fit a small screen.
+        v.setScale(min(1, (size.width - 16) / 324, (size.height - 120) / 464))
+        v.position = .zero
+        physicsWorld.speed = 0                                 // v16c: nothing (lab stop, menu) restarts the table under it
+        let left = activeTouches.values.contains(.left) || padLeft || robotLeft
+        let right = activeTouches.values.contains(.right) || padRight || robotRight
+        guard let r = v.step(dt: step, left: left, right: right) else { return }
+        v.removeFromParent()
+        video = nil
+        physicsWorld.speed = normalPhysicsSpeed
+        game.add(r.award)                                      // 3000 × the video score (never smacked: no shot)
+        showBanner("REVENGE OF KEVIN · VIDEO \(r.videoScore) · \(ChompCameos.millions(r.award))"
+                   + (r.extraBall ? " · EXTRA BALL" : ""), hold: true)   // v16c: one banner
+        #if DEBUG
+        rulesLog("REVENGE OF KEVIN · VIDEO \(r.videoScore)")
+        #endif
+        if r.extraBall {
+            game.ballsLeft += 1
+            game.extraBallsEarned += 1
+            sfx(.ballSave)
+        }
+    }
+
+    private func endVideoForNewGame() {                       // v16c: leaves physics speed to the caller
+        guard let v = video else { return }
+        v.removeFromParent()
+        video = nil
+    }
+
     /// M6 v12: SALTY'S SHACK's effects — each award goes to the system it lights.
     private func applyShack(_ effects: [ChompShack.Effect]) {
         for e in effects {
@@ -1095,6 +1178,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 game.beachJunkLit += 1
             case .smackPlus:
                 game.smackBonus += 1                            // M6 v10
+            case .startVideo:
+                startVideo()                                    // M6 v16
             case .victoryCombos:
                 if !balls.isEmpty { applyVictory(victory.start(untilBallEnd: true)) }   // v7b: not after both drained
             case .multiballOver:
@@ -1372,7 +1457,11 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             applyWizard(wizard.tick(dt: TimeInterval(dt)))          // M5 v13
             if !exclusive { applyKnots(knots.tick(dt: TimeInterval(dt))) }   // M6 v1
             hunts.tick(dt: TimeInterval(dt))                        // M6 v2: the shark regains strength
+            knots.twoTries = hunts.twoKnotTries                     // M6 v15: the captured sharks' rewards
+            fish.flipperPicks = hunts.flipperPicksFish
+            beaches.holdBoosts = hunts.holdsBeachValues
             fish.tick(dt: TimeInterval(dt))                         // M6 v6: timed awards, count-ups
+            applyFestival(festival.tick(dt: TimeInterval(dt)))      // M6 v13
             applyFrenzy(exclusive ? frenzy.end() : frenzy.tick(dt: TimeInterval(dt)))   // M6 v7
             applyQuick(exclusive ? quick.miss() : quick.tick(dt: TimeInterval(dt)))     // M6 v9
             if !exclusive { applyBiscuit(biscuit.tick(dt: TimeInterval(dt))) }           // M6 v11
@@ -1453,7 +1542,18 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             if !exclusive, biscuit.stick == shot, cameos.lamp(shot) == .off, kevin.lamp(shot) == .off {   // M6 v11 (v12b)
                 c = Int(now * 5) % 2 == 0 ? Self.shotLampFinal : .white
             }
-            if wizard.active || (wizard.lit && canStartWizard) {   // M5 v13 (v13b: lit shows only when it can start)
+            if festival.active {                                  // M6 v13: green → orange → red as a beach nears closing
+                switch festival.lamp(shot) {
+                case .safe: c = Self.celebrationGreen
+                case .warn: c = Int(now * 4) % 2 == 0 ? Self.shotLampFinal : .white
+                case .danger: c = Int(now * 10) % 2 == 0 ? Self.meltdownRed : .white
+                case .superJackpot: c = lampColor(.jackpot, now) ?? Self.shotLampOff
+                case .off: c = Self.shotLampOff
+                }
+            } else if shot == .centerRamp, festivalQualified, canStartWizard {   // lit to start
+                c = Int(now * 4) % 2 == 0 ? Self.celebrationGreen : .white
+            }
+            if wizard.active || (wizard.lit && canStartWizard && !festivalQualified) {   // M5 v13 (v14b: the festival goes first) (v13b: lit shows only when it can start)
                 if let w = lampColor(wizard.lamp(shot), now) { c = w } else if wizard.active { c = Self.shotLampOff }
             }
             let modeLit = modeMB && (rescue.active ? rescue.lamp(shot) : search.lamp(shot)) != .off
@@ -1513,6 +1613,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             if want != advanceLaneBlink || (want && !lane.isLit) { lane.isLit = want; advanceLaneBlink = want }
         }
         if flipLockUntil > 0, now >= flipLockUntil { endFlipLock() }        // M5 v5
+        game.lockBoost = flipLocked && anyMultiball && hunts.lockedDouble ? 2 : 1   // M6 v15: Thrash
         if !skillShotLive {
             let kmb = flipLocked ? "FLIP-LOCK · \(Int((flipLockUntil - now).rounded(.up)))s · ACTION TO LET GO"
                 : kevin.multiballActive ? kevin.statusText() : nil
@@ -1520,7 +1621,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             let flip: String? = flipLocked ? kmb : nil
             let wiz: String? = wizard.active ? wizard.statusText() : nil
             let first0: String? = celebration.statusText() ?? wiz                     // v13 / v17
-            let huntMB: String? = hunts.multiballActive ? hunts.statusText() : fish.nightActive ? fish.statusText() : nil   // M6 v2 / v6
+            let festLine: String? = festival.statusText()                                  // M6 v13
+            let huntMB: String? = hunts.multiballActive ? hunts.statusText() : fish.nightActive ? fish.statusText() : festLine   // M6 v2 / v6
             let first: String? = flip ?? huntMB ?? first0
             let middle0: String? = beaches.statusText() ?? kmb ?? victory.statusText(now: now)   // v12b
             let knotLine: String? = exclusive ? nil : knots.statusText()                         // M6 v1
@@ -1606,11 +1708,21 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// A switch, for the cameos (from labEvent).
     private func cameoEvent(_ name: String) {
         if celebrationEndsGameAt != nil { return }                 // v17b: the game is ending — nothing else scores
-        if let shot = ChompShot(rawValue: name), shot != .fishPhone, shot != .harpoonGate, !nudge.tilted,   // v12b: not the bank / lane
-           let m = smack.useOnShot(permanent: smackPermanent) {   // M6 v10
-            game.shotMultiplier = m
-            game.add(Self.smackBase(shot) * (m - 1))           // v12b: the shot's own points (added before / after labEvent)
-            showBanner("FLIP-FLOP SMACK \(m)X · \(shot.label)")
+        if let s = ChompShot(rawValue: name), ChompShot.beach.contains(s) || s == .boat, !nudge.tilted,
+           hunts.unlimitedFlipLock, flipLockUsed, !flipLocked {   // M6 v15 (v16c: the beach shots and the boat)
+            tigerShots += 1
+            if tigerShots >= 5 { tigerShots = 0; flipLockUsed = false; showBanner("FLIP-LOCK RELIT (TIGER)") }
+        }
+        if let shot = ChompShot(rawValue: name), shot != .fishPhone, shot != .harpoonGate, !nudge.tilted {   // v12b: not the bank / lane
+            var mult = cameos.shotMult[shot] ?? 1                              // M6 v14: completed challenges at this shot
+            if let m = smack.useOnShot(permanent: smackPermanent) {           // M6 v10
+                mult *= m
+                showBanner("FLIP-FLOP SMACK \(m)X · \(shot.label)")
+            }
+            if mult > 1 {
+                game.add(Self.smackBase(shot) * (mult - 1))    // v12b: the shot's own points (v14b: before the multiplier is set,
+                game.shotMultiplier = mult                     // or the extra was multiplied twice: 2X paid 3X)
+            }
         }
         defer { game.shotMultiplier = 1 }
         applyKevin(kevin.switchHit())                                                       // M5 v6: The Chase counts switches
@@ -1628,6 +1740,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             case "fin": applyQuick(quick.fin(tourists: beaches.savedTotal))
             default: break
             }
+        }
+        if festival.active {                                                                // M6 v13: the festival plays alone
+            if !nudge.tilted { applyFestival(festival.event(name)) }
+            return
         }
         if fish.nightActive {                                                               // M6 v6: Night Search plays alone
             if !nudge.tilted {
@@ -1683,6 +1799,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         // M5 v13: SAY CHEESE, KEVIN! — while it runs its shots are its own; lit, the center ramp starts it.
         if celebration.active { applyCelebration(celebration.shot(shot)); return }        // M5 v17
         if wizard.active { applyWizard(wizard.shot(shot, canStart: false)); return }
+        if festivalQualified, shot == .centerRamp, canStartWizard {                         // M6 v13: the mini-wizard first
+            applyFestival(festival.start())
+            return
+        }
         if wizard.lit, shot == .centerRamp, canStartWizard {
             // M5 v16: as on the real table, the player chooses — start it now or keep chumming. Robots (and the
             // Rules Lab, unless told otherwise) start it.
@@ -2183,7 +2303,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         labEvent("sharkTower")
         if gameTime - sharkHitAt[i] > 0.3 {                // M5 v3: a tourist at a beach beside it
             sharkHitAt[i] = gameTime
-            if !anyMultiball, !wizard.active {
+            if !anyMultiball, !wizard.active, !festival.active {                    // v14b: not in the festival
                 applyBeaches(beaches.towerHit(i, modeRunning: cameos.isRunning))
                 if junk.useBinoculars() { applyBeaches(beaches.towerHit(i, modeRunning: cameos.isRunning)) }   // M6 v5
             }
@@ -2262,7 +2382,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// The action button (the view's ACTION button): arms the inner tube for a moment, once per cooldown. A press
     /// with the inner tube unlit does nothing yet (flip-lock and the wheel use it in later milestones).
     func actionPressed() {
-        guard isBuilt, !isAttractMode, !isGamePaused, !game.isGameOver else { return }
+        guard isBuilt, !isAttractMode, !isGamePaused, !game.isGameOver, video == nil else { return }   // v16c
         if flipLockAction() { return }                          // M5 v5: flip-lock first, in a multiball
         guard kickbackLit, gameTime >= innerTubeReadyAt else { return }
         innerTubeArmedUntil = gameTime + innerTubeArmSeconds                    // M5 v7: shorter after each save
@@ -2281,7 +2401,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         let held = balls.contains { $0.isOnFloor && hypot($0.position.x - Self.flipLockSpot.x, $0.position.y - Self.flipLockSpot.y) < 24 }
         guard held else { return false }
         let secs = hunts.longFlipLock ? Self.flipLockLongSeconds : Self.flipLockSeconds   // M6 v2: Mako's reward
-        if !hunts.unlimitedFlipLock { flipLockUsed = true }                              // M6 v2: Tiger's reward
+        flipLockUsed = true                                                              // M6 v15: Tiger relights it (5 shots)
+        tigerShots = 0
         flipLockUntil = gameTime + secs
         updateFlippers()
         showBanner("FLIP-LOCK · \(Int(secs))s", hold: true)
@@ -2506,6 +2627,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         smack.newGame()                            // M6 v10
         biscuit.newGame()                          // M6 v11
         shack.newGame()                            // M6 v12
+        festival.newGame()                         // M6 v13
+        endVideoForNewGame()                       // M6 v16
         rescuePlayed = false; searchPlayed = false
         celebrationEndsGameAt = nil
         celebrationBallsPlayed = nil
@@ -2667,8 +2790,13 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if rulesHold { left = true; right = true }      // M5 v14
         #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
+        if video != nil { left = false; right = false }      // M6 v16c: the flippers swim Kevin, not the table
         if left && !leftFlipper.isPressed { sfx(.flipper) }
         if right && !rightFlipper.isPressed { sfx(.flipper) }
+        if left && !leftFlipper.isPressed, !isAttractMode, !game.isGameOver, !anyMultiball, !exclusive {   // M6 v15: Hank
+            let fx = fish.flipperPick()
+            if !fx.isEmpty { applyFish(fx) }
+        }
         if right && !rightFlipper.isPressed, game.beachJunkLit > 0, !junk.allFound, !isAttractMode, !game.isGameOver,
            !anyMultiball, !exclusive {                                               // M6 v5 (v5b: single-ball play)
             junk.cycle()
@@ -2680,7 +2808,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
 
     private func applyNudge(_ direction: Nudge.Direction) {
-        guard !isAttractMode, !game.isGameOver else { return }
+        guard !isAttractMode, !game.isGameOver, video == nil else { return }   // v16c
         let free = balls.filter { !isOnPlunger($0) }
         let outcome = nudge.nudge(direction, at: gameTime, balls: free.compactMap { $0.physicsBody })
         Nudge.haptic(for: outcome)
@@ -2787,6 +2915,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if let lab = playLab { step *= Double(lab.physicsSpeed) }   // M4 v1: the Play Lab's pass (120 Hz steps)
         #endif
         lastRealTime = realTime
+        if let v = video, !isAttractMode {                     // M6 v16: the video mode — the table waits
+            updateVideo(v, step)
+            return
+        }
         gameTime += step
         let now = gameTime
         #if DEBUG
@@ -2899,6 +3031,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                     applyQuick(quick.miss())         // M6 v9: a running quickshot is missed
                     smack.ballLost()                 // M6 v10: an armed smack is lost with the ball
                     biscuit.ballLost()               // M6 v11: so is Biscuit's stick
+                    applyFestival(festival.end())    // M6 v13: the festival ends with the ball (p)
                     applyWizard(wizard.ballLost())   // M5 v13: a failed wizard waits for the stink line
                     awardEndOfBallBonus(now)         // M5 v9: before ballDrained, so the high score includes it
                     game.ballDrained()
@@ -2934,6 +3067,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                     applyKevin(kevin.multiballEnded())
                 }
                 applyVictory(victory.multiballEnded())                                // M5 v12
+                game.lockBoost = 1                                                    // M6 v16c: Thrash's 2x ends now
                 if wizardQualifies { wizardQualifies = false; applyWizard(wizard.qualify()) }   // v13b: after, so its banner shows
             }
         }
@@ -3673,7 +3807,14 @@ extension ChompTableScene: PlayLabHost {
          PlayObjective(name: "biscuitStick", text: "Biscuit's stick is thrown (Fish Phone bank)"),
          PlayObjective(name: "biscuitFetch", text: "Biscuit fetches the stick"),
          PlayObjective(name: "shackLit", text: "Light Salty's Shack (wave ramp)"),
-         PlayObjective(name: "shackAward", text: "Collect a Salty's Shack award (right ramp)")]
+         PlayObjective(name: "shackAward", text: "Collect a Salty's Shack award (right ramp)"),
+         PlayObjective(name: "festivalStarted", text: "Start the Sandcastle Festival (all five cameos)"),
+         PlayObjective(name: "festivalSuper", text: "Collect a Festival super jackpot"),
+         PlayObjective(name: "challengeStarted", text: "Start a cameo challenge (after the festival)"),
+         PlayObjective(name: "challengeComplete", text: "Complete a cameo challenge"),
+         PlayObjective(name: "flipLockRelit", text: "Relight flip-lock with five shots (after Tiger)"),
+         PlayObjective(name: "knotRetry", text: "Get a second try at a slipped knot (after Thrash)"),
+         PlayObjective(name: "videoMode", text: "Play Revenge of Kevin (the Fish Phone's video award)")]
     }
 
     /// Flip delays = the middle of each Shot Lab window, 120 Hz (the default pass; the 60 Hz pass now only models the
@@ -3946,6 +4087,12 @@ extension ChompTableScene: PlayLabHost {
             }
         }
         if search.active, search.phase == .fin, !search.finLit { w.insert("chumBucket", at: 0) }   // v11: light the fin
+        if festival.active {                                              // M6 v13: the closest-to-closing beaches first
+            if festival.superLit { w.append("boat") }
+            for lamp in [ChompFestival.Lamp.danger, .warn, .safe] {
+                for s in ChompShot.beach where festival.lamp(s) == lamp && !w.contains(s.rawValue) { w.append(s.rawValue) }
+            }
+        }
         // M6 v8: the bounty / contract multiball (final, SHARK!, green), Night Search (super, jackpots)
         for lamp in [ChompHunts.Lamp.final, .shark, .green] {
             for s in ChompShot.allCases where hunts.multiballActive && hunts.lamp(s) == lamp && !w.contains(s.rawValue) { w.append(s.rawValue) }
@@ -4059,6 +4206,13 @@ extension ChompTableScene: PlayLabHost {
         case _ where text.hasPrefix("QUICKSHOT LIT"): name = "quickshotLit"
         case _ where text.hasPrefix("BISCUIT'S STICK"): name = "biscuitStick"
         case _ where text.hasPrefix("SALTY'S SHACK LIT"): name = "shackLit"
+        case _ where text.hasPrefix(ChompFestival.title + " ·"): name = "festivalStarted"
+        case _ where text.hasPrefix("FESTIVAL SUPER JACKPOT ·"): name = "festivalSuper"
+        case _ where text.hasPrefix("CHALLENGE · "): name = "challengeStarted"
+        case _ where text.hasPrefix("CHALLENGE COMPLETE"): name = "challengeComplete"
+        case _ where text.hasPrefix("FLIP-LOCK RELIT"): name = "flipLockRelit"
+        case _ where text.contains("ONE MORE TRY"): name = "knotRetry"
+        case _ where text.hasPrefix("REVENGE OF KEVIN · VIDEO"): name = "videoMode"
         case _ where text.hasPrefix("SALTY'S BAIT, TACKLE & THERAPY"): name = "shackAward"
         case _ where text.hasPrefix("GOOD BOY, BISCUIT!"): name = "biscuitFetch"
         case _ where text.hasPrefix("FLIP-FLOP SMACK ") && text.contains("X LIT"): name = "smackLit"
@@ -4230,6 +4384,31 @@ extension ChompTableScene {
                       .shot("rightRamp"), .expect("SALTY'S BAIT, TACKLE & THERAPY · RIVAL SHARK LIT"),
                       .shot("waveRamp"), .expect("SALTY'S SHACK LIT"),
                       .shot("rightRamp"), .expect("SALTY'S BAIT, TACKLE & THERAPY ·")]
+        // M6 v13: SANDCASTLE FESTIVAL — qualified, the center ramp starts it; beach shots and the bank are fireworks; the 25th
+        // lights the boat's super; the harpoon lane resets the timers; left alone every beach closes and it ends.
+        s["festival"] = [.act("festivalQualify"), .shot("centerRamp"), .expect("SANDCASTLE FESTIVAL FIREWORKS · KEEP"),
+                         .shot("waveRamp"), .expect("FIREWORK 1"), .shot("leftLoop"), .expect("FIREWORK 2"),
+                         .shot("fishPhone0"), .expect("FIREWORK 3"),
+                         .act("festivalFireworks24"), .shot("rightRamp"), .expect("FESTIVAL SUPER JACKPOT LIT"),
+                         .shot("boat"), .expect("FESTIVAL SUPER JACKPOT ·"),
+                         .shot("harpoonGate"), .expect("FESTIVAL TIMERS RESET"),
+                         .wait(36), .expect("FESTIVAL OVER")]
+        // M6 v14: ENCOUNTER CHALLENGES — after the festival: the boat lights one, a beach shot starts it (2x, 30 s); Kiddie
+        // Pool Incident (the reel): three reel awards finish it → the reel's shot multiplier 2X.
+        s["challenge"] = [.act("openChallenges"), .shot("boat"), .expect("CAMEO CHALLENGE LIT"),
+                          .shot("reel"), .expect("CHALLENGE · KIDDIE POOL INCIDENT · 2X"),
+                          .shot("reel"), .shot("reel"), .shot("reel"), .expect("CHALLENGE COMPLETE ·")]
+        // M6 v15: the captured sharks' rewards — Thrash: a slipped knot gets one more try; Tiger: five shots relight flip-lock.
+        s["rewards"] = [.act("thrashCaptured"),
+                        .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .expect("SALTY'S KNOT SCHOOL LIT"),
+                        .shot("rightInlane"), .expect("KNOT 1 ·"), .shot("knotNext"), .wait(13),
+                        .expect("ONE MORE TRY"), .shot("rightInlane"), .expect("KNOT 1 ·"),
+                        .act("tigerCaptured"), .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
+                        .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s"), .action, .expect("FLIP-LOCK OFF"),
+                        .shot("centerRamp"), .shot("leftLoop"), .shot("centerRamp"), .shot("leftLoop"), .shot("centerRamp"),
+                        .expect("FLIP-LOCK RELIT")]
+        // M6 v16: REVENGE OF KEVIN — the table waits 30 s of video, then pays 3000 × the video score.
+        s["video"] = [.act("videoStart"), .expect("REVENGE OF KEVIN · VIDEO")]
         s["hunt"] = [.shot("rightRamp"), .expect("RIVAL SHARK LIT"), .shot("rightRamp"), .expect("BOUNTY · MAKO-MOTO"),
                      .shot("waveRamp"), .expect("RAMPS 2"), .shot("centerRamp"), .expect("RAMPS 1"),
                      .shot("rightRamp"), .expect("RAMPS DONE"),
@@ -4455,6 +4634,12 @@ extension ChompTableScene: RulesLabHost {
         case "junkLit7": game.beachJunkLit = 7                               // M6 v5
         case "fishNight": applyFish(fish.debugStartNight())                  // M6 v6
         case "biscuitWave": biscuit.debugThrow(.waveRamp)                    // M6 v11: the stick at a known shot
+        case "festivalQualify": festival.debugQualified = true               // M6 v13
+        case "festivalFireworks24": festival.debugFireworks(24)              // M6 v13
+        case "openChallenges": cameos.debugOpenChallenges()                  // M6 v14
+        case "thrashCaptured": hunts.debugCapture(.thrash)                   // M6 v15
+        case "videoStart": startVideo()                                      // M6 v16
+        case "tigerCaptured": hunts.debugCapture(.tiger)                     // M6 v15
         case "fishPickTube": fish.debugPick(.superTube)                      // M6 v6b
         case "celebration":
             if let b = plungerBall { rulesPlaceBall(replacing: b, at: CGPoint(x: 382, y: 252), velocity: .zero) }

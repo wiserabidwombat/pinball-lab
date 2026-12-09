@@ -76,13 +76,18 @@ final class ChompBeaches {
     }
 
     func newGame() {
+        holdBoosts = false
         resetBeaches()
         savedTotal = 0; extraBallGiven = false
         lastBoosts = [:]
     }
 
+    /// M6 v15: Hank Hammerhead's reward — the closed beaches' boosts are kept when all five reset.
+    var holdBoosts = false
+
     private func resetBeaches() {
-        lit = [:]; rescued = [:]; closed = []; boost = [:]; collectedSum = 0
+        lit = [:]; rescued = [:]; closed = []; collectedSum = 0
+        if !holdBoosts { boost = [:] }
         meltdownShot = nil; meltdownLeft = 0; meltdownIsFifth = false
     }
 

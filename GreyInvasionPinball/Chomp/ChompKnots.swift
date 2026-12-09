@@ -41,6 +41,9 @@ final class ChompKnots {
     private(set) var lit = false
     private(set) var running = false
     private(set) var knots = 0                     // tied this game
+    /// M6 v15: Thrash's reward — a slipped knot gets one more try (the right inlane relights it).
+    var twoTries = false
+    private var retryUsed = false
     private var sequence: [String] = []
     private var step = 0
     private var timeLeft: TimeInterval = 0
@@ -49,7 +52,7 @@ final class ChompKnots {
     /// The switch name of the next shot in the running knot (the Rules Lab aims at it; the scene lights it).
     var nextTarget: String? { running && step < sequence.count ? sequence[step] : nil }
 
-    func newGame() { letters = 0; lit = false; running = false; knots = 0; sequence = []; step = 0 }
+    func newGame() { letters = 0; lit = false; running = false; knots = 0; sequence = []; step = 0; retryUsed = false }   // v16c
 
     /// A drain ends a knot in progress (it stays lost; the word starts again). A lit inlane stays lit.
     func ballEnded() { if running { running = false; letters = 0 } }
@@ -95,6 +98,7 @@ final class ChompKnots {
 
     private func tie() -> [Effect] {
         running = false
+        retryUsed = false                                  // M6 v15
         let first = knots == 0
         knots += 1
         return [.score(Self.knotValue, "KNOT \(knots) TIED · BONUS +1X" + (first ? " THIS BALL" : "")),
@@ -106,6 +110,12 @@ final class ChompKnots {
         timeLeft -= dt
         guard timeLeft <= 0 else { return [] }
         running = false
+        if twoTries, !retryUsed {                          // M6 v15
+            retryUsed = true
+            lit = true
+            return [.note("KNOT SLIPPED · ONE MORE TRY · RIGHT INLANE")]
+        }
+        retryUsed = false
         return [.note("KNOT SLIPPED · SPELL SALT AGAIN")]
     }
 

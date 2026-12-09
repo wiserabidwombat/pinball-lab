@@ -57,7 +57,7 @@ python3 tools/rules_doc.py --sync          # refresh the table below
 
 | Table | Rules | Covered | Live Pass | Untested | Coverage | Swift Scripts |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| [Chomp](chomp.md) | 30 | 30 | 30 | 0 | 100% | `advance`, `biscuit`, `calibrate`, `cameo`, `celebration`, `chumming`, `contract`, `fishphone`, `frenzy`, `hunt`, `innerTubeAndTilt`, `junk`, `kmb`, `knots`, `quickshot`, `search`, `shack`, `skillShots`, `smack`, `taxi`, `touristsAndFlipLock`, `victoryAndBonus`, `wizard` |
+| [Chomp](chomp.md) | 34 | 34 | 34 | 0 | 100% | `advance`, `biscuit`, `calibrate`, `cameo`, `celebration`, `challenge`, `chumming`, `contract`, `festival`, `fishphone`, `frenzy`, `hunt`, `innerTubeAndTilt`, `junk`, `kmb`, `knots`, `quickshot`, `rewards`, `search`, `shack`, `skillShots`, `smack`, `taxi`, `touristsAndFlipLock`, `victoryAndBonus`, `video`, `wizard` |
 | [Cthulhu Rising](cthulhu.md) | 18 | 18 | 18 | 0 | 100% | `awakening`, `calibrate`, `lanesAndSigils`, `retriesAndEscapes`, `ritual`, `savesAndTilt`, `skillShot`, `tomes` |
 | [Grand Tour](grandtour.md) | 20 | 20 | 20 | 0 | 100% | `calibrate`, `jupiterAndNeptune`, `kickbackAndBonus`, `liftoff`, `mercury`, `moonshot`, `orbt`, `pluto`, `rocketWord`, `samples`, `saturnAndUranus`, `savesAndTilt`, `stopRetry`, `sun`, `venusAndMars` |
 | [Grey Invasion](greyinvasion.md) | 19 | 19 | 19 | 0 | 100% | `calibrate`, `lanes`, `mothership`, `multiball`, `savesAndTilt`, `skillAndBonus`, `waveAndEscape`, `waves` |
@@ -65,5 +65,5 @@ python3 tools/rules_doc.py --sync          # refresh the table below
 | [Monsoon](monsoon.md) | 14 | 14 | 14 | 0 | 100% | `calibrate`, `dustStorm`, `lanesAndBanks`, `monsoon`, `savesAndTilt`, `skillAndKickback`, `superbloom` |
 | [Neon Labyrinth](neon.md) | 11 | 11 | 11 | 0 | 100% | `breach`, `calibrate`, `core`, `floorsAndPortals`, `kickback`, `multiplierAndSave`, `switchyard`, `tiltAndDrain` |
 | [Quest & Flipper](quest.md) | 13 | 13 | 13 | 0 | 100% | `calibrate`, `drainAndTilt`, `escape`, `guards`, `plungeGhostRoots`, `treant`, `wisps`, `witch`, `witchBanish` |
-| **Total** | **140** | **140** | **140** | **0** | **100%** | |
+| **Total** | **144** | **144** | **144** | **0** | **100%** | |
 <!-- COVERAGE_END -->

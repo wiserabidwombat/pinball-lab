@@ -60,6 +60,19 @@ final class ChompCameos {
     private(set) var boost = 0                       // 0…3 (1: +15 s, 2: 5M + Beach Junk, 3: 2x)
     private(set) var macheteBonus = 0                // +1 per cameo jackpot (the machete milestone uses it)
     private(set) var festivalLit = false             // all five played (the 4th of July comes with rules depth)
+    // M6 v14: ENCOUNTER CHALLENGES (rulesheet, after the 4th of July): each cameo can be replayed as a challenge —
+    // boosting disabled, timers 30 s, scoring doubled; a completed challenge raises the shot multiplier at the shot that
+    // started it for the rest of the game (not the machete). p: a boat hit lights the next challenge; the jackpot after
+    // a challenge doesn't add machete either.
+    static let challengeSeconds: TimeInterval = 30
+    var challengeOpen = false                        // the scene opens them once the festival has been played
+    private(set) var challenged: Set<Kind> = []
+    private(set) var challengeActive = false
+    private var jackpotFromChallenge = false
+    private(set) var shotMult: [ChompShot: Int] = [:]
+    var challengeLit: Bool {
+        active == nil && jackpotUntil == nil && challengeOpen && challenged.count < Kind.allCases.count && boatHits >= 1
+    }
     var isLit: Bool {
         active == nil && jackpotUntil == nil && played.count < Kind.allCases.count && boatHits >= 1 + played.count
     }
@@ -101,6 +114,7 @@ final class ChompCameos {
         }
         if s == .boat, backupValue > 0 { return .jackpot }
         if isLit, ChompShot.beach.contains(s), !played.contains(Kind.allCases[ChompShot.beach.firstIndex(of: s)!]) { return .white }
+        if challengeLit, ChompShot.beach.contains(s), !challenged.contains(Kind.allCases[ChompShot.beach.firstIndex(of: s)!]) { return .white }   // M6 v14
         if s == .boat { return .blue }                // the boat lights the next cameo
         return .off
     }
@@ -121,6 +135,7 @@ final class ChompCameos {
         }
         if let k = active { return "\(k.title) · \(progressText(k)) · \(max(0, Int(timeLeft)))s" }
         if isLit { return "CAMEO LIT · SHOOT A FLASHING SHOT" }
+        if challengeLit { return "CAMEO CHALLENGE LIT · SHOOT A FLASHING SHOT" }   // M6 v14
         if backupValue > 0 { return "BOAT: BACKUP JACKPOT \(Self.millions(backupValue))" }
         return nil
     }
@@ -143,16 +158,17 @@ final class ChompCameos {
 
     func newGame() {
         played = []; boatHits = 0; boost = 0; macheteBonus = 0; festivalLit = false
+        challengeOpen = false; challenged = []; challengeActive = false; jackpotFromChallenge = false; shotMult = [:]
         active = nil; jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false; backupValue = 0; lit = [:]
     }
 
     /// A ball lost (not saved): a running cameo ends without its jackpot; a lit fin jackpot becomes the boat backup (v2c).
     func ballLost() -> [Effect] {
         var fx: [Effect] = []
-        if let k = active { fx.append(.ended(k, completed: false)); active = nil; lit = [:]; boost = 0; finUp = false }
+        if let k = active { fx.append(.ended(k, completed: false)); active = nil; lit = [:]; boost = 0; finUp = false; challengeActive = false }
         if jackpotUntil != nil, let k = jackpotKind {     // M5 v2c: as a missed fin — the backup lights at the boat
             backupValue = Int(Double(total) * k.backupShare)
-            jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false
+            jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false; jackpotFromChallenge = false   // v14b
             fx.append(.banner("BACKUP AT THE BOAT"))
             fx.append(.ended(k, completed: true))
         }
@@ -163,7 +179,7 @@ final class ChompCameos {
         var fx: [Effect] = []
         if jackpotRunning, let left = jackpotUntil { jackpotUntil = left - dt }
         if jackpotRunning, let left = jackpotUntil, left <= 0, let k = jackpotKind {
-            jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false
+            jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false; jackpotFromChallenge = false   // v14b
             backupValue = Int(Double(total) * k.backupShare)
             fx.append(.banner("FIN MISSED · BACKUP AT THE BOAT"))
             fx.append(.ended(k, completed: true))
@@ -172,7 +188,7 @@ final class ChompCameos {
         guard let k = active else { return fx }
         timeLeft -= dt
         if timeLeft <= 0 {
-            active = nil; lit = [:]; boost = 0
+            active = nil; lit = [:]; boost = 0; challengeActive = false   // M6 v14: a challenge can be tried again
             fx.append(.banner("\(k.title) · TIME"))
             if k == .raftAttack { finUp = false }
             fx.append(.ended(k, completed: false))
@@ -199,13 +215,25 @@ final class ChompCameos {
         if s == .fin, let k = jackpotKind, jackpotUntil != nil {
             let pay = Int(Double(total) * k.jackpotShare)
             jackpotUntil = nil; jackpotKind = nil; jackpotRunning = false
-            macheteBonus += 1
+            if !jackpotFromChallenge { macheteBonus += 1 }               // M6 v14: challenges don't raise the machete
+            jackpotFromChallenge = false
             return [.score(pay, "CAMEO JACKPOT \(Self.millions(pay))"), .ended(k, completed: true)]
         }
         if let k = active { return modeShot(k, s, now: now) }
         if isLit, ChompShot.beach.contains(s) {
             let k = Kind.allCases[ChompShot.beach.firstIndex(of: s)!]
             if !played.contains(k) { return start(k, now: now) }
+        }
+        if challengeLit, ChompShot.beach.contains(s) {                  // M6 v14
+            let k = Kind.allCases[ChompShot.beach.firstIndex(of: s)!]
+            if !challenged.contains(k) {
+                var fx = start(k, now: now)
+                challengeActive = true
+                timeLeft = Self.challengeSeconds
+                boost = 3                                                // doubles its scoring (multiplied); boosting is off
+                fx.append(.banner("CHALLENGE · \(k.title) · 2X · \(Int(Self.challengeSeconds))s"))
+                return fx
+            }
         }
         return []
     }
@@ -216,7 +244,7 @@ final class ChompCameos {
             let pay = backupValue; backupValue = 0
             fx.append(.score(pay, "BACKUP JACKPOT \(Self.millions(pay))"))
         }
-        if active != nil || isLit {
+        if (active != nil && !challengeActive) || isLit {                 // M6 v14: no boosting in a challenge
             guard boost < 3 else { return fx }
             boost += 1
             switch boost {
@@ -231,9 +259,10 @@ final class ChompCameos {
             }
             return fx
         }
-        guard jackpotUntil == nil else { return fx }
+        guard jackpotUntil == nil, active == nil else { return fx }
         boatHits += 1
         if isLit { fx.append(.banner("CAMEO LIT")) }
+        else if challengeLit, boatHits == 1 { fx.append(.banner("CAMEO CHALLENGE LIT")) }   // M6 v14
         return fx
     }
 
@@ -386,12 +415,29 @@ final class ChompCameos {
     }
 
     private func finish(_ k: Kind, _ last: Effect) -> [Effect] {
+        var extra: [Effect] = []
+        if challengeActive {                                            // M6 v14: the start shot's multiplier, for good
+            challengeActive = false
+            challenged.insert(k)
+            jackpotFromChallenge = true
+            let s = ChompShot.beach[Kind.allCases.firstIndex(of: k)!]
+            shotMult[s, default: 1] += 1
+            extra.append(.banner("CHALLENGE COMPLETE · \(s.label) \(shotMult[s] ?? 2)X"))
+        }
         active = nil; lit = [:]; boost = 0; finUp = false
         jackpotKind = k
         jackpotUntil = Self.finWindow
         jackpotRunning = false                                          // starts once the fin is up
-        return [last, .banner("\(k.title) DONE · HIT THE FIN"), .raiseFin]
+        return [last, .banner("\(k.title) DONE · HIT THE FIN"), .raiseFin] + extra
     }
+
+    /// M6 v14b: the festival is over — challenges open; boat hits from before don't count (the next one lights a challenge).
+    func openChallenges() { challengeOpen = true; boatHits = 0 }
+
+    #if DEBUG
+    /// The Rules Lab: all five cameos played and the challenges open (as after the festival).
+    func debugOpenChallenges() { for k in Kind.allCases { played.insert(k) }; festivalLit = true; openChallenges() }
+    #endif
 
     /// The scene starts the fin window on its own clock once the fin is up.
     func startJackpotWindow(now: TimeInterval) {

@@ -149,7 +149,11 @@ final class ChompHunts {
     /// Rewards in force for the rest of the game.
     var reelUpgraded: Bool { captured.contains(.mako) }
     var longFlipLock: Bool { captured.contains(.mako) }
-    var unlimitedFlipLock: Bool { captured.contains(.tiger) }
+    var unlimitedFlipLock: Bool { captured.contains(.tiger) }      // M6 v15: relit after five major shots
+    var twoKnotTries: Bool { captured.contains(.thrash) }
+    var lockedDouble: Bool { captured.contains(.thrash) }
+    var flipperPicksFish: Bool { captured.contains(.hank) }
+    var holdsBeachValues: Bool { captured.contains(.hank) }
 
     func newGame() {
         stage = .idle; shark = nil; captured = []; capturedCount = 0; need = [:]; lightProgress = 0
@@ -506,6 +510,7 @@ final class ChompHunts {
     /// The Rules Lab / debug: finish the current hunt's spin count (the reel is slow to test).
     func debugFinishSpins() -> [Effect] { stage == .hunting ? count(.spins, 1000) : [] }
     /// M6 v4: all four rival sharks captured (the contract can light).
+    func debugCapture(_ s: Shark) { if !captured.contains(s) { captured.insert(s); capturedCount += 1 } }
     func debugCaptureAll() { captured = Set(Shark.allCases); capturedCount = 4; stage = .idle; shark = nil; need = [:] }
     #endif
 }

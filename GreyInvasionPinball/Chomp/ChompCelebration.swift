@@ -43,12 +43,15 @@ final class ChompCelebration {
     var bounties = 0
     var superActive: Bool { active && superMode }
 
-    var jackpotValue: Int { Self.jackpotBase + Self.jackpotStep * jackpotsScored }
+    /// M6 v13: Sandcastle Festival fireworks — +150K each to SUPER CELEBRATION's jackpots (rulesheet).
+    var fireworks = 0
+    static let fireworkStep = 150_000
+    var jackpotValue: Int { Self.jackpotBase + Self.jackpotStep * jackpotsScored + (superMode ? Self.fireworkStep * fireworks : 0) }
     private var unlit: Int { ChompShot.beach.count - lit.count }
     var superLit: Bool { active && unlit >= 2 }
     var massiveLit: Bool { active && lit.isEmpty }
 
-    func newGame() { active = false; lit = []; jackpotsScored = 0; total = 0; bumperPerk = false; stayLit = false; superMode = false; bounties = 0 }
+    func newGame() { active = false; lit = []; jackpotsScored = 0; total = 0; bumperPerk = false; stayLit = false; superMode = false; bounties = 0; fireworks = 0 }
 
     /// M6 v2: the regular celebration multiball — the balls already in play (the bounty multiball's).
     func startRegular() -> [Effect] {

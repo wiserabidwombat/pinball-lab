@@ -25,7 +25,7 @@ final class ChompFishPhone {
             case .superBuoys: return "SUPER BUOYS"
             case .superTube: return "SUPER INNER TUBE"
             case .castCatch: return "CAST 'N' CATCH"
-            case .video: return "SHARK HUNTER VIDEO"
+            case .video: return "REVENGE OF KEVIN"
             case .nightSearch: return "NIGHT SEARCH"
             }
         }
@@ -39,6 +39,7 @@ final class ChompFishPhone {
         case victoryCombos
         case multiballOver
         case smackPlus
+        case startVideo                                           // M6 v16
     }
 
     static let buoysSeconds: TimeInterval = 30, tubeSeconds: TimeInterval = 20, tubeAdd: TimeInterval = 5
@@ -100,6 +101,14 @@ final class ChompFishPhone {
         return true
     }
 
+    /// M6 v15: Hank Hammerhead's reward — the left flipper changes the award instead of the bumper.
+    var flipperPicks = false
+    func flipperPick() -> [Effect] {
+        guard flipperPicks, lit, !armed, choices.count > 1, let i = choices.firstIndex(of: award) else { return [] }
+        award = choices[(i + 1) % choices.count]
+        return [.note("FISH PHONE · \(award.title)")]
+    }
+
     // MARK: switches
 
     /// Any switch; `singleBall` = no multiball running (qualifying and collecting are single-ball only).
@@ -148,7 +157,7 @@ final class ChompFishPhone {
                 fx.append(.score(0, "FISH PHONE · HIT A FLASHING TARGET · \(award.title)"))
             }
         case "bumper":
-            if lit, !armed, choices.count > 1, let i = choices.firstIndex(of: award) {
+            if lit, !armed, !flipperPicks, choices.count > 1, let i = choices.firstIndex(of: award) {
                 award = choices[(i + 1) % choices.count]
                 fx.append(.note("FISH PHONE · \(award.title)"))
             }
@@ -185,7 +194,7 @@ final class ChompFishPhone {
             superCastLit = false
             fx = [.score(0, (isSuper ? "SUPER " : "") + "CAST 'N' CATCH · CENTER & RIGHT RAMPS COUNT UP")]
         case .video:
-            fx = [.score(Self.videoAward, "SHARK HUNTER VIDEO · \(ChompCameos.millions(Self.videoAward)) (VIDEO MODE SOON)")]
+            fx = [.startVideo]                                    // M6 v16: Revenge of Kevin
         case .nightSearch:
             nightActive = true
             nightJackpots = 0

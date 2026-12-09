@@ -244,6 +244,10 @@ final class ChompHunts {
         return []
     }
 
+    /// M6 v12: Salty's Shack lights a hunt when none is lit or running.
+    var canLight: Bool { stage == .idle && huntsOpen }
+    func lightFromShack() -> [Effect] { canLight ? lightHunt() : [] }
+
     private func lightHunt() -> [Effect] {
         stage = .lit
         lightProgress = 0

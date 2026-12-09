@@ -74,6 +74,8 @@ final class ChompGameState {
     var beachJunkLit = 0
     /// M5 v2: every cameo jackpot adds +1x to the Flip-Flop Smack (the real machete), built in rules depth.
     var smackBonus = 0
+    /// M6 v10: the Flip-Flop Smack's multiplier for everything one shot scores (the scene sets it for that switch).
+    var shotMultiplier = 1
     /// M5 v9: the end-of-ball bonus. Ball Bonus counts this ball's switches; Feeding Frenzy points bank for the whole
     /// game (the frenzy itself comes later); the bonus X grows with Quint's knots (later): the first knot of a game
     /// +1x for that ball only (`ballBonusX`), later knots +1x for the rest of the game (`bonusX`).
@@ -87,7 +89,7 @@ final class ChompGameState {
     var isGameOver: Bool { ballsLeft == 0 }
 
     func add(_ points: Int) {
-        score += points * multiplier
+        score += points * multiplier * shotMultiplier
     }
 
     /// Returns true if the multiplier went up (false when it's already at the max).
@@ -125,6 +127,7 @@ final class ChompGameState {
         status = nil
         beachJunkLit = 0
         smackBonus = 0
+        shotMultiplier = 1
         ballBonus = 0
         frenzyBank = 0
         bonusX = 1

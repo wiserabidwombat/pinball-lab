@@ -54,6 +54,13 @@ final class ChompKnots {
     /// A drain ends a knot in progress (it stays lost; the word starts again). A lit inlane stays lit.
     func ballEnded() { if running { running = false; letters = 0 } }
 
+    /// M6 v11: Biscuit's award — the knot school lit without spelling SALT (false if it's already lit or running).
+    func lightFromBiscuit() -> Bool {
+        guard !lit, !running else { return false }
+        lit = true                                      // v12b: a part-spelled SALT is kept (it can't advance while lit)
+        return true
+    }
+
     /// The right return lane: starts the lit challenge.
     func rightInlane() -> [Effect] {
         guard lit, !running else { return [] }

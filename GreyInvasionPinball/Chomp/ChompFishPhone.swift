@@ -38,6 +38,7 @@ final class ChompFishPhone {
         case lightJunk
         case victoryCombos
         case multiballOver
+        case smackPlus
     }
 
     static let buoysSeconds: TimeInterval = 30, tubeSeconds: TimeInterval = 20, tubeAdd: TimeInterval = 5
@@ -89,6 +90,14 @@ final class ChompFishPhone {
 
     private func settleAward() {
         if !choices.contains(award), let first = choices.first { award = first }
+    }
+
+    /// M6 v12: Salty's Shack — "activate fish finder" (lit without the bank hits).
+    func lightFromShack() -> Bool {
+        guard !lit, !armed, !nightActive else { return false }
+        lit = true
+        settleAward()
+        return true
     }
 
     // MARK: switches
@@ -213,6 +222,7 @@ final class ChompFishPhone {
         var fx: [Effect] = [.score(pay, "NIGHT SEARCH JACKPOT \(nightJackpots) · \(ChompCameos.millions(pay))")]
         if nightJackpots == 4 { fx += [.lightJunk, .note("BEACH JUNK LIT")] }
         if nightJackpots == 8 {
+            fx.append(.smackPlus)                                 // M6 v10: completing Night Search: +1x Flip-Flop Smack
             nightSuperLeft = Self.nightSuperSeconds
             fx.append(.note("SHARK SUPER JACKPOTS · THE BOAT · \(Int(Self.nightSuperSeconds))s"))
         }

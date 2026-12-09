@@ -15,6 +15,8 @@ import Foundation
 /// All Table 06 geometry in world points. SpriteKit's origin is bottom-left.
 /// Same 600 x 1300 world, radius-9 ball and physics as Tables 02–05 (every value proven on device there).
 enum ChompTableLayout {
+    /// M6 v5: the Snorkel (the real Oxygen Tank) — ball save +5 s for the ball it's collected on.
+    static let snorkelSaveBonus: TimeInterval = 5
     /// M3 v20 (Aaron: "Raising the top edge"): 1300 → 1360 — the real playfield's straight top edge at y 1305
     /// (p. 40) plus headroom for the ramps (their rails reach y ~1297); the camera frames this.
     static let worldSize = CGSize(width: 600, height: 1360)

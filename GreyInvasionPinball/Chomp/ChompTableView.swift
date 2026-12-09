@@ -50,6 +50,8 @@ struct ChompTableView: View {
                 wizardChoiceOverlay
             case .playing where game.huntChoice != nil:      // M6 v2: pick a rival shark
                 huntChoiceOverlay
+            case .playing where game.junkOffer != nil:       // M6 v5: sell the Beach Junk to Salty
+                junkOfferOverlay
             case .playing where isPaused:
                 pauseOverlay
             case .playing where game.isGameOver:
@@ -125,13 +127,13 @@ struct ChompTableView: View {
         case .menu:
             startGame()
         case .playing:
-            guard !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil else { return }   // v11b / v16 / M6 v2: the cards answer with their buttons
+            guard !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil, game.junkOffer == nil else { return }   // v11b / v16 / M6 v2: the cards answer with their buttons
             if isPaused { setPaused(false) } else if game.isGameOver { startGame() }
         }
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver, !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil else { return }   // v11 / v16 / M6 v2
+        guard screen == .playing, !game.isGameOver, !game.multiballChoice, !game.wizardChoice, game.huntChoice == nil, game.junkOffer == nil else { return }   // v11 / v16 / M6 v2
         setPaused(!isPaused)
     }
 
@@ -370,6 +372,29 @@ struct ChompTableView: View {
         }
     }
 
+    /// M6 v5: all six Beach Junk found — Captain Salty buys it all (the real "sell gear to Quint"), or keep it.
+    private var junkOfferOverlay: some View {
+        let offer = game.junkOffer ?? [0, 0]
+        return overlayCard {
+            Text("Salty's Buying")
+                .font(.orbitron(24, .black))
+            Text("Bait, Tackle & Therapy")
+                .font(.orbitron(15))
+                .foregroundStyle(.white.opacity(0.75))
+            overlayButton("Sell All Six · \(ChompCameos.millions(offer[0]))", prominent: true) {
+                scene.chooseJunk(sell: true); setPaused(false)
+            }
+            .padding(.top, 8)
+            Text("Also lights Kevin: The Contract")
+                .font(.orbitron(12))
+                .foregroundStyle(.white.opacity(0.6))
+            overlayButton("Keep It · \(ChompCameos.millions(offer.count > 1 ? offer[1] : 0))") {
+                scene.chooseJunk(sell: false); setPaused(false)
+            }
+            .padding(.top, 6)
+        }
+    }
+
     /// M6 v2: the lit right ramp — pick the rival shark to hunt (the real table's bounty hunt choice).
     private var huntChoiceOverlay: some View {
         overlayCard {
@@ -379,7 +404,13 @@ struct ChompTableView: View {
                 .font(.orbitron(15))
                 .foregroundStyle(.white.opacity(0.75))
             ForEach(game.huntChoice ?? [], id: \.self) { raw in
-                if let shark = ChompHunts.Shark(rawValue: raw) {
+                if raw == -1 {                                    // M6 v5b: the contract (Beach Junk sold)
+                    overlayButton("Kevin: The Contract") { scene.chooseHunt(-1); setPaused(false) }
+                        .padding(.top, 6)
+                    Text("The big one — 6-ball finale hunt")
+                        .font(.orbitron(11))
+                        .foregroundStyle(.white.opacity(0.6))
+                } else if let shark = ChompHunts.Shark(rawValue: raw) {
                     overlayButton(shark.title.capitalized, prominent: raw == game.huntChoice?.first) {
                         scene.chooseHunt(raw); setPaused(false)
                     }

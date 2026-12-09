@@ -65,6 +65,8 @@ final class ChompGameState {
     /// M6 v2: the lit right ramp was shot — the view asks which rival shark to hunt (ChompHunts.Shark raw values;
     /// scene paused).
     var huntChoice: [Int]?
+    /// M6 v5: all six Beach Junk found, a lit right ramp — Salty's offer [sell, keep] (scene paused).
+    var junkOffer: [Int]?
     /// The mission and goal (from the rules milestone); shown dim when there's no banner.
     var status: String?
     /// M5 v1: Beach Junk (the real table's gear) lit and not yet collected. Skill shots 2 and 3 light one; collecting
@@ -119,6 +121,7 @@ final class ChompGameState {
         multiballChoice = false
         wizardChoice = false
         huntChoice = nil
+        junkOffer = nil
         status = nil
         beachJunkLit = 0
         smackBonus = 0

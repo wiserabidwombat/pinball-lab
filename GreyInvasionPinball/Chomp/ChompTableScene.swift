@@ -96,6 +96,17 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     /// M2 v6: the Shot Lab robot (shared ShotLab, Table 06's host pattern) and its own clock.
     fileprivate var shotLab: ShotLab?
+    #endif
+    /// M6 v18: a Shot Lab sweep plays rules too (a trial can light Rival Sharks); it takes the first choice like a robot
+    /// instead of pausing on the card (the 12-09 inlane run sat on the shark card for 1.5 h).
+    var shotLabRunning: Bool {
+        #if DEBUG
+        return shotLab != nil
+        #else
+        return false
+        #endif
+    }
+    #if DEBUG
     fileprivate var shotLabTime: TimeInterval = 0
     /// M2 v8: the flipper fan probe (`-shotlab chomp -shotlab-scenario fanprobe`).
     fileprivate var fanProbe: ChompFanProbe?
@@ -215,6 +226,25 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
     private var smackInlaneBlink = false
     private var smackPermanent: Int { cameos.macheteBonus + game.smackBonus }
+    #if DEBUG
+    // M6 v17: the balance Play Lab's score tally — each frame's score change goes to the banner raised with it
+    // (digits → #), "SWITCHES" when none was, the end-of-ball bonus on its own; printed per game as LAB: SCORE.
+    private var scoreTally: [String: Int] = [:]
+    private var scoreTallyLast = 0
+    private var scoreTallyBanner: String?
+    private var scoreTallyHeld = false
+    private func scoreTallyFlush() {
+        let delta = game.score - scoreTallyLast
+        if delta > 0 {
+            let key = (scoreTallyBanner ?? "SWITCHES")
+                .replacingOccurrences(of: "[0-9][0-9.,]*[KMB]?", with: "#", options: .regularExpression)
+            scoreTally[key, default: 0] += delta
+        }
+        scoreTallyLast = game.score
+        scoreTallyBanner = nil
+        scoreTallyHeld = false
+    }
+    #endif
     private var tigerShots = 0                           // M6 v15: major shots since a flip-lock (Tiger: 5 relight it)
     private var frenzyBlinking = false
     private var fishBlinking = false
@@ -312,7 +342,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v16c"
+    static let buildTagText = "T7 M6 v18"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -930,7 +960,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 showBanner(text)
             case .choose(let list):
                 guard let first = list.first else { break }
-                var ask = !game.isRobot
+                var ask = !game.isRobot && !shotLabRunning   // M6 v18: the Shot Lab never waits on a card
                 #if DEBUG
                 if rulesLab != nil { ask = false }
                 #endif
@@ -1205,7 +1235,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 if piece == .snorkel { snorkelSaveUntil = gameTime + ChompTableLayout.snorkelSaveBonus }   // v5b
             case .sellOffer(let sell, let keep):
                 game.beachJunkLit = max(0, game.beachJunkLit - 1)
-                var ask = !game.isRobot
+                var ask = !game.isRobot && !shotLabRunning   // M6 v18: the Shot Lab never waits on a card
                 #if DEBUG
                 if rulesLab != nil { ask = false }
                 #endif
@@ -1341,7 +1371,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             let s = !lastChoseSearch                                  // v11b: name the one actually queued
             queueMultiball(search: s)
             showBanner(s ? ChompSearch.title : ChompRescue.title, hold: true)
-        } else if game.isRobot {
+        } else if game.isRobot || shotLabRunning {
             queueMultiball(search: Bool.random())
         } else {
             choicePending = true                                      // v11b: asked in updateCameos
@@ -1806,7 +1836,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if wizard.lit, shot == .centerRamp, canStartWizard {
             // M5 v16: as on the real table, the player chooses — start it now or keep chumming. Robots (and the
             // Rules Lab, unless told otherwise) start it.
-            var ask = !game.isRobot
+            var ask = !game.isRobot && !shotLabRunning   // M6 v18: the Shot Lab never waits on a card
             #if DEBUG
             if rulesLab != nil {
                 ask = false
@@ -2680,6 +2710,11 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         let x = game.bonusX + game.ballBonusX
         let tilted = nudge.tilted
         let total = tilted ? 0 : (game.ballBonus + game.frenzyBank) * x
+        #if DEBUG
+        scoreTallyFlush()                                // M6 v17: the bonus on its own line
+        scoreTally["END-OF-BALL BONUS", default: 0] += total
+        scoreTallyLast = game.score + total
+        #endif
         game.score += total
         var steps: [String]
         if tilted {
@@ -2701,6 +2736,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String, hold: Bool = false) {
         #if DEBUG
         rulesLog(text)                                  // M5 v14
+        if hold || scoreTallyBanner == nil || !scoreTallyHeld { scoreTallyBanner = text; scoreTallyHeld = hold }   // M6 v17
         playLab?.banner(text)
         labObjective(forBanner: text)
         #endif
@@ -2910,6 +2946,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
 
     override func update(_ realTime: TimeInterval) {
         cpuStart = CACurrentMediaTime()
+        #if DEBUG
+        if playLab != nil { scoreTallyFlush() }          // M6 v17
+        #endif
         var step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
         #if DEBUG
         if let lab = playLab { step *= Double(lab.physicsSpeed) }   // M4 v1: the Play Lab's pass (120 Hz steps)
@@ -3844,7 +3883,14 @@ extension ChompTableScene: PlayLabHost {
                                  inlane: PlayLabWindows.inlane(table: "Chomp", flipper: "right", sixty: false),
                                  inlane60: PlayLabWindows.inlane(table: "Chomp", flipper: "right", sixty: true),
                                  passDelay: PlayLabWindows.passDelay(table: "Chomp", flipper: "right", sixty: false),
-                                 passDelay60: PlayLabWindows.passDelay(table: "Chomp", flipper: "right", sixty: true))]
+                                 passDelay60: PlayLabWindows.passDelay(table: "Chomp", flipper: "right", sixty: true)),
+                // M6 v18: the pier (mini) flipper as a third robot flipper on the right button (Cthulhu's upper-flipper
+                // pattern): the held ball rests at (490, 562); its Shot Lab windows reach the wave ramp and harpoon.
+                PlayRobotFlipper(name: "pier", pivot: ChompTableLayout.miniFlipperPivot, length: ChompTableLayout.miniFlipperLength,
+                                 restAngle: ChompTableLayout.miniFlipperRestAngle, pointsLeft: true,
+                                 cradle: CGPoint(x: 490, y: 562), rightButton: true, upper: false,
+                                 shots: PlayLabWindows.shots(table: "Chomp", flipper: "pier", sixty: false),
+                                 shots60: PlayLabWindows.shots(table: "Chomp", flipper: "pier", sixty: true))]
     }
 
     func playLabStartGame(variant: Int) -> String {
@@ -4235,6 +4281,12 @@ extension ChompTableScene: PlayLabHost {
         }
         guard lab.current != nil, game.isGameOver || lab.isTimeUp(now: now) else { return }
         let over = game.isGameOver
+        scoreTallyFlush()                                                    // M6 v17: LAB: SCORE <skill> <score> {tally}
+        if let data = try? JSONSerialization.data(withJSONObject: scoreTally, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8) {
+            print("LAB: SCORE \(lab.robot?.skill.rawValue ?? "?") \(game.score) \(json)")
+        }
+        scoreTally = [:]
         lab.endGame(score: game.score, ballsPlayed: celebrationBallsPlayed   // v17b: a celebration ended it early
                         ?? ChompGameState.ballsPerGame + game.extraBallsEarned - game.ballsLeft + (over ? 0 : 1),
                     endedBy: over ? "gameOver" : "time", now: now)

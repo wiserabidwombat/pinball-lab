@@ -99,7 +99,7 @@ Switches and values (pass with `OVERRIDE="…"` / `-override "…"`; `LabOverrid
 
 | On by default | Off by default | Values |
 |---|---|---|
-| `Lab.nudge`, `Lab.goals`, `Lab.feeder`, `Lab.intentBySkill`, `Lab.twoBall`, `Lab.riskPick`, `Lab.postPass` (only where a flipper has a measured pass timing) | `Lab.deadBounce`, `Lab.mbTrap`, `Lab.passExplore` | `Lab.sigmaBeginner` / `Intermediate` / `Advanced` / `Expert`, `Lab.intermediateCatch`, `Lab.advancedCatch`, `Lab.intermediateAim`, `Lab.tipLead`, `Lab.feedCatchSpeed`, `Lab.cradleStill` |
+| `Lab.nudge`, `Lab.goals`, `Lab.feeder`, `Lab.intentBySkill`, `Lab.twoBall`, `Lab.riskPick`, `Lab.postPass` (only where a flipper has a measured pass timing) | `Lab.deadBounce`, `Lab.mbTrap`, `Lab.passExplore`, `Lab.expertNudgeMulti` | `Lab.sigmaBeginner` / `Intermediate` / `Advanced` / `Expert`, `Lab.intermediateCatch`, `Lab.advancedCatch`, `Lab.intermediateAim`, `Lab.tipLead`, `Lab.feedCatchSpeed`, `Lab.cradleStill`, `Lab.expertNudgeReach`, `Lab.expertNudgeCooldown` |
 
 A change to any of these moves the baselines: re-run the sweep and re-accept the health references afterwards.
 Robot scores vary a great deal from game to game — an A/B needs about 12–24 games per arm before a difference in
@@ -209,7 +209,7 @@ BASELINE=latest HEADLESS=1 PARALLEL=4 tools/playlab_sweep.sh 2 120 greyinvasion 
 | `lab_replay.py FLIGHT.json [--html] [--no-open]` | Terminal summary + interactive dark-mode slow-mo HTML viewer for 120 Hz flight-recorder dumps and Play Lab replays. |
 | `rules_doc.py [--table SLUG] [--untested] [--check] [--sync]` | Audits `docs/rules/*.md` against Swift `rulesScripts` and live `ShotLab/health-*.json` pass/fail results. |
 | `playlab_report.py REPORT.json --html` | Play Lab report: scores, drains, time per ball against the design targets (per-skill caps), objectives, 4-tier digital completion benchmarks, aims, intent, heat maps, time-to-objective curves, and replay player. |
-| `playlab_calibration.py [--since DATE] [--min-games N] [REPORTS…]` | Are the robots calibrated? Average completion rates per skill across the tables against the benchmark bands, then each table's own completion and time per ball. |
+| `playlab_calibration.py [--since DATE] [--min-games N] [REPORTS…]` | Are the robots calibrated? Median completion rates per skill across the tables against the benchmark bands, then each table's own completion and time per ball. |
 | `playlab_index.py --out ShotLab/sweep-X.html REPORTS… [--baseline latest]` | Multi-table comparison index + JSON baseline manifest. |
 | `playlab_merge.py` / `playlab_calibrate.py` / `playlab_halloffame.py` | Merge runs, calibrate custom skill from human recordings, refresh in-app Hall of Fame. |
 | `shotlab_windows.py` / `shotlab_stuck.py` / `shotlab_analyze.py` | Extract timing windows (and sync `PlayLabWindows.swift` via `--swift`), map stuck spots, compute per-skill shot odds. |

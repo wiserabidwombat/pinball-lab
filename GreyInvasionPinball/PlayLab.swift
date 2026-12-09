@@ -890,8 +890,8 @@ final class PlayRobot {
 
     /// Round 8b: a free lower ball on its way out gets a shove. Down the outlane side of a flipper, above the lane
     /// guide (where the ball still chooses between the outlane and the inlane): toward the centre. Into the centre
-    /// gap, slowly: back toward the nearer flipper, straight up when it's dead centre. The advanced player reacts
-    /// late (only near the guide) and can tilt; the expert reacts higher up and never makes the third nudge in 3 s.
+    /// gap, slowly: back toward the nearer flipper, straight up when it's dead centre. Both aiming players react
+    /// near the guide and wait 1.5 s between nudges; the advanced can tilt, the expert never makes the third nudge in 3 s.
     private func nudgeDecision(_ lowerFree: [PlayRobotView.Ball], now: TimeInterval) -> Nudge.Direction? {
         guard now >= nudgeCooldownUntil else { return nil }
         guard let left = flippers.first(where: { $0.name == "left" }),
@@ -899,9 +899,15 @@ final class PlayRobot {
         let py = max(left.pivot.y, right.pivot.y)
         let centreX = (left.restTip.x + right.restTip.x) / 2
         let gapHalf = max(0, (right.restTip.x - left.restTip.x) / 2 - ballRadius)
-        let outlaneTop: CGFloat = skill.style == .expert ? 460 : 340  // above py: how early the player reacts
-        // 8b′: the advanced player can't watch a multiball; the expert can.
-        if skill.style != .expert, lowerFree.count > 1 { return nil }
+        // 2026-12-08: the expert now nudges by the advanced player's rules (reacts from 340 pt up, not with two balls
+        // loose, 1.5 s between nudges); it keeps only its tilt guard. Its own rules (460 pt, in multiball, 0.6 s) cost
+        // it balls — 60 expert games an arm, headless: The Lamplight drains/min 1.12 → 0.45, Grey Invasion 1.25 → 1.07,
+        // Cthulhu mean score 154M → 203M, Monsoon and Grand Tour no difference. The old rules for a measurement:
+        // `-override "Lab.expertNudgeReach=460,Lab.expertNudgeCooldown=0.6,Lab.expertNudgeMulti=1"`.
+        let expert = skill.style == .expert
+        let outlaneTop: CGFloat = expert ? LabOverrides.cg("Lab.expertNudgeReach", 340) : 340  // above py: how early the player reacts
+        // 8b′: nobody nudges with two balls loose (the expert did until 2026-12-08).
+        if !(expert && LabOverrides.on("Lab.expertNudgeMulti", false)), lowerFree.count > 1 { return nil }
         var choice: Nudge.Direction?
         for b in lowerFree where b.velocity.dy < -30 {
             let x = b.position.x, y = b.position.y
@@ -922,7 +928,7 @@ final class PlayRobot {
             if nudgeTimes.count >= Nudge.tiltAt - 1 { return nil }         // the next one would tilt
             nudgeTimes.append(now)
         }
-        nudgeCooldownUntil = now + (skill.style == .expert ? 0.6 : 1.5)
+        nudgeCooldownUntil = now + (expert ? Double(LabOverrides.cg("Lab.expertNudgeCooldown", 1.5)) : 1.5)
         nudges += 1
         lastNudgeAt = now
         return direction

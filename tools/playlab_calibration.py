@@ -61,7 +61,9 @@ def main():
         got = [r for rows, _, _, _ in table_rows.values() for r in rows if r["skill"] == sk]
         if not got:
             continue
-        avg = [statistics.median(r["rates"][i] for r in got) for i in range(4)]
+        # A table with no such milestone (None) is left out of that column's median.
+        cols = [[r["rates"][i] for r in got if r["rates"][i] is not None] for i in range(4)]
+        avg = [statistics.median(c) if c else 0.0 for c in cols]
         t = R.DIGITAL_TARGETS[sk]
         v = [{"ok": "", "low": " low", "high": " high"}[R.band_verdict(avg[i], t[i])] for i in range(4)]
         print(f"  {sk:13}{len(got):>7}" + "".join(f"{f'{avg[i]:.0f}%' + v[i]:>12}" for i in range(4))
@@ -71,7 +73,7 @@ def main():
         print(f"  {table}  ·  {name}")
         for r in rows:
             b = balls.get(r["skill"])
-            marks = "/".join(f"{x:.0f}" + ("" if v == "ok" else "↓" if v == "low" else "↑") for x, v in zip(r["rates"], r["verdicts"]))
+            marks = "/".join(("–" if x is None else f"{x:.0f}") + ("" if v == "ok" else "↓" if v == "low" else "↑") for x, v in zip(r["rates"], r["verdicts"]))
             ball = f"{b['median']:.0f} s · {b['verdict']}" if b else "-"
             print(f"    {r['skill']:13} n{r['games']:<4} {marks:22} {ball}")
         if unknown:

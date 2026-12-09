@@ -780,16 +780,23 @@ def band_text(t):
     return " / ".join(f"≥{lo}" if hi >= 100 else f"{lo}–{hi}" for lo, hi in t) + "%"
 
 # Maps each table's PlayLab objective names into (primary_hook, core_loop, mini_wizard, final_wizard).
+# 2026-12-09 (checked against each rulesheet and 240 baseline games a table; Aaron): the hook is a mode or multiball
+# STARTING, not its shot being lit (hangarLit / libraryLit / monsoonLit read 100% for every skill); the final wizard is
+# finishing it, not starting the finale. The Lamplight has no halfway point or finish line within one game (Evening
+# Rush was standing in for both core loop and mini-wizard; Festival Night falls as skill rises): those two are left
+# empty and read "–". An empty list = this table has no such milestone.
 TABLE_MILESTONES = {
-    "Grey Invasion":   (["hangarLit", "multiball", "wave1"], ["wave1Cleared", "wave2Cleared", "extraBall"], ["wave3Cleared", "mothership"], ["mothershipDestroyed"]),
-    "Cthulhu Rising":  (["libraryLit", "tome1"], ["tome1Read", "tome2Read"], ["ritual", "ritualLit"], ["awakening", "banished"]),
-    "Monsoon":         (["monsoonLit", "monsoon"], ["wildflower"], ["superbloomLit"], ["superbloom", "paintingFinished"]),
-    "The Lamplight":   (["request", "fireplace", "loopCombo"], ["bonus3x", "rush"], ["rush", "festival"], ["festival"]),
+    "Grey Invasion":   (["wave1", "multiball"], ["wave1Cleared", "wave2Cleared", "extraBall"], ["mothership"], ["mothershipDestroyed"]),
+    "Cthulhu Rising":  (["tome1"], ["tome1Read", "tome2Read"], ["ritual"], ["banished"]),
+    "Monsoon":         (["monsoon"], ["wildflower"], ["superbloomLit"], ["paintingFinished"]),
+    "The Lamplight":   (["rush"], ["bonus3x"], [], []),
     "Grand Tour":      (["liftoff", "stopStarted"], ["mercuryVisited", "venusVisited", "marsVisited", "extraBall"], ["moonVisited", "jackpot"], ["sunVisited"]),
     "CHOMP!":          (["cameoLit", "cameoStarted", "meltdownStarted"], ["beachClosed", "kmbStarted", "extraBall"], ["taxiStarted", "searchStarted"], ["wizardStarted", "wizardComplete"]),
     "Neon":            (["breach", "uplink"], ["floorUp", "cellRight", "cellLeft"], ["core"], ["coreBreach"]),
     "Quest & Flipper": (["barkBroken", "wisp"], ["treantFelled", "ghost"], ["exitLit", "witchRises"], ["escaped", "witchBanished"]),
 }
+# 2026-12-09: the Play Lab report names the table "Chomp" (its playLabTableName), so the "CHOMP!" row never matched.
+TABLE_MILESTONES["Chomp"] = TABLE_MILESTONES["CHOMP!"]
 
 
 # 2026-12-08: every name above must be one of the table's Play Lab objectives (PlayObjective names), or that milestone
@@ -822,11 +829,12 @@ def benchmark_rows(d):
         if not gs:
             continue
         n = len(gs)
-        rates = [100.0 * sum(1 for g in gs if any(o in g.get("objectives", {}) for o in objs)) / n for objs in tiers]
+        rates = [100.0 * sum(1 for g in gs if any(o in g.get("objectives", {}) for o in objs)) / n if objs else None
+                 for objs in tiers]
         t = DIGITAL_TARGETS.get(sk)
         verdicts = []
         if t:
-            verdicts = [band_verdict(r, t[i]) for i, r in enumerate(rates)]
+            verdicts = ["ok" if r is None else band_verdict(r, t[i]) for i, r in enumerate(rates)]
         rows.append(dict(skill=sk, games=n, minutes=sum(g.get("seconds", 0) for g in gs) / (60.0 * n),
                          score=median([g.get("score", 0) for g in gs]), rates=rates, verdicts=verdicts, target=t))
     return rows, unknown
@@ -839,7 +847,8 @@ def print_digital_benchmarks(d):
     print("\nDigital completion benchmarks (share of games reaching each milestone):")
     print(f"  {'skill':13} {'n':>3}  {'avg min':>7}  {'med score':>12}  {'hook':>10}  {'core':>10}  {'miniWiz':>10}  {'finalWiz':>10}")
     for r in rows:
-        cells = "".join(f"  {f'{x:.0f}%' + (' ' + v if v != 'ok' else ''):>10}" for x, v in zip(r["rates"], r["verdicts"] or [""] * 4))
+        cells = "".join(f"  {('–' if x is None else f'{x:.0f}%') + (' ' + v if v not in ('ok', '') else ''):>10}"
+                        for x, v in zip(r["rates"], r["verdicts"] or [""] * 4))
         t = r["target"]
         t_note = f"  (target {band_text(t)})" if t else ""
         print(f"  {r['skill']:13} {r['games']:3d}  {r['minutes']:7.1f}  {r['score']:12,.0f}{cells}{t_note}")

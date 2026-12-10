@@ -20,3 +20,7 @@ ShotLab/
 # Python
 __pycache__/
 *.pyc
+
+# Licensed sound library (Sonniss "Pinball Machines", C.A. Sound): raw files may not be redistributed.
+# Only the trimmed sounds the game ships go into the app folder.
+PINBALL MACHINES/

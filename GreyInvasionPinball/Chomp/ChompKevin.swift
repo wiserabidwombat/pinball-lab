@@ -43,9 +43,9 @@ final class ChompKevin {
     // Placeholders (the rulesheet gives no number for these).
     static let lineNeeded = 3
     static let arrowStepSeconds: TimeInterval = 3
-    static let lineBase = 1_000_000
-    static let lineStep = 250_000
-    static let flamingoPoints = 5_000_000
+    static let lineBase = 250_000                  // M6 v19 balance: was 1M (placeholder) — modes should carry the score
+    static let lineStep = 50_000                   // M6 v19: was 250K
+    static let flamingoPoints = 1_000_000          // M6 v19: was 5M
     static let multiballBalls = 2
     static let multiballSaveSeconds: TimeInterval = 15
     static let launchSpeed: CGFloat = 1_800      // an auto-launched ball: off the pin, down to the flippers

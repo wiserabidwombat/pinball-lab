@@ -12,8 +12,9 @@ nonisolated enum PlayLabWindows {
             "right": [("stairs", 0.613), ("door", 0.699), ("zombieGary", 0.746)],
         ],
         "Chomp": [
-            "left": [("chumBucket", 0.233), ("centerRamp", 0.258), ("boat", 0.467), ("rightRamp", 0.554), ("buoy", 0.592)],
-            "right": [("boat", 0.233), ("centerRamp", 0.408), ("chumBucket", 0.475), ("harpoonGate", 0.542), ("fishPhone", 0.592)],
+            "left": [("centerRamp", 0.291), ("boat", 0.469), ("reel", 0.529), ("rightRamp", 0.549), ("buoy", 0.595), ("chumBucket", 0.635)],
+            "right": [("boat", 0.211), ("centerRamp", 0.404), ("chumBucket", 0.480), ("waveRamp", 0.503), ("buoy", 0.511), ("harpoonGate", 0.542), ("fishPhone", 0.589)],
+            "pier": [("buoy", 0.204), ("centerRamp", 0.234), ("waveRamp", 0.266), ("chumBucket", 0.284), ("harpoonGate", 0.318), ("fishPhone", 0.357)],
         ],
         "Cthulhu Rising": [
             "left": [("library", 0.298), ("lagoon", 0.347), ("cthulhu", 0.366), ("rightRamp", 0.446), ("sigil", 0.528)],
@@ -84,8 +85,8 @@ nonisolated enum PlayLabWindows {
             "right": [("stairs", 40, 43), ("door", 52, 55)],
         ],
         "Chomp": [
-            "left": [("buoy", 36, 39), ("chumBucket", 40, 43)],
-            "right": [("chumBucket", 28, 39)],
+            "left": [("chumBucket", 29.7, 32.4), ("boat", 31.9, 33.7), ("buoy", 51, 61)],
+            "right": [("chumBucket", 29.1, 39.3), ("fishPhone", 51, 61)],
         ],
         "Cthulhu Rising": [
             "left": [("rightRamp", 33, 40), ("sigil", 65, 75)],

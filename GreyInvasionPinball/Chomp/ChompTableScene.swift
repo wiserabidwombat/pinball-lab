@@ -342,7 +342,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v18"
+    static let buildTagText = "T7 M6 v19"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -4487,7 +4487,7 @@ extension ChompTableScene {
                     .shot("fin"), .expect("FLAMINGO 1/1 · KEVIN MULTIBALL LIT"),
                     .shot("centerRamp"), .expect("REEL HIM IN-ISH!"),
                     .wait(2.5), .assertBalls(2...4), .assertFlag("multiball", true),
-                    .assertScoreDelta(5_000_000)]
+                    .assertScoreDelta(3_000_000)]   // M6 v19: stink line 250K + 50K a step, flamingo 1M (was 5M)
         s["taxi"] = [.markScore, .wait(0.4), .shot("centerRamp"), .wait(1.6),
                      .act("taxi"), .expect("TOURIST TAXI"),
                      .wait(3.0), .assertBalls(2...4), .assertFlag("multiball", true), .assertFlag("exclusive", true)]

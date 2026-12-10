@@ -6,7 +6,7 @@ import Foundation
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
 enum LabTable: String, CaseIterable, Identifiable {
-    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju
+    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut
 
     var id: String { rawValue }
 
@@ -24,6 +24,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return 10
         case .naturalist: return 11
         case .kaiju: return 12
+        case .kaijuCut: return 13
         }
     }
 
@@ -41,6 +42,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return "9 to Alive"
         case .naturalist: return "The Naturalist"
         case .kaiju: return "Kaiju Protocol"
+        case .kaijuCut: return "Kaiju Protocol: Claude Cut"
         }
     }
 
@@ -58,6 +60,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return "Nov 2026 · table ten"
         case .naturalist: return "Nov 2026 · table eleven"
         case .kaiju: return "Dec 2026 · table twelve · first Gemini-built table"
+        case .kaijuCut: return "Dec 2026 · table thirteen · Table 12's brief, built by Claude"
         }
     }
 
@@ -87,6 +90,8 @@ enum LabTable: String, CaseIterable, Identifiable {
             return "A field station where four habitats meet. Lure strange creatures out, stun them and catch them for your field journal. Being built now."
         case .kaiju:
             return "The first Gemini-built table. Giant monsters stomp a neon-noir harbor skyline — smash skyscrapers, fire the sweeping Railgun, charge the Reactor Magnet, and defend the city."
+        case .kaijuCut:
+            return "Table 12's design brief, built again by Claude to show what we've learned. The city's skyline shields the monster: smash a tower to open its lane. Being built now."
         }
     }
 
@@ -105,6 +110,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
         case .naturalist: return ["Four habitats", "Catch creatures", "Field journal", "In progress"]
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
+        case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
         }
     }
 
@@ -122,6 +128,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return Color(red: 0.65, green: 0.79, blue: 0.34)
         case .naturalist: return Color(red: 0.56, green: 0.80, blue: 0.46)
         case .kaiju: return Color(red: 1.0, green: 0.30, blue: 0.26)
+        case .kaijuCut: return Color(red: 1.0, green: 0.66, blue: 0.20)
         }
     }
 
@@ -140,6 +147,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return nil                     // grey box until the art milestone
         case .naturalist: return nil                // grey box until the art milestone
         case .kaiju: return nil                     // grey box until the art milestone
+        case .kaijuCut: return nil                  // grey box until the art milestone
         }
     }
 
@@ -166,6 +174,7 @@ struct PinballLabRoot: View {
         case "alive": return .alive                  // Table 10 (opens the table; -playlab / -shotlab alive start the labs)
         case "naturalist": return .naturalist        // Table 11 (opens the table; no labs yet)
         case "kaiju": return .kaiju                  // Table 12 (Kaiju Protocol)
+        case "kaijucut": return .kaijuCut            // Table 13 (Kaiju Protocol: Claude Cut)
         default: return nil
         }
         #else
@@ -200,6 +209,8 @@ struct PinballLabRoot: View {
                 NatTableView(onExit: { playing = nil })
             case .some(.kaiju):
                 KaijuTableView(onExit: { playing = nil })
+            case .some(.kaijuCut):
+                KcTableView(onExit: { playing = nil })
             case .none:
                 LabHomeView { table in playing = table }
             }

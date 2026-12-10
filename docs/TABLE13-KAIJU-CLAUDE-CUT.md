@@ -1,0 +1,148 @@
+# Table 13 — Kaiju Protocol: Claude Cut (plan + handoff)
+
+Aaron (2026-12-10): "We make this a second kaiju table … the original Gemini made version vs yours. To show how much
+more you've learned. We would call this out in table notes." → option 1: a fresh build from the same design brief
+(`docs/kaiju-protocol-design.md`), not a clone. Plus: "more graphics improvements. Lighting, reflections, etc. as real
+as we can make it."
+
+## The comparison
+- **Table 12 (Gemini) is frozen** at commit d2d86e4 ("T12 M5 v3"). Nobody edits it from here on, so the "before" stays honest.
+- **Same brief, same world:** 600 × 1300, real-scale physics (ball 30 pt, gravity −6.0, CHOMP!'s VPX coil flippers),
+  3 balls, the brief's toys (skyline, railgun, jaw, subway, hex-shield, power grid) and its skill targets table.
+- **Same labs measure both**, and the story page shows them side by side:
+  - Shot Lab: stuck drops; how evenly shots spread across the fan (each major shot makeable on purpose from its flipper).
+  - Play Lab (4 skills, enough games to beat noise): time per ball, drains /min, how often each skill reaches the primary
+    hook, a boss, the mini-wizard and the wizard against the brief's targets.
+  - Rules Lab + rulesheet coverage; frame-rate low in the biggest multiball.
+- Notes stay factual: "built from the same brief; here is what the labs measured".
+
+## Identity
+- Prefix `Kc` (types `Kc…`, images `kc_…`, sounds `kc_sfx_…`), code in `GreyInvasionPinball/KaijuCut/`, art in
+  `Assets.xcassets/KcArt`, sounds in `KcSounds/`. Build tags `T13 M<n> v<round>`. LabHome card "Kaiju Protocol: Claude Cut".
+- Original theme and art: a harbour city at night defended against giant monsters, with our own monster and defence designs.
+  No look-alike of an existing film's robot or monster, and no borrowed franchise terms (Jaeger, Breach, Drift).
+  The brief's boss names stay (Tidebreaker, Voltjaw, Apex Rex).
+
+## What changes from Table 12, and why
+| Table 12 finding | Claude Cut |
+| :--- | :--- |
+| The boss takes hits while the buildings stand (Aaron: "weird") | The skyline shields the boss: it can only be hurt through a lane a fallen tower opened |
+| Towers 38 × 28 pt (about one ball) in a row across the shot line | One real centrepiece toy behind the centre shot, towers 2–3 balls wide, sized from the art |
+| Reactor Magnet in the middle of the lower table | Lower table kept open: between the sling tops and the shot line only side-wall parts and inserts |
+| No shot lamps; "feels empty" | Arrow inserts at every shot, story lamps (tower HP, boss HP, locks) from the lights milestone |
+| The Kaiju head lit in every mode; robots aim there ~130 of 180 times | Each boss has its own shots and its own twist; the head is the finisher, not the answer to everything |
+| City Saved in 5 of 8 robot games, wizard ~20 s, no Protocol 2 | All 3 bosses light the wizard; Protocol 2 raises HP and awards; tuned to the brief's skill targets |
+| Centre spire window 0.22–0.46 s; side shots 1–7 trials | Shot fan 10–15° apart along the shot line, each shot from the opposite flipper, checked in the layout render and the Shot Lab |
+
+## Graphics: as real as we can make it
+Proven on earlier tables (use from the start):
+- Blender Cycles table bake with the oblique lean (K 0.404), lower + upper halves at 3 px/pt (Cthulhu).
+- Part sprites rendered alone in the table's light with baked shadows, 6 px/pt (Cthulhu).
+- Mirror-chrome ball rendered over the table's own floor, counter-rotated so reflections stay put (Grand Tour).
+- Normal-mapped sprites lit live by SKLightNodes that flash on hits (Grand Tour), parallax (Grand Tour).
+- Rendered ramps with height-lifted balls (Cthulhu, Lamplight); moderate emission on lit parts.
+
+### The pipeline: who does what
+- **Blender Cycles (offline, cloud shell):** every picture plus the data passes that drive the live effects.
+- **SpriteKit:** physics, camera, sprites, z-order, SKLightNode lighting of normal-mapped parts.
+- **Metal (SKShader fragment shaders):** small per-pixel effects on top. Devices already draw through SKRenderer (Metal).
+- Not planned: SceneKit / RealityKit / a custom 3D renderer (would mean rebuilding physics, camera and the labs).
+- Hard rules: no SKEffectNode or other offscreen passes (they broke under SKRenderer and hurt frame pacing at 120 Hz);
+  every new effect gets its own round with the frame-rate low read on the phone in the busiest multiball.
+
+### Data passes from Blender (alongside each colour PNG)
+- **Normal map** (`_n.png`) for every part sprite, rendered from the same sheared (oblique, K 0.404) model and camera as
+  the colour image, in SpriteKit's normal convention, so SKLightNode highlights land where the lean shows the surface.
+  Grand Tour proved the SpriteKit side (TourLighting).
+- **Packed mask texture for the playfield** (`kc_masks.png`, one lookup drives several effects):
+  R = clear-coat gloss (bright on clear-coated paint and Mylar, dark on ink, wood grain, posts and holes),
+  G = ambient occlusion, B = wipe / reveal progress map (only if a mode uses a reveal).
+  Keep data in RGB only with alpha 1: SpriteKit textures are premultiplied, so data in alpha corrupts RGB (Monsoon's
+  region map stored indices at 0/255 for the same reason, so colour management can't shift them).
+- **Height**: ramp heights already come from the layout's height profile (`KcRamp.height(at:)`), so no depth pass is
+  needed for reflections; a Mist/Z pass only if parallax needs it.
+
+### Effects, each tried as its own measured round
+1. **Chrome ball that reacts to the table** (SKShader on the ball sprite):
+   - Start from the Cycles mirror ball over the table's own floor (Grand Tour), counter-rotated so reflections stay put.
+   - In the shader, rebuild the sphere's normal from the sprite's UV: `n.xy = uv * 2 − 1`, `n.z = sqrt(1 − dot(n.xy, n.xy))`.
+   - Per-ball values through **SKAttribute** (`a_light_color` vec4, `a_light_dir` vec2), one shared SKShader, so balls
+     still batch; the scene sets them each frame from the nearest lit flasher or insert.
+   - Schlick Fresnel rim from that light: tint the rim with its colour (screen blend), keep the dark core.
+2. **The ball's reflection in the clear coat** (a second sprite per ball):
+   - The ball image mirrored, pre-blurred and slightly tinted, additive at alpha ~0.15–0.25, above the floor art and
+     below posts, plastics and ramps.
+   - Placed by the lean: the ball's centre (height r) draws r × K up the table, so its mirror image (height −r) sits
+     r × K down from the floor contact point.
+   - SKShader samples the gloss mask (R) at the ball's world position (passed as an attribute): it shows on clear coat
+     and fades on ink, wood and posts.
+   - Alpha and sharpness fall with the ball's height on a ramp; gone once it's on a wire.
+3. **Inserts that glow and bloom:**
+   - Two renders per insert: the crisp cap, and a halo rendered with the compositor's Glare (Fog Glow) on a transparent
+     film, cropped tight. Plus an "all lamps on" playfield bake for the light each insert throws on the paint around it.
+   - One shared SKShader with an intensity attribute (0…1.5): above 1, mix the centre toward white
+     (`mix(color, 1, overdrive)`) and widen the halo, like a bright LED; ease intensity a little, like a bulb's warm-up.
+4. **Flashers that light the table:** rendered domes; each has a Cycles-baked light pool (the light it throws on the
+   playfield, rails, toys and bumper skirts) added with `.add` when it fires, plus an SKLightNode so the normal-mapped
+   parts and the ball's rim pick it up.
+5. **GI moods:** baked GI variants (normal, red alert, blackout) cross-faded by the modes.
+6. **Clear plastic ramps and plastics** with tinted refraction, bright rolled edges, balls visible through them.
+7. **Toys with rendered stages:** towers intact / cracked / rubble with dust and debris; the boss animated from rendered frames.
+8. **Reveals and wipes (only if a mode wants one, e.g. scorch marks or a flood):** the B channel holds a progress map;
+   the overlay's SKShader shows `smoothstep(p − 0.05, p + 0.05, mask.b)` for a soft, clean moving edge at no CPU cost.
+9. **Glow without SKEffectNode:** pre-blurred glow sprites for bloom; a light vignette at the cabinet edges.
+
+Cost rules: keep shaders on small sprites (ball, reflection, inserts, flasher pools), never one per-pixel shader over the
+whole table every frame; share one SKShader per effect and vary it per node with SKAttribute.
+
+## Milestones (the proven order)
+1. **M1** Lab card + grey box, CHOMP!'s proven real-scale lower table copied under `Kc`.
+2. **M2** Look development on the lower table: the table bake, the ball, then effects 1–5 above, one per round.
+3. **M3** Upper table layout: Python layout with gap checks and the shot fan render, approved by Aaron before any Swift.
+4. **M4** Toys: skyline shield, railgun, jaw, subway, hex-shield, power grid.
+5. **M5** Shot Lab + Play Lab host.
+6. **M6** Lights: shot arrows, story lamps, flashers, attract.
+7. **M7** Rules core with the Rules Lab: the shield rule, three bosses with their own twists, Evacuation multiball.
+8. **M8** Rules depth: Mecha multiball, Omega Protocol, Protocol 2, bonus; balance Play Lab against the brief's targets.
+9. **M9** Art rounds (~5), including effects 6–9.
+10. **M10** Juice (~3): effects, sounds, haptics.
+11. **M11** Polish: How to Play with a picture for every goal, card picture, story page with the side-by-side comparison, frame-rate check.
+
+## Log
+### M0 (2026-12-10) — plan; Table 12 frozen
+- Committed the Gemini table as-is: **d2d86e4** (Kaiju/, design doc, rulesheet, render tools, lab reference, its
+  LabHome / LabStory / lab_health entries). Left out: PlayLab.swift (the Play Lab agent's feed-sight change),
+  docs/rules/README.md (mixed rows), .gitignore, xcuserdata / xcshareddata, the five .jpeg files in the repo root.
+- Aaron's T12 playtest notes (design input for T13): "the table feels a bit empty"; "It's weird hitting the boss while
+  the buildings are up"; "Graphics feel kind of meh although better than where it started."
+- This chat can read the claude.ai Project but not write to it, so this plan + handoff lives at
+  `docs/TABLE13-KAIJU-CLAUDE-CUT.md` on the Mac; copy it into the Project as `gi-starter/TABLE13-KAIJU-CC.md` when convenient.
+- Next: M1 (Lab card + grey box lower table).
+- Aaron (09:27) added a graphics pipeline note (Blender data passes, SKAttribute + Fresnel chrome ball, clear-coat
+  reflection sprite with a gloss mask, insert bloom with overdrive, smoothstep wipes, RGBA mask packing) → folded into
+  "Graphics" above, with three adjustments: data kept out of alpha (premultiplied textures), the reflection placed by
+  the lean (r × K below the contact point), ramp height taken from the layout's profile instead of a depth pass.
+
+### M1 v1 (tag "T13 M1 v1") — Lab card + the grey box's floor; Simulator build OK, uncommitted
+- Aaron (09:29): "Go!"
+- **Geometry** (`tools/kc_layout.py` → `tools/kc_gen_swift_layout.py` → `KaijuCut/KcLayout.swift`, generated): the
+  Naturalist's lower kit (Neon's cell kit: angled inlane feeds, straight guide + sharp corner + 20° slant, guide end
+  at 105° round the pivot) re-centred on x 284 in Table 12's 600 × 1300 world: walls x 20 / 548, shooter lane
+  x 548–593 (45), arch 1090–1270, pivots (185, 200) / (383, 200), 90 pt chute, Neon's deep knee on BOTH sides
+  (the Naturalist's left one had become its Reed Bed). Upper table empty (M3).
+- **Gap check** (`python3 tools/kc_checks.py out.png`): 0 wedges; outlanes 50, inlanes 50, shooter lane 45,
+  flipper tips 47.4 at rest, knee → outlane post 47.5, closest pair 46.4 (slope / pivot, the kit's own).
+- **Swift** (`GreyInvasionPinball/KaijuCut/`, 11 files): the Naturalist's Ball, Camera, Flipper, GameState,
+  PhysicsCategory, Slingshot, Ramp, TableLayout, TableView under `Kc`; KcTableScene = the Naturalist's scene
+  stripped to the cabinet (no scoops, rides, bumpers, spinner, drawn station / deck); build tag shows
+  fps · low · worst, ball speed and sling kicks. Menu: "KAIJU PROTOCOL / CLAUDE CUT · TABLE 13", amber accent.
+  Sounds: the shared MonSoundPlayer until the table's own set (M10).
+- **LabHome / LabStory** (shared files, patched in place by `build/kc_m1v1/kc_m1v1_patch.py`, every anchor asserted;
+  backups ~/bak_t13m1v1 in the device VM): `LabTable.kaijuCut` = 13, title, built line, blurb, firsts, amber,
+  launch arg `kaijucut`, KcTableView; story stats / new / lessons for M1.
+- **Build:** `xcodebuild … -derivedDataPath build/playlab-kc` BUILD SUCCEEDED, no warnings in KaijuCut/. Own Simulator
+  "iPhone 17 Pro Max · kaijucut" (udid in build/kc_m1v1/udid); menu screenshot build/kc_m1v1/menu.png.
+- **To check (⌘R "T13 M1 v1"):** Tables → Kaiju Protocol: Claude Cut → Play. Plunges go round the arch; flippers,
+  slings and the angled inlane feeds feel like the Naturalist's (a held flipper traps inlane feeds); both outlanes
+  and the knees; nudge / tilt; three balls → game over.
+- Next: M2 look development on the lower table (Blender bake of the floor + chrome ball first).

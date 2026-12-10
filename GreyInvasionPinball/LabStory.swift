@@ -130,6 +130,18 @@ extension LabTable {
                 LabStat(label: "Sounds", value: "28 synthesized Kaiju, mecha, and mechanical effects"),
                 LabStat(label: "Testing", value: "Shot Lab (0/80 stuck), Play Lab (0 incidents), and 75/75 Rules Lab (100% rulesheet coverage)"),
             ]
+        case .kaijuCut:
+            // T13 M1: the grey box's floor. The side-by-side comparison with Table 12 fills in at the end (M11).
+            return [
+                LabStat(label: "Built with", value: "Claude, from Table 12's design brief"),
+                LabStat(label: "Table size", value: "600 × 1300 points at real ball size, as Table 12"),
+                LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
+                LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
+                LabStat(label: "Goal", value: "Defend the city: topple the towers that shield each monster, then defeat it"),
+                LabStat(label: "Art", value: "Coming in M2: the table rendered in Blender, with lighting and reflections tested one at a time"),
+                LabStat(label: "Code", value: "Milestone 1 of 11"),
+                LabStat(label: "Testing", value: "The same Shot Lab, Play Lab and Rules Lab measures as Table 12"),
+            ]
         case .alive:
             // T10 M1: the Lobby in grey box, on Neon Labyrinth's cells.
             return [
@@ -239,6 +251,10 @@ extension LabTable {
                 LabNote(title: "Hidden Subway Tunnel", detail: "Collapsing the center spire reveals a recessed subway scoop that streaks the ball straight into the Railgun."),
                 LabNote(title: "Kaiju Jaw Magnet & Hex-Shield", detail: "An upper-center electromagnetic jaw lock and a pop-up center shield post powered by the right-wall Power Grid."),
             ]
+        case .kaijuCut:
+            return [
+                LabNote(title: "Same brief, built again", detail: "Table 12's design doc, rebuilt by Claude so the two tables can be measured side by side."),
+            ]
         case .alive:
             return [
                 LabNote(title: "A tower of tables", detail: "Each floor is its own one-screen table. Solve the floor to open the stairs; a drain drops you a floor."),
@@ -321,6 +337,10 @@ extension LabTable {
         case .kaiju:
             return [
                 LabNote(title: "Interlocking toys first", detail: "Built all five physical toys in the grey box so Shot Lab and Rules Lab validate every lane and interaction before art."),
+            ]
+        case .kaijuCut:
+            return [
+                LabNote(title: "Start from the proven floor", detail: "The flippers, slings and angled inlane feeds are the ones testers already liked, so the new work goes into the upper table."),
             ]
         case .alive:
             return [

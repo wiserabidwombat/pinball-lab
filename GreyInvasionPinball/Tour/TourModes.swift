@@ -7,6 +7,8 @@
 //   Mercury Dash: one shot lit on each side, make both;
 //   Venus Veil: three of the five shots hidden; each R-O-C-K-E-T hit reveals one; make the revealed ones;
 //   Mars Recon: drop all three sample targets, then shoot the rover.
+//   M11 (2026-12-09): the bank is no flipper shot (Play Lab: 0 of 240 games finished Mars), so each made orbit drops
+//   the next sample (both orbits lit), and the rover is the left orbit through the bunker's trap door (left orbit lit).
 // v4: Moonshot: two Moon ramps lock (a virtual lock: the ball sinks into lunar orbit, a new one is served); the second
 //   starts a 2-ball multiball (the locked ball comes back out of Mission Control); the first jackpot (Moon or Saturn)
 //   visits the Moon. The clock runs only for the locks.
@@ -119,7 +121,7 @@ final class TourModes {
             hidden = Array(Self.arrowShots.shuffled().prefix(s.need))
             lit = []
         case .mars:
-            lit = []
+            lit = ["leftOrbit", "rightOrbit"]            // M11 r2: the orbits collect the samples
         case .moonshot:
             lit = ["moon"]
         case .jupiter, .neptune:
@@ -181,7 +183,10 @@ final class TourModes {
     func event(_ name: String, amount: Int = 1) -> Result {
         switch active?.kind {
         case .mars?:
-            if name == "samples", made == 0 { return step() }
+            if name == "samples", made == 0 {
+                lit = ["leftOrbit"]                      // M11 r2: the left orbit loops round into the rover
+                return step()
+            }
             if name == "rover", made == 1 { return step() }
         case .jupiter?:                          // v5: spins build the storm, then the ramps light
             guard name == "spin", made == 0 else { return .none }
@@ -223,7 +228,7 @@ final class TourModes {
     var stepText: String {
         guard let s = active else { return "" }
         switch s.kind {
-        case .mars: return made == 0 ? "DROP SAMPLES" : "ROVER"
+        case .mars: return made == 0 ? "SAMPLES · SHOOT THE ORBITS" : "ROVER · LEFT ORBIT"
         case .moonshot: return made < 2 ? "LOCK \(made + 1)" : "JACKPOT"
         case .jupiter: return made == 0 ? "SPINS \(count)/\(Self.jupiterSpins)" : "SHOOT A RAMP"
         case .neptune: return made == 0 ? "SPINS \(count)/\(Self.neptuneSpins)" : "BUMPERS \(count)/\(Self.neptuneBumpers)"

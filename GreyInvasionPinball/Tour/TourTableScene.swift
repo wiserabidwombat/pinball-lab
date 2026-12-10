@@ -897,7 +897,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             sampleBank.forEach { $0.raise() }                // a fresh bank: drop all three, then the rover
             sampleResetAt = nil
             roverLit = false
-            showBanner("\(s.title) · DROP THE SAMPLES")
+            showBanner("\(s.title) · ORBITS DROP THE SAMPLES")
         case .moonshot: showBanner("\(s.title) · SHOOT THE MOON TO LOCK")
         case .jupiter: showBanner("\(s.title) · SPIN THE ORBITS")
         case .ringRunner: showBanner("\(s.title) · 3 QUICK SATURNS")
@@ -2339,6 +2339,16 @@ final class TourTableScene: SKScene, RendererHostedScene {
         game.add(TourPoints.orbit)
         hitHaptic.impactOccurred(intensity: 0.7)
         sfx(.orbit)
+        // M11 r2: during Mars Recon's samples step an orbit drops the next standing sample (scored and counted as a
+        // sample hit by updateTargets, next frame, so the bank completes and opens the rover as before).
+        if modes.active?.planet == "mars", modes.made == 0, !roverLit, sampleResetAt == nil,
+           let next = sampleBank.first(where: { !$0.isDown }), next.registerHit() {
+            pendingDrops.append(next)
+            let n = sampleBank.filter { $0.isDown }.count + 1
+            showBanner(n < sampleBank.count ? "SAMPLE \(n)/\(sampleBank.count)" : banner)
+            flashers.flash("right", times: 2)
+            return
+        }
         showBanner(banner)
     }
 
@@ -2398,7 +2408,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r1")
+        let label = SKLabelNode(text: "T6 M11 r2")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -3259,7 +3269,9 @@ extension TourTableScene: ShotLabHost {
         let base: Set<String> = ["rocket", "missionControl", "rover", "sample", "roc", "leftOrbit", "rightOrbit", "moon", "saturn", "ketK", "ketE", "ketT"]
         // M11 r1: with the rover lit an orbit is the way INTO the rover (through the bunker's trap door), so in the
         // `rover` scenario a made orbit doesn't end the trial: it ends at the rover, or wherever the ball goes next.
-        return ShotLab.launchScenario == "rover" ? base.subtracting(["leftOrbit", "rightOrbit"]) : base
+        // M11 r2: likewise in `mars`, where an orbit drops a sample (the "sample" event comes the next frame).
+        return ShotLab.launchScenario == "rover" || ShotLab.launchScenario == "mars"
+            ? base.subtracting(["leftOrbit", "rightOrbit"]) : base
     }
 
     /// Left and right flippers, cradled as on the other tables: 40 pt out and 14 above the raised flipper.
@@ -3320,6 +3332,13 @@ extension TourTableScene: ShotLabHost {
         if ShotLab.launchScenario == "rover" {
             sampleBank.forEach { $0.drop() }
             roverLit = true
+        }
+        // M11 r2 (lab only, Aaron 12-09): `mars` measures Mars Recon's samples step, so every trial starts with Mars
+        // Recon freshly running (bank up, orbits lit).
+        if ShotLab.launchScenario == "mars" {
+            if modes.active != nil { _ = modes.fail() }
+            modes.debugSkip(to: "mars")
+            startNextStop()
         }
     }
 
@@ -3682,6 +3701,14 @@ extension TourTableScene: RulesLabHost {
             "orbt": [.markScore, .assertMultiplier(1),
                      .shot("orbt0"), .shot("orbt1"), .shot("orbt2"), .shot("orbt3"),
                      .expect("ORBT"), .assertMultiplier(2), .assertScoreDelta(5000)],
+            // M11 r2: Mars Recon by its orbits — each orbit drops a sample, then the left orbit loops through the
+            // bunker's trap door into the rover.
+            "marsOrbits": [.markScore, .act("skipToMars"),
+                           .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                           .expect("LIFTOFF"), .shot("rocket"), .expect("MARS RECON"), .assertFlag("stop:mars", true),
+                           .shot("leftOrbit"), .expect("SAMPLE 1/3"), .shot("rightOrbit"), .expect("SAMPLE 2/3"),
+                           .shot("leftOrbit"), .expect("SAMPLES COLLECTED"),
+                           .shot("leftOrbit"), .expect("MARS VISITED"), .assertScoreDelta(250_000)],
             "venusAndMars": [.markScore, .act("skipToVenus"),
                              .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
                              .expect("LIFTOFF"), .shot("rocket"), .expect("VENUS VEIL"), .assertFlag("stop:venus", true),

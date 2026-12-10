@@ -43,9 +43,9 @@ struct TourHowToPlayView: View {
         Spot(id: 11, at: CGPoint(x: 390, y: 963), name: "K-E-T standups",
              what: "The other half, from the left flipper. All six letters: 10,000, and the first time each game lights an extra ball."),
         Spot(id: 12, at: CGPoint(x: 502, y: 548), name: "Sample targets",
-             what: "Drop all three (3,000) to open the rover."),
+             what: "Drop all three (3,000) to open the rover. In Mars Recon each orbit drops one."),
         Spot(id: 13, at: CGPoint(x: 532, y: 515), name: "Rover",
-             what: "Brings the samples home for 15,000 once they're down, and collects the extra ball when it's lit."),
+             what: "Brings the samples home for 15,000 once they're down, and collects the extra ball when it's lit. While it's lit the roof opens: shoot the left orbit."),
         Spot(id: 14, at: CGPoint(x: 286, y: 1178), name: "S-T-A-R lanes",
              what: "Light all four for 5,000. The Sun at the top brightens with each letter and flares when they're done."),
         Spot(id: 15, at: CGPoint(x: 286, y: 1062), name: "Bumpers",
@@ -110,7 +110,7 @@ struct TourHowToPlayView: View {
                             picture("tour_goal_mercury", "Mercury Dash: one lit arrow on each side, here the Moon ramp (1) and the Saturn ramp (2). The planet window shows Mercury in the Sun's glare.")
                             step(2, "Venus Veil · 40 s", "Three shots are hidden under the clouds. Each R-O-C-K-E-T hit reveals one; make the three you uncover.")
                             picture("tour_goal_venus", "Venus Veil: hit any R-O-C-K-E-T standup (1) to clear the clouds off a shot, then make it (2).")
-                            step(3, "Mars Recon · 45 s", "Drop all three sample targets, then shoot the rover.")
+                            step(3, "Mars Recon · 45 s", "Each orbit drops a sample target. With all three down, shoot the left orbit: it loops round and drops through the bunker roof into the rover.")
                             picture("tour_goal_mars", "Mars Recon: drop the three sample targets (1), then shoot the rover hole (2). Dust blows across Mars in the window.")
                             step(4, "Moonshot · 45 s to lock", "Shoot the Moon ramp to lock a ball, then again to start a 2-ball multiball. The Moon and Saturn ramps are jackpots (150,000, then 50,000 more each); the first one visits the Moon.")
                             picture("tour_goal_moonshot", "Moonshot: the Moon ramp (1) from the right flipper, twice to lock, then any ramp for the jackpots.")

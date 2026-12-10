@@ -34,7 +34,7 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 - **[GT-PRG-03]** *R-O-C-K-E-T Word* — Spelling all 6 letters (`roc0`–`roc2`, `ketK`, `ketE`, `ketT`) awards 10,000 and advances rocket perks. `covers: rocketWord`
 - **[GT-MOD-01]** *Mercury Dash* — 30 s: one shot lit on left (`leftOrbit`/`moon`) and one on right (`saturn`/`rightOrbit`); make both to visit Mercury (25,000/shot + 250,000 × tour). `covers: mercury`
 - **[GT-MOD-02]** *Venus Veil* — 40 s: 3 hidden shots; each R-O-C-K-E-T hit reveals one; make all 3 revealed shots to visit Venus. `covers: venusAndMars`
-- **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets, then shoot the Rover hole to visit Mars. `covers: venusAndMars`
+- **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets — each made orbit (`leftOrbit`/`rightOrbit`, both lit) drops the next one (`SAMPLE n/3`) — then shoot the Rover hole to visit Mars. While the Rover is lit the bunker roof's trap door and the top orbit gate are open, so `leftOrbit` loops round into the Rover. `covers: venusAndMars,marsOrbits`
 - **[GT-MOD-04]** *Jupiter Storm* — 40 s: build 40 spinner spins, then make either `moon` or `saturn` ramp to visit Jupiter. `covers: jupiterAndNeptune`
 - **[GT-MOD-05]** *Ring Runner (Saturn)* — 45 s: make 3 `saturn` ramps, each within 8 s of the previous one (chain resets to 0 if the 8 s window expires). `covers: saturnAndUranus`
 - **[GT-MOD-06]** *Uranus Roll* — 40 s: make 5 lit shots with the active side alternating between left (`leftOrbit`/`moon`) and right (`saturn`/`rightOrbit`) after each make. `covers: saturnAndUranus`

@@ -15,7 +15,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private let game: ChompGameState
     private let settings: GameSettings
     private let cameraRig = ChompCameraRig()
-    private let sound = MonSoundPlayer()
+    /// M9 v1: every sound on the shared kit player (KitSound.swift): the real machine parts (Sonniss "Pinball
+    /// Machines") and CHOMP!'s own beach clips (ChompSound.swift), as Grand Tour does. Was Table 04's MonSound set.
+    private let kit = KitSoundPlayer()
     /// The touch surface when the SKRenderer host draws the scene (devices); `view` is nil then.
     weak var hostView: UIView?
     private var buildTag: SKLabelNode?
@@ -318,7 +320,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             guard isAttractMode != oldValue else { return }
             if isAttractMode { endVideoForNewGame() }          // M6 v16c: the menu closes the video
             physicsWorld.speed = isAttractMode ? 0 : 1
-            if isAttractMode { releaseAllControls() }
+            if isAttractMode { releaseAllControls(); kit.stopRoll() }      // M9 v1
             #if DEBUG
             if isAttractMode { shotLab = nil }         // Menu stops the Shot Lab
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
@@ -329,7 +331,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
 
     var isGamePaused = false {
         didSet {
-            if isGamePaused { releaseNonTouchControls() } else { padAArmed = false }
+            if isGamePaused { releaseNonTouchControls(); kit.stopRoll() } else { padAArmed = false }   // M9 v1
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -351,7 +353,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M8 v1"
+    static let buildTagText = "T7 M9 v1b"
     // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
     static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
                                                            : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
@@ -483,6 +485,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         addWaveRamp()
         addCenterRamp()
         addBoat()
+        kit.preload(ChompSound.clipNames)                      // M9 v1: decoded while the table builds
         addRightRamp()
         addPlunger()
         // addLaunchGate()   // M4 v4: no gate — the plunge comes out beside the bumper and rides the right lane up
@@ -903,13 +906,13 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             case .note(let text):
                 showBanner(text)
             case .meltdownStarted:
-                sfx(.skillShot)
+                sfx(.modeStart)
                 bigHaptic.impactOccurred()
             case .extraBall:
                 game.ballsLeft += 1
                 game.extraBallsEarned += 1
                 showBanner("EXTRA BALL", hold: true)
-                sfx(.ballSave)
+                sfx(.extraBall)
                 bigHaptic.impactOccurred()
             case .beachJunk:
                 game.beachJunkLit += 1
@@ -932,7 +935,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + ChompRescue.saveSeconds
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .victoryCombos(let u):                          // M5 v12
                 applyVictory(victory.start(untilBallEnd: u))
@@ -940,7 +943,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 if balls.count + mbLaunchesPending < ChompKevin.maxBalls {
                     mbLaunchesPending += 1
                     mbNextLaunchAt = max(mbNextLaunchAt, gameTime + 0.5)
-                    sfx(.skillShot)
+                    sfx(.addBall)
                 }
             case .multiballOver:
                 mbLaunchesPending = 0
@@ -960,10 +963,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 showBanner(text)
             case .started(let save):
                 wizardSaveUntil = gameTime + save
-                sfx(.skillShot)
+                sfx(.wizardStart)
                 bigHaptic.impactOccurred()
             case .completed:
-                sfx(.skillShot)
+                sfx(.wizardComplete)
                 bigHaptic.impactOccurred()
                 cameraRig.shake(strength: 6, duration: 0.5)
                 applyCelebration(celebration.start(rescuePlayed: rescuePlayed, searchPlayed: searchPlayed))   // M5 v17
@@ -1002,20 +1005,20 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + save
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .addBall:
                 let cap = hunts.contractMultiball ? ChompHunts.contractBalls : ChompKevin.maxBalls   // M6 v4
                 if balls.count + mbLaunchesPending < cap {
                     mbLaunchesPending += 1
                     mbNextLaunchAt = max(mbNextLaunchAt, gameTime + 0.5)
-                    sfx(.skillShot)
+                    sfx(.addBall)
                 }
             case .captured(let shark, let firstTry):
                 if firstTry {                                   // a first-try capture: gear (Mako) or +1x Flip-Flop Smack
                     if shark == .mako { game.beachJunkLit += 1 } else { game.smackBonus += 1 }
                 }
-                sfx(.skillShot)
+                sfx(.award)
                 bigHaptic.impactOccurred()
                 cameraRig.shake(strength: 6, duration: 0.5)
                 celebration.bounties += 1
@@ -1034,7 +1037,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         mbLaunchesPending += 1
         mbNextLaunchAt = gameTime + 0.3
         showBanner("POOL NOODLE · ONE MORE BALL", hold: true)
-        sfx(.skillShot)
+        sfx(.award)
         return true
     }
 
@@ -1048,7 +1051,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             case .note(let text):
                 showBanner(text)
             case .started:
-                sfx(.skillShot)
+                sfx(.modeStart)
                 bigHaptic.impactOccurred()
                 cameraRig.shake(strength: 4, duration: 0.4)
             case .ended(let n):
@@ -1067,7 +1070,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         video = v
         physicsWorld.speed = 0
         showBanner("REVENGE OF KEVIN · THE FLIPPERS SWIM", hold: true)
-        sfx(.skillShot)
+        sfx(.modeStart)
         bigHaptic.impactOccurred()
     }
 
@@ -1091,7 +1094,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if r.extraBall {
             game.ballsLeft += 1
             game.extraBallsEarned += 1
-            sfx(.ballSave)
+            sfx(.extraBall)
         }
     }
 
@@ -1124,7 +1127,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 case .bonusX: game.ballBonusX += 1
                 case .points5M: break
                 }
-                sfx(.skillShot)
+                sfx(.award)
             }
         }
     }
@@ -1136,7 +1139,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             game.add(a.points)
             showBanner("CHARACTER COMBO · " + a.banner, hold: true)
             if a.firstTime { beaches.comboBonus += ChompCombos.beachBonusPerCombo }
-            sfx(.skillShot)
+            sfx(.combo)
         }
     }
 
@@ -1155,7 +1158,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 case .tube: setKickbackLit(true)
                 case .knot: if !knots.lightFromBiscuit() { smack.addTemporary() }
                 }
-                sfx(.skillShot)
+                sfx(.bark)
             }
         }
     }
@@ -1197,12 +1200,12 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 showBanner(text)
             case .lightJunk:
                 game.beachJunkLit += 1
-                sfx(.skillShot)
+                sfx(.award)
             case .extraBall:
                 game.ballsLeft += 1
                 game.extraBallsEarned += 1
                 showBanner("EXTRA BALL", hold: true)
-                sfx(.ballSave)
+                sfx(.extraBall)
                 bigHaptic.impactOccurred()
             }
         }
@@ -1218,7 +1221,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             case .note(let text):
                 showBanner(text)
             case .started:
-                sfx(.skillShot)
+                sfx(.modeStart)
                 bigHaptic.impactOccurred()
             case .targetHit:
                 hunts.frenzyTargetHit()                         // the bounty's 2.5M a flashing target
@@ -1240,7 +1243,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + save
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .lightJunk:
                 game.beachJunkLit += 1
@@ -1268,7 +1271,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 showBanner(text)
             case .collected(let piece):
                 game.beachJunkLit = max(0, game.beachJunkLit - 1)
-                sfx(.skillShot)
+                sfx(.award)
                 hitHaptic.impactOccurred(intensity: 0.8)
                 if piece == .snorkel { snorkelSaveUntil = gameTime + ChompTableLayout.snorkelSaveBonus }   // v5b
             case .sellOffer(let sell, let keep):
@@ -1331,7 +1334,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 showBanner(text)
             case .knotTied(let first):
                 if first { game.ballBonusX += 1 } else { game.bonusX += 1 }
-                sfx(.skillShot)
+                sfx(.award)
                 bigHaptic.impactOccurred()
                 #if DEBUG
                 rulesLog("bonusX \(game.bonusX)+\(game.ballBonusX)")
@@ -1353,7 +1356,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + ChompCelebration.saveSeconds
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .multiballOver(let endsGame):
                 mbLaunchesPending = 0
@@ -1454,7 +1457,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + ChompSearch.saveSeconds
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .victoryCombos(let u):                          // M5 v12
                 if !(u && balls.isEmpty) { applyVictory(victory.start(untilBallEnd: u)) }   // v12b: not after the ball's lost
@@ -1462,7 +1465,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 if balls.count + mbLaunchesPending < ChompKevin.maxBalls {
                     mbLaunchesPending += 1
                     mbNextLaunchAt = max(mbNextLaunchAt, gameTime + 0.5)
-                    sfx(.skillShot)
+                    sfx(.addBall)
                 }
             case .multiballOver:
                 mbLaunchesPending = 0
@@ -1756,13 +1759,13 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 mbLaunchesPending += max(0, n - balls.count)
                 mbNextLaunchAt = gameTime + 0.5
                 mbSaveUntil = gameTime + ChompKevin.multiballSaveSeconds
-                sfx(.skillShot)
+                sfx(.multiball)
                 bigHaptic.impactOccurred()
             case .addBall:                                       // M5 v5: the Stink Line refilled
                 if balls.count + mbLaunchesPending < ChompKevin.maxBalls {
                     mbLaunchesPending += 1
                     mbNextLaunchAt = max(mbNextLaunchAt, gameTime + 0.5)
-                    sfx(.skillShot)
+                    sfx(.addBall)
                 }
             case .multiballOver:
                 mbLaunchesPending = 0
@@ -1930,7 +1933,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             case .beachJunk:
                 game.beachJunkLit += 1
             case .started:
-                sfx(.skillShot)
+                sfx(.modeStart)
                 bigHaptic.impactOccurred()
             case .ended:
                 break                                     // M6 v10: cameos.macheteBonus counts in smackPermanent (was overwriting game.smackBonus here)
@@ -2039,7 +2042,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 if junk.armCrate() { showBanner("DOG CRATE · BALL SAVE ARMED", hold: true) }   // M6 v5
                 game.add(ChompPoints.fin)
                 hitHaptic.impactOccurred(intensity: 0.8)
-                sfx(.standup)
+                sfx(.finHit)
             }
         }
         let floorBalls = balls.filter { $0.isOnFloor }.map { $0.position }
@@ -2089,6 +2092,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         showBanner("BOAT")
         labEvent("boat")
         kevinToy?.bash()                                       // M8 v1
+        sfx(.boat)                                             // M9 v1: a bonk on the hull
         game.add(ChompPoints.boat)
         hitHaptic.impactOccurred()
     }
@@ -2812,11 +2816,40 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         bannerClearAt = gameTime + ChompTableLayout.bannerSeconds
     }
 
-    private func sfx(_ s: MonSound) {
+    /// The robot plays silently unless watched.
+    private var soundMuted: Bool {
         #if DEBUG
-        if playLab != nil, playLab?.isWatching != true { return }   // the robot plays silently unless watched
+        return playLab != nil && playLab?.isWatching != true
+        #else
+        return false
         #endif
-        sound.play(s, volume: Float(settings.soundVolume))
+    }
+
+    private func sfx(_ s: ChompSound) {
+        if soundMuted { return }
+        let volume = Float(settings.soundVolume)
+        if let k = s.kit { kit.play(k.sound, volume: volume * k.gain, rate: k.rate) }
+        if let c = s.clip {
+            kit.preload(ChompSound.clipNames)                 // no-op once loaded
+            kit.play(clip: c.name, volume: volume * c.gain)
+        }
+    }
+
+    /// M9 v1: the ball rolling (Grand Tour's S3) — the fastest moving floor ball (not on the plunger) sets the kit's
+    /// roll loop: silent under 80 pt/s, then louder (12 → 62% of the player's volume) and higher up to 1,680 pt/s.
+    private func updateRollSound(_ dt: CGFloat) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { kit.stopRoll(); return }
+        #endif
+        var speed: CGFloat = 0
+        if video == nil, !isGamePaused {
+            for b in balls where b.isOnFloor && !isOnPlunger(b) {
+                if let v = b.physicsBody?.velocity { speed = max(speed, hypot(v.dx, v.dy)) }
+            }
+        }
+        let x = Float(max(0, min(1, (speed - 80) / 1600)))
+        let volume: Float = x > 0 ? (0.12 + 0.5 * x) * Float(settings.soundVolume) : 0
+        kit.setRoll(volume: volume, rate: 0.75 + 0.6 * x, dt: Float(dt))
     }
 
     // MARK: - Input
@@ -2893,6 +2926,12 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if video != nil { left = false; right = false }      // M6 v16c: the flippers swim Kevin, not the table
         if left && !leftFlipper.isPressed { sfx(.flipper) }
         if right && !rightFlipper.isPressed { sfx(.flipper) }
+        if !left && leftFlipper.isPressed, !soundMuted {      // M9 v1: the release, softer
+            kit.play(.flipper, volume: Float(settings.soundVolume) * 0.4, rate: 0.85)
+        }
+        if !right && rightFlipper.isPressed, !soundMuted {
+            kit.play(.flipper, volume: Float(settings.soundVolume) * 0.4, rate: 0.85)
+        }
         if left && !leftFlipper.isPressed, !isAttractMode, !game.isGameOver, !anyMultiball, !exclusive {   // M6 v15: Hank
             let fx = fish.flipperPick()
             if !fx.isEmpty { applyFish(fx) }
@@ -3065,6 +3104,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         updateSpinner(dt, now)
         updateReel(dt, now)
         updateBoat(now)
+        updateRollSound(dt)                                    // M9 v1
         updateFin(dt, now)
         updateCameos(dt, now)                    // M5 v2
         if bankRelightPending { bankRelightPending = false; resetBank() }

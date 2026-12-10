@@ -19,6 +19,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
     /// M5 v4: parallax by height (TourParallax): raised parts slide against the floor as the camera moves.
     private let parallax = TourParallax()
     private let sound = MonSoundPlayer()
+    /// S1 (2026-12-10): the shared mechanical kit (KitSound.swift, KitSounds/) — flippers first; the rest stays on
+    /// Monsoon's sounds until moved over.
+    private let kit = KitSoundPlayer()
     /// The touch surface when the SKRenderer host draws the scene (devices); `view` is nil then.
     weak var hostView: UIView?
     private var buildTag: SKLabelNode?
@@ -2420,7 +2423,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r4")
+        let label = SKLabelNode(text: "T6 S1")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2606,6 +2609,14 @@ final class TourTableScene: SKScene, RendererHostedScene {
         bannerClearAt = gameTime + TourTableLayout.bannerSeconds
     }
 
+    /// S1: a kit sound at the player's volume × `gain`, `rate` < 1 lower (silent for an unwatched robot, like sfx).
+    private func kitSfx(_ s: KitSound, gain: Float = 1, rate: Float = 1) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { return }
+        #endif
+        kit.play(s, volume: Float(settings.soundVolume) * gain, rate: rate)
+    }
+
     private func sfx(_ s: MonSound) {
         #if DEBUG
         if playLab != nil, playLab?.isWatching != true { return }   // the robot plays silently unless watched
@@ -2685,8 +2696,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
         if rulesHold { left = true; right = true }
         #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
-        if left && !leftFlipper.isPressed { rotateLanes(by: -1); sfx(.flipper) }
-        if right && !rightFlipper.isPressed { rotateLanes(by: 1); sfx(.flipper) }
+        if left && !leftFlipper.isPressed { rotateLanes(by: -1); kitSfx(.flipper) }
+        if right && !rightFlipper.isPressed { rotateLanes(by: 1); kitSfx(.flipper) }
+        if !left && leftFlipper.isPressed { kitSfx(.flipper, gain: 0.4, rate: 0.85) }   // S1: the release, softer
+        if !right && rightFlipper.isPressed { kitSfx(.flipper, gain: 0.4, rate: 0.85) }
         leftFlipper.isPressed = left
         rightFlipper.isPressed = right
     }

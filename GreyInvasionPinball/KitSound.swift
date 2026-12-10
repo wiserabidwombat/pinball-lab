@@ -1,0 +1,119 @@
+// Pinball Lab · the shared mechanical sound kit (2026-12-10). The clips in KitSounds/ (kit_<sound>_<n>.wav, cut by
+// tools/sfx_kit.py from Sonniss "Pinball Machines", Aaron's picks) played lag-free for any table: Monsoon's
+// AVAudioEngine pattern (every clip decoded into memory once, a fixed set of voices that just queue a buffer, the
+// session and engine started off the main thread), plus round-robin variants and a per-voice pitch.
+import AVFoundation
+import QuartzCore
+import Foundation
+
+/// The kit's sounds. Each has one or more takes, kit_<rawValue>_1.wav, _2 …; a play picks the next take in turn.
+enum KitSound: String, CaseIterable {
+    case flipper, bumper, sling, standup, drop, rollover, spinner, holeIn, kickout, bankReset
+    case plungerRelease, plungerPull, ballBounce, knocker, gear
+}
+
+@MainActor
+final class KitSoundPlayer {
+    private let engine = AVAudioEngine()
+    private var takes: [KitSound: [AVAudioPCMBuffer]] = [:]
+    private var nextTake: [KitSound: Int] = [:]
+    private var voices: [AVAudioPlayerNode] = []
+    /// One varispeed per voice, so a sound can play lower (the flipper's release) without its own sample.
+    private var pitch: [AVAudioUnitVarispeed] = []
+    private var busyUntil: [CFTimeInterval] = []
+    private static let voiceCount = 12
+    private static let audioQueue = DispatchQueue(label: "PinballLab.kitAudio", qos: .userInitiated)
+    private var starting = false
+    private(set) var played = 0
+    private(set) var skipped = 0
+
+    /// e.g. "kit 29/12 on · 14 played · 0 skipped": takes loaded / voices, engine running, counts.
+    var debugStatus: String {
+        "kit \(takes.values.reduce(0) { $0 + $1.count })/\(voices.count) \(engine.isRunning ? "on" : "OFF") · "
+            + "\(played) played · \(skipped) skipped"
+    }
+
+    init() {
+        // sfx_kit.py writes every clip in one format (48 kHz mono), so one set of voices plays any of them.
+        var format: AVAudioFormat?
+        for sound in KitSound.allCases {
+            var list: [AVAudioPCMBuffer] = []
+            for n in 1...8 {
+                guard let url = Bundle.main.url(forResource: "kit_\(sound.rawValue)_\(n)", withExtension: "wav") else { break }
+                guard let file = try? AVAudioFile(forReading: url),
+                      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                    frameCapacity: AVAudioFrameCount(file.length)),
+                      (try? file.read(into: buffer)) != nil else { continue }
+                if format == nil { format = file.processingFormat }
+                guard file.processingFormat == format else { continue }
+                list.append(buffer)
+            }
+            if !list.isEmpty { takes[sound] = list }
+        }
+        guard let format else { return }
+        for _ in 0..<Self.voiceCount {
+            let node = AVAudioPlayerNode()
+            let vari = AVAudioUnitVarispeed()
+            engine.attach(node)
+            engine.attach(vari)
+            do {                                         // iOS 27's throwing connect (as Sound.swift)
+                try engine.connectNode(node, to: vari, format: format)
+                try engine.connectNode(vari, to: engine.mainMixerNode, format: format)
+            } catch { continue }
+            voices.append(node)
+            pitch.append(vari)
+            busyUntil.append(0)
+        }
+        engine.prepare()
+        startEngine()
+    }
+
+    /// Starts (or restarts, after an interruption or a route change) the engine and its voices in the background.
+    private func startEngine() {
+        guard !starting, !voices.isEmpty else { return }
+        starting = true
+        let engine = self.engine
+        let voices = self.voices
+        let player = self
+        Self.audioQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, options: [.mixWithOthers])
+            try? session.setActive(true)
+            if !engine.isRunning {
+                do {
+                    try engine.start()
+                    for voice in voices { try? voice.playAudio() }
+                } catch {}
+            }
+            Task { @MainActor in player.starting = false }
+        }
+    }
+
+    /// `volume` 0…1 (the settings slider × any per-call gain; 0 plays nothing); `rate` 1 = as recorded, < 1 lower and
+    /// longer (0.5 … 2).
+    func play(_ sound: KitSound, volume: Float, rate: Float = 1) {
+        guard volume > 0, let list = takes[sound], !voices.isEmpty else { skipped += 1; return }
+        guard engine.isRunning else {
+            skipped += 1
+            startEngine()
+            return
+        }
+        let k = nextTake[sound, default: 0] % list.count
+        nextTake[sound] = k + 1
+        let buffer = list[k]
+        played += 1
+        let now = CACurrentMediaTime()
+        var pick = 0
+        for i in voices.indices {
+            if busyUntil[i] <= now { pick = i; break }
+            if busyUntil[i] < busyUntil[pick] { pick = i }
+        }
+        let node = voices[pick]
+        let r = max(0.5, min(2, rate))
+        pitch[pick].rate = r
+        busyUntil[pick] = now + Double(buffer.frameLength) / buffer.format.sampleRate / Double(r)
+        node.volume = min(1, volume)
+        node.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        if !node.isPlaying { try? node.playAudio() }
+    }
+}

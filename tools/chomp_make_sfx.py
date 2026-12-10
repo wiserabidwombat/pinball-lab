@@ -147,9 +147,15 @@ S['wizardComplete'] = mix(3.2, (0, splash(0.8, 1.3)), (0.1, cymbal(2.0)),
                             enumerate([72, 76, 79, 84, 79, 84, 88, 91])],
                           (1.0, strum([60, 64, 67, 72, 76], 1.8)), (1.0, cymbal(1.6)))
 
+S['jackpot'] = mix(1.6, (0, cymbal(1.2) * 1.2), (0, steel(note(79), 0.9)), (0, steel(note(84), 0.9) * 0.8),
+                   (0.12, steel(note(88), 1.0) * 0.8), (0.05, splash(0.5, 1.3) * 0.5))          # M9 v2: a jackpot
+S['superJackpot'] = mix(2.6, (0, cymbal(1.8) * 1.3), (0, splash(0.8, 1.4) * 0.6),
+                        *[(k * 0.07, steel(note(m), 1.2) * 0.6) for k, m in enumerate([72, 76, 79, 84, 88, 91, 96])],
+                        (0.55, strum([60, 64, 67, 72, 76], 1.6)), (0.55, cymbal(1.4)))      # M9 v2: a super jackpot
+
 PEAK_DB = {'bumper': -3, 'standup': -4, 'lane': -6, 'spinner': -8, 'ramp': -6, 'orbit': -7, 'launch': -5, 'drain': -10,
            'ballSave': -11, 'extraBall': -4, 'skillShot': -4, 'modeStart': -4, 'multiball': -4, 'addBall': -5,
-           'award': -5, 'combo': -5, 'bark': -2, 'finHit': -2, 'boat': -3, 'wizardStart': -4, 'wizardComplete': -4}
+           'award': -5, 'combo': -5, 'bark': -2, 'finHit': -2, 'boat': -3, 'jackpot': -3, 'superJackpot': -3, 'wizardStart': -4, 'wizardComplete': -4}
 
 
 def write(name, x):

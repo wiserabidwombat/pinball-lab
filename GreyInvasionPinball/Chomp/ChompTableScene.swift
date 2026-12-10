@@ -353,7 +353,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M9 v1b"
+    static let buildTagText = "T7 M9 v2"
     // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
     static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
                                                            : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
@@ -1640,9 +1640,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 c = Int(now * 6) % 2 == 0 ? Self.shotLampGold : .white
             }
             if shot == beaches.meltdownShot { c = meltdownFlash ? Self.meltdownRed : .white }     // M5 v3
+            if let show = lampShowColor(x: node.position.x, now: now) { c = show }              // M9 v2: jackpot show
             if node.fillColor != c { node.fillColor = c }
         }
-        if let b = shotLamps[.boat], b.fillColor != Self.shotLampOff { boatLampLitAt = now }   // M8 v1: blinking counts as lit
+        if now >= lampShowUntil, let b = shotLamps[.boat], b.fillColor != Self.shotLampOff { boatLampLitAt = now }   // M8 v1 (not the show)
         kevinToy?.set(up: now - boatLampLitAt < 0.8)
         let flamingoGlow: SKColor? = kevin.stage == .finUp && !exclusive ? (Int(now * 4) % 2 == 0 ? Self.flamingoPink : .white) : nil
         let finSuper = kevin.lamp(.fin) == .jackpot ? kevinColor(.jackpot, now) : nil   // M5 v6: KMB 3's fin supers
@@ -2802,6 +2803,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
 
     private func showBanner(_ text: String, hold: Bool = false) {
+        if let kind = Self.jackpotKind(text) { jackpotCollected(super: kind == 2) }   // M9 v2
         #if DEBUG
         rulesLog(text)                                  // M5 v14
         if hold || scoreTallyBanner == nil || !scoreTallyHeld { scoreTallyBanner = text; scoreTallyHeld = hold }   // M6 v17
@@ -2814,6 +2816,39 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         if hold { bannerHoldUntil = gameTime + ChompTableLayout.bannerHoldSeconds }
         game.banner = text
         bannerClearAt = gameTime + ChompTableLayout.bannerSeconds
+    }
+
+    // MARK: - M9 v2: jackpot sound and light show
+
+    /// A collected jackpot's banner: "… JACKPOT … · 12M", "CAMEO JACKPOT 5M" — JACKPOT in it and an amount (M or K) as
+    /// its last word, not a status line ("BOAT: …"). 2 = a super jackpot, 1 = a jackpot, nil = not a collect.
+    static func jackpotKind(_ text: String) -> Int? {
+        guard text.contains("JACKPOT"), !text.hasPrefix("BOAT:"), let last = text.split(separator: " ").last,
+              let unit = last.last, unit == "M" || unit == "K", Double(last.dropLast()) != nil else { return nil }
+        return text.contains("SUPER JACKPOT") ? 2 : 1
+    }
+
+    /// When the light show runs (a sweep across the shot lamps, left to right), and whether it's a super's.
+    private var lampShowStart: TimeInterval = -10
+    private var lampShowUntil: TimeInterval = -10
+    private var lampShowSuper = false
+
+    private func jackpotCollected(super isSuper: Bool) {
+        sfx(isSuper ? .superJackpot : .jackpot)
+        lampShowStart = gameTime
+        lampShowUntil = gameTime + (isSuper ? 1.6 : 0.9)
+        lampShowSuper = isSuper
+        if isSuper { cameraRig.shake(strength: 4, duration: 0.35) }
+    }
+
+    /// The show's colour for a lamp at x (nil = no show now): bands sweeping left to right, gold / white (a super: coral,
+    /// sunshine, white).
+    private func lampShowColor(x: CGFloat, now: TimeInterval) -> SKColor? {
+        guard now < lampShowUntil else { return nil }
+        let phase = (now - lampShowStart) * 3.0 - Double(x) / 600
+        let f = phase - phase.rounded(.down)
+        if lampShowSuper { return f < 0.33 ? Self.meltdownRed : f < 0.66 ? Self.shotLampGold : .white }
+        return f < 0.5 ? Self.shotLampGold : .white
     }
 
     /// The robot plays silently unless watched.

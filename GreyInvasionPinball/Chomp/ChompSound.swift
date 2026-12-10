@@ -10,6 +10,7 @@ enum ChompSound: String, CaseIterable {
     case flipper, sling, bumper, standup, lane, spinner, ramp, orbit, gate, kickback, launch, drain, ballSave, boat, finHit
     // the beach: awards, modes and multiballs
     case extraBall, skillShot, modeStart, multiball, addBall, award, combo, bark, wizardStart, wizardComplete
+    case jackpot, superJackpot                              // M9 v2: from the scene's jackpot banners
 
     /// The kit part, with its gain and rate (< 1 lower and longer).
     var kit: (sound: KitSound, gain: Float, rate: Float)? {
@@ -34,7 +35,7 @@ enum ChompSound: String, CaseIterable {
     var clip: (name: String, gain: Float)? {
         switch self {
         case .ramp, .orbit, .drain, .ballSave, .extraBall, .skillShot, .modeStart, .multiball, .addBall, .award, .combo,
-             .bark, .wizardStart, .wizardComplete:
+             .bark, .wizardStart, .wizardComplete, .jackpot, .superJackpot:
             return ("chomp_sfx_\(rawValue)", 1)
         case .launch: return ("chomp_sfx_launch", 0.45)   // a little splash under the plunger
         default: return nil

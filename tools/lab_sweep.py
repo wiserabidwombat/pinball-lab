@@ -2,8 +2,9 @@
 """Pinball Lab · Closed-Loop A/B & Parameter Sweep Engine (macOS, Simulator).
 
 Builds the Debug simulator app once, then fans out `-override` variants across `--jobs N`
-parallel headless Simulators on a paired RNG seed, ranks every variant, checks statistical
-significance vs. baseline, and saves a reproducible summary JSON in ShotLab/.
+parallel headless Simulators on the same RNG seed, ranks every variant, compares each with the baseline
+per skill (resampled 95% intervals), and saves a summary JSON in ShotLab/. A seed gives the same rates, not the
+same games; use 12+ games per skill before reading a difference.
 
 Examples:
     # 1D grid sweep on Monsoon's Dust Devil push force (4 variants across 4 parallel Simulators):
@@ -126,7 +127,14 @@ def extract_play_metrics(report_path):
     intent = ps.get("intent", {})
     total_intent = sum(intent.get(k, 0) for k in ("goal", "lit", "feeder", "ignored"))
     ignored_pct = round(100.0 * intent.get("ignored", 0) / total_intent, 1) if total_intent else 0.0
+    # 2026-12-10: per skill, each game's (score, seconds, drains, balls) — what the per-skill comparison below
+    # resamples. Small enough to keep in the saved summary, so --reanalyze can redo the comparison.
+    per_game = {}
+    for g in d.get("games", []):
+        per_game.setdefault(g.get("skill", "?"), []).append(
+            [g.get("score", 0), round(g.get("seconds", 0), 1), len(g.get("drains", [])), g.get("ballsPlayed", 0)])
     return {
+        "per_game": per_game,
         "file": os.path.basename(report_path),
         "games": ps["games"],
         "drains_per_min": ps["drains_per_min"],
@@ -243,6 +251,66 @@ def run_variant(variant, table, args, base_env, device):
 
 # ---------------------------------------------------------------- ranking & reporting
 
+SKILL_ORDER = ("beginner", "intermediate", "advanced", "expert", "custom")
+MIN_GAMES = 12     # per skill and arm; below this a difference in score or drains is not worth reading
+
+
+def _stats(games):
+    """(mean score, drains per minute, median seconds per ball) of a list of [score, seconds, drains, balls]."""
+    minutes = sum(g[1] for g in games) / 60.0
+    return (statistics.mean(g[0] for g in games),
+            sum(g[2] for g in games) / minutes if minutes else 0.0,
+            statistics.median(g[1] / max(g[3], 1) for g in games))
+
+
+def skill_differences(base_games, var_games, n=2000, seed=7):
+    """95% bootstrap intervals of (variant − baseline) for mean score, drains/min and median s/ball, for one skill.
+    Returns [(name, lo, hi, differs)] — `differs` only when the interval excludes zero."""
+    import random
+    rng = random.Random(seed)
+    diffs = []
+    for _ in range(n):
+        a = _stats([rng.choice(base_games) for _ in base_games])
+        b = _stats([rng.choice(var_games) for _ in var_games])
+        diffs.append([y - x for x, y in zip(a, b)])
+    out = []
+    for i, name in enumerate(("mean score", "drains/min", "s/ball")):
+        col = sorted(dv[i] for dv in diffs)
+        lo, hi = col[int(0.025 * n)], col[int(0.975 * n) - 1]
+        out.append((name, lo, hi, lo > 0 or hi < 0))
+    return out
+
+
+def print_skill_comparison(results, base):
+    """Per skill, each variant against the baseline. Returns {label: number of measures that differ}."""
+    found = {}
+    bg = (base or {}).get("metrics", {}).get("per_game") if base else None
+    if not bg:
+        print("\n  (no per-game data for a per-skill comparison: no baseline, or a summary saved before 2026-12-10)")
+        return None
+    print("\n  Per skill, variant − baseline (95% interval from resampling the games; ● = the interval excludes zero):")
+    thin = False
+    for r in results:
+        vg = (r.get("metrics") or {}).get("per_game")
+        if r is base or not vg:
+            continue
+        found[r["label"]] = 0
+        print(f"    {r['label']}")
+        for sk in SKILL_ORDER:
+            if sk not in bg or sk not in vg:
+                continue
+            thin = thin or min(len(bg[sk]), len(vg[sk])) < MIN_GAMES
+            cells = []
+            for name, lo, hi, differs in skill_differences(bg[sk], vg[sk]):
+                fmt = (lambda v: f"{v:+,.0f}") if name != "drains/min" else (lambda v: f"{v:+.2f}")
+                cells.append(f"{name} {fmt(lo)} … {fmt(hi)}{' ●' if differs else ''}")
+                found[r["label"]] += differs
+            print(f"      {sk:13} n {len(bg[sk])} vs {len(vg[sk])}   " + "   ".join(cells))
+    if thin:
+        print(f"    ! fewer than {MIN_GAMES} games per skill in an arm: treat every line above as a smoke test.")
+    return found
+
+
 def rank_key(rec, mode, metric, target_shot=None):
     m = rec.get("metrics")
     if not m or rec.get("error"):
@@ -302,10 +370,9 @@ def print_report(data, metric="auto", target_shot=None):
             if bm and r is not base:
                 d_val = m["drains_per_min"] - bm["drains_per_min"]
                 delta_s = f"{d_val:+.2f}/m"
-                if m["hi"] < bm["lo"] or m["lo"] > bm["hi"]:
-                    sig = "★ SIG"
-                else:
-                    sig = "~ ovlp"
+                # All four skills pooled: a coarse hint only (beginners and experts drain at very different rates).
+                # The per-skill comparison printed below is the one to read.
+                sig = "pooled≠" if m["hi"] < bm["lo"] or m["lo"] > bm["hi"] else ""
             elif r is base:
                 delta_s = "base"
             obj = f"{m['reached']}/{m['total_objectives']}"
@@ -343,11 +410,24 @@ def print_report(data, metric="auto", target_shot=None):
                 mid_s = f"{m['total_hit_trials']} trials"
             print(f"  {idx:>2}{tag} {r['label']:22} {m['shots_count']:>5} {mid_s:>18} {m['drains']:>6} {r['minutes']:>4.1f}")
 
-    winner = next((r for r in ranked if r.get("metrics") and not r.get("error")), None)
-    if winner:
-        ov = winner["override"] or "(defaults — no override)"
-        print(f"\n  Winner: {winner['label']}  →  OVERRIDE=\"{winner['override']}\"" if winner["override"]
-              else f"\n  Winner: {winner['label']}  →  {ov}")
+    # 2026-12-10: a "Winner" used to be printed whatever the numbers said. In play mode the first-ranked variant is
+    # named a winner only if some measure of it differs from the baseline in some skill; otherwise it is just first.
+    found = print_skill_comparison(results, base) if mode == "play" else None
+    first = next((r for r in ranked if r.get("metrics") and not r.get("error")), None)
+    if first:
+        ov = f'OVERRIDE="{first["override"]}"' if first["override"] else "(defaults — no override)"
+        if mode != "play":
+            print(f"\n  Ranked first: {first['label']}  →  {ov}")
+        elif found is None:
+            print(f"\n  Ranked first: {first['label']}  →  {ov}   (not tested against a baseline)")
+        elif not any(found.values()):
+            print(f"\n  No variant differs measurably from the baseline. Ranked first by {metric}: {first['label']}  →  {ov}")
+        elif first is base:
+            print("\n  The baseline ranks first; see the per-skill lines for what the variants changed.")
+        elif found.get(first["label"]):
+            print(f"\n  Ranked first, and it differs from the baseline (● above — check the direction): {first['label']}  →  {ov}")
+        else:
+            print(f"\n  Ranked first by {metric}, but not measurably different from the baseline: {first['label']}  →  {ov}")
 
 
 # ---------------------------------------------------------------- main

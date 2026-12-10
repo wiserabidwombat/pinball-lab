@@ -1,20 +1,15 @@
 {
  "table": "cthulhu",
- "date": "2026-12-08T16-49-00Z",
+ "date": "2026-12-10T13-50-51Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 9,
+  "stuck": 1,
+  "shooter_lane": 8,
   "moving": 2,
   "freed": 0,
   "spots": [
-   [
-    570,
-    129,
-    8,
-    828
-   ],
    [
     570,
     50,
@@ -22,7 +17,7 @@
     25
    ]
   ],
-  "file": "shotlab-cthulhu-rising-scatter-2026-12-08T16-49-15Z-p55173.json"
+  "file": "shotlab-cthulhu-rising-scatter-2026-12-10T13-50-58Z-p51364.json"
  },
  "windows": {
   "trials": 288,
@@ -89,18 +84,18 @@
     "lagoon": {
      "trials": 35,
      "mid": 0.358,
-     "lo": 0.283,
+     "lo": 0.292,
      "hi": 0.475
     },
     "lane": {
-     "trials": 12,
+     "trials": 11,
      "mid": 0.442,
      "lo": 0.417,
      "hi": 0.533
     },
     "library": {
-     "trials": 4,
-     "mid": 0.5,
+     "trials": 3,
+     "mid": 0.542,
      "lo": 0.458,
      "hi": 0.542
     }
@@ -110,49 +105,49 @@
    "left": 2,
    "right": 2
   },
-  "file": "shotlab-cthulhu-rising-2026-12-08T16-49-24Z-p55417.json"
+  "file": "shotlab-cthulhu-rising-2026-12-10T13-51-07Z-p51478.json"
  },
  "play": {
-  "games": 8,
-  "drains_per_min": 1.66,
-  "lo": 1.22,
-  "hi": 1.97,
+  "games": 48,
+  "drains_per_min": 1.7,
+  "lo": 1.55,
+  "hi": 1.84,
   "skills": {
    "beginner": {
-    "games": 2,
-    "drains_per_min": 1.77,
-    "lo": 0.67,
-    "hi": 2.88,
-    "seconds_per_ball": 56,
+    "games": 12,
+    "drains_per_min": 1.91,
+    "lo": 1.37,
+    "hi": 2.55,
+    "seconds_per_ball": 37,
     "verdict": "in range",
-    "median_score": 239365.0
+    "median_score": 112165.0
    },
    "intermediate": {
-    "games": 2,
-    "drains_per_min": 1.14,
-    "lo": 0.29,
-    "hi": 1.98,
-    "seconds_per_ball": 62,
-    "verdict": "in range",
-    "median_score": 340780.0
+    "games": 12,
+    "drains_per_min": 1.67,
+    "lo": 1.2,
+    "hi": 2.14,
+    "seconds_per_ball": 39,
+    "verdict": "short",
+    "median_score": 122115.0
    },
    "advanced": {
-    "games": 2,
-    "drains_per_min": 1.29,
-    "lo": 0.74,
-    "hi": 1.85,
-    "seconds_per_ball": 162,
+    "games": 12,
+    "drains_per_min": 1.62,
+    "lo": 1.36,
+    "hi": 1.9,
+    "seconds_per_ball": 161,
     "verdict": "in range",
-    "median_score": 17801190.0
+    "median_score": 18780410.0
    },
    "expert": {
-    "games": 2,
-    "drains_per_min": 1.89,
-    "lo": 1.45,
-    "hi": 2.32,
-    "seconds_per_ball": 387,
-    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
-    "median_score": 274238790.0
+    "games": 12,
+    "drains_per_min": 1.71,
+    "lo": 1.51,
+    "hi": 1.91,
+    "seconds_per_ball": 337,
+    "verdict": "cap too low to tell (a ball can show at most ~450 s; raise CAP)",
+    "median_score": 181053265.0
    }
   },
   "incidents": [],
@@ -204,48 +199,48 @@
   ],
   "unreached": [],
   "aims": {
-   "cthulhu": [
-    94,
-    43
-   ],
    "lagoon": [
-    139,
-    113
+    580,
+    488
    ],
    "library": [
-    130,
-    111
+    564,
+    496
    ],
    "orbit": [
-    128,
-    97
+    649,
+    490
    ],
    "rightRamp": [
-    186,
-    144
+    825,
+    622
    ],
    "sigil": [
-    80,
-    68
+    387,
+    296
    ],
    "skillShot": [
-    12,
-    4
+    59,
+    24
+   ],
+   "cthulhu": [
+    305,
+    153
    ]
   },
   "intent": {
-   "goal": 634,
-   "ignored": 8,
-   "upperFlipper": 95,
-   "wrongFlipper": 6,
-   "feeder": 12,
-   "nothingLit": 1,
-   "lit": 1
+   "goal": 2801,
+   "ignored": 21,
+   "upperFlipper": 395,
+   "wrongFlipper": 35,
+   "lit": 2,
+   "feeder": 53,
+   "nothingLit": 3
   },
   "flags": [
    "no 60 Hz window in the Shot Lab for lagoon from the left flipper (the robot doesn't aim at them on that pass)"
   ],
-  "file": "playlab-cthulhu-rising-2026-12-08T16-49-29Z-p55708.json"
+  "file": "playlab-cthulhu-rising-2026-12-10T13-51-11Z-p51611.json"
  },
  "rules": {
   "script": "all",
@@ -299,5 +294,5 @@
   "missing_sections": []
  },
  "table_name": "Cthulhu Rising",
- "minutes": 1.2
+ "minutes": 2.7
 }

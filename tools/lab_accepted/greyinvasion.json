@@ -1,20 +1,15 @@
 {
  "table": "greyinvasion",
- "date": "2026-12-08T16-49-00Z",
+ "date": "2026-12-10T13-48-11Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 12,
+  "stuck": 3,
+  "shooter_lane": 9,
   "moving": 1,
   "freed": 0,
   "spots": [
-   [
-    570,
-    129,
-    9,
-    1136
-   ],
    [
     570,
     50,
@@ -34,7 +29,7 @@
     7
    ]
   ],
-  "file": "shotlab-grey-invasion-scatter-2026-12-08T16-49-08Z-p54914.json"
+  "file": "shotlab-grey-invasion-scatter-2026-12-10T13-48-35Z-p50045.json"
  },
  "windows": {
   "trials": 192,
@@ -102,49 +97,49 @@
    "left": 2,
    "right": 2
   },
-  "file": "shotlab-grey-invasion-2026-12-08T16-49-17Z-p55210.json"
+  "file": "shotlab-grey-invasion-2026-12-10T13-48-43Z-p50181.json"
  },
  "play": {
-  "games": 8,
-  "drains_per_min": 1.44,
-  "lo": 1.03,
-  "hi": 2.01,
+  "games": 48,
+  "drains_per_min": 1.27,
+  "lo": 1.12,
+  "hi": 1.44,
   "skills": {
    "beginner": {
-    "games": 2,
-    "drains_per_min": 1.84,
-    "lo": 0.64,
-    "hi": 3.81,
-    "seconds_per_ball": 49,
+    "games": 12,
+    "drains_per_min": 1.73,
+    "lo": 1.29,
+    "hi": 2.16,
+    "seconds_per_ball": 48,
     "verdict": "in range",
-    "median_score": 376510.0
+    "median_score": 112430.0
    },
    "intermediate": {
-    "games": 2,
-    "drains_per_min": 1.13,
-    "lo": 0.51,
-    "hi": 1.94,
-    "seconds_per_ball": 316,
-    "verdict": "long",
-    "median_score": 6041950.0
+    "games": 12,
+    "drains_per_min": 1.34,
+    "lo": 0.92,
+    "hi": 1.82,
+    "seconds_per_ball": 50,
+    "verdict": "short",
+    "median_score": 381940.0
    },
    "advanced": {
-    "games": 2,
-    "drains_per_min": 1.51,
-    "lo": 0.72,
-    "hi": 2.31,
-    "seconds_per_ball": 92,
+    "games": 12,
+    "drains_per_min": 1.07,
+    "lo": 0.68,
+    "hi": 1.41,
+    "seconds_per_ball": 104,
     "verdict": "short",
-    "median_score": 3895320.0
+    "median_score": 3983975.0
    },
    "expert": {
-    "games": 2,
-    "drains_per_min": 1.59,
-    "lo": 0.65,
-    "hi": 2.52,
-    "seconds_per_ball": 69,
-    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
-    "median_score": 1166050.0
+    "games": 12,
+    "drains_per_min": 1.25,
+    "lo": 1.06,
+    "hi": 1.44,
+    "seconds_per_ball": 242,
+    "verdict": "cap too low to tell (a ball can show at most ~411 s; raise CAP)",
+    "median_score": 11636250.0
    }
   },
   "incidents": [],
@@ -187,39 +182,43 @@
   "unreached": [],
   "aims": {
    "fighter": [
-    10,
-    3
+    141,
+    38
    ],
    "hangar": [
-    24,
-    18
+    422,
+    281
    ],
    "leftRamp": [
-    17,
-    15
+    243,
+    207
    ],
    "orbit": [
-    24,
-    13
+    396,
+    254
    ],
    "rightRamp": [
-    57,
-    20
+    908,
+    398
    ],
    "skillShot": [
-    14,
-    5
+    126,
+    35
+   ],
+   "abduction": [
+    4,
+    2
    ]
   },
   "intent": {
-   "goal": 125,
-   "ignored": 1,
-   "wrongFlipper": 2,
-   "feeder": 3,
-   "lit": 1
+   "goal": 1959,
+   "lit": 55,
+   "wrongFlipper": 26,
+   "ignored": 8,
+   "feeder": 66
   },
   "flags": [],
-  "file": "playlab-grey-invasion-2026-12-08T16-49-22Z-p55495.json"
+  "file": "playlab-grey-invasion-2026-12-10T13-48-46Z-p50278.json"
  },
  "rules": {
   "script": "all",
@@ -273,5 +272,5 @@
   "missing_sections": []
  },
  "table_name": "Grey Invasion",
- "minutes": 0.8
+ "minutes": 2.7
 }

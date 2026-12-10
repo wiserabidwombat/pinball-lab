@@ -1,25 +1,20 @@
 {
  "table": "lamplight",
- "date": "2026-12-08T17-50-07Z",
+ "date": "2026-12-10T13-57-08Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 11,
+  "stuck": 3,
+  "shooter_lane": 8,
   "moving": 2,
   "freed": 0,
   "spots": [
    [
-    570,
-    129,
-    8,
-    828
-   ],
-   [
     246,
-    997,
+    996,
     1,
-    10
+    9
    ],
    [
     570,
@@ -34,7 +29,7 @@
     20
    ]
   ],
-  "file": "shotlab-the-lamplight-scatter-2026-12-08T17-50-13Z-p78107.json"
+  "file": "shotlab-the-lamplight-scatter-2026-12-10T13-57-15Z-p54891.json"
  },
  "windows": {
   "trials": 288,
@@ -110,49 +105,49 @@
    "left": 4,
    "right": 4
   },
-  "file": "shotlab-the-lamplight-2026-12-08T17-50-21Z-p78271.json"
+  "file": "shotlab-the-lamplight-2026-12-10T13-57-25Z-p55025.json"
  },
  "play": {
-  "games": 8,
-  "drains_per_min": 0.9,
-  "lo": 0.63,
-  "hi": 1.2,
+  "games": 48,
+  "drains_per_min": 0.61,
+  "lo": 0.53,
+  "hi": 0.69,
   "skills": {
    "beginner": {
-    "games": 2,
-    "drains_per_min": 0.92,
-    "lo": 0.28,
-    "hi": 1.56,
-    "seconds_per_ball": 87,
-    "verdict": "in range",
-    "median_score": 264975.0
+    "games": 12,
+    "drains_per_min": 1.32,
+    "lo": 0.96,
+    "hi": 1.68,
+    "seconds_per_ball": 55,
+    "verdict": "short",
+    "median_score": 133640.0
    },
    "intermediate": {
-    "games": 2,
-    "drains_per_min": 0.8,
-    "lo": 0.41,
-    "hi": 1.19,
-    "seconds_per_ball": 250,
-    "verdict": "long",
-    "median_score": 885535.0
+    "games": 12,
+    "drains_per_min": 0.54,
+    "lo": 0.39,
+    "hi": 0.69,
+    "seconds_per_ball": 200,
+    "verdict": "in range",
+    "median_score": 724865.0
    },
    "advanced": {
-    "games": 2,
-    "drains_per_min": 0.56,
-    "lo": 0.25,
-    "hi": 0.86,
-    "seconds_per_ball": 309,
+    "games": 12,
+    "drains_per_min": 0.61,
+    "lo": 0.47,
+    "hi": 0.75,
+    "seconds_per_ball": 278,
     "verdict": "in range",
-    "median_score": 842570.0
+    "median_score": 982310.0
    },
    "expert": {
-    "games": 2,
-    "drains_per_min": 1.43,
-    "lo": 0.89,
-    "hi": 1.97,
-    "seconds_per_ball": 189,
-    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
-    "median_score": 1229805.0
+    "games": 12,
+    "drains_per_min": 0.5,
+    "lo": 0.4,
+    "hi": 0.6,
+    "seconds_per_ball": 360,
+    "verdict": "cap too low to tell (a ball can show at most ~424 s; raise CAP)",
+    "median_score": 1168935.0
    }
   },
   "incidents": [],
@@ -176,6 +171,7 @@
    "bonus3x",
    "cat",
    "catGift",
+   "festival",
    "find",
    "fireplace",
    "fireplaceOpen",
@@ -187,55 +183,52 @@
    "rush",
    "windowSeat"
   ],
-  "unreached": [
-   "festival"
-  ],
+  "unreached": [],
   "aims": {
    "bookTarget": [
-    99,
-    77
-   ],
-   "fireplace": [
-    4,
-    4
+    532,
+    416
    ],
    "kettle": [
-    40,
-    26
-   ],
-   "leftLoop": [
-    19,
-    12
+    241,
+    147
    ],
    "mail": [
-    44,
-    19
+    250,
+    83
    ],
    "ramp": [
-    27,
-    21
-   ],
-   "windowSeat": [
-    164,
-    161
+    101,
+    85
    ],
    "rightLoop": [
-    5,
-    4
+    53,
+    43
+   ],
+   "windowSeat": [
+    1953,
+    1904
+   ],
+   "fireplace": [
+    44,
+    37
+   ],
+   "leftLoop": [
+    167,
+    89
    ]
   },
   "intent": {
-   "goal": 165,
-   "lit": 57,
-   "upperFlipper": 122,
-   "wrongFlipper": 5,
+   "goal": 1067,
+   "lit": 641,
    "nothingLit": 4,
-   "feeder": 49
+   "upperFlipper": 1437,
+   "wrongFlipper": 48,
+   "ignored": 8,
+   "feeder": 136
   },
-  "flags": [
-   "objective 'festival' was never reached by an advanced or expert robot"
-  ],
-  "file": "playlab-the-lamplight-2026-12-08T17-50-25Z-p78416.json"
+  "flags": [],
+  "file": "playlab-the-lamplight-2026-12-10T13-57-29Z-p55127.json"
  },
  "rules": {
   "script": "all",
@@ -293,5 +286,5 @@
   "missing_sections": []
  },
  "table_name": "The Lamplight",
- "minutes": 1.0
+ "minutes": 3.8
 }

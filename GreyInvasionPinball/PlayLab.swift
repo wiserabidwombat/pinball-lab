@@ -386,6 +386,10 @@ final class PlayRobot {
     private var catchFromFeed: [Bool]
     /// Round 9c′: every feed raise — [along at the press, ball speed at the press, outcome 0/1/2/3].
     private(set) var raiseLog: [[Double]] = []
+    /// 2026-12-10: every inlane feed at first sight — [distance from the pivot, speed, branch (0 raise, 1 timed raise for
+    /// a hot feed, 2 live aim, 3 blind mid-face flip), could catch (free flipper, calm, a catcher), catch roll won,
+    /// flipper index]. Measurement only: why most feeds are flipped at instead of cradled.
+    private(set) var sightLog: [[Double]] = []
     private var plungeAt: TimeInterval?
     /// Round 7a: set by the lab in a plunge sweep — plunge the next served ball at exactly this power, never flip.
     var sweepPower: CGFloat?
@@ -748,8 +752,11 @@ final class PlayRobot {
                 let noise = CGFloat(gauss(skill.timingSigma)) * 450
                 let calm = lowerFree.count == 1 || skill.playsTwoBalls || skill.trapsInMultiball
                 let feedSpeed = hypot(b.velocity.dx, b.velocity.dy)
-                let catchRoll = canStart(i) && skill.catchChance > 0 && calm
-                    && Double.random(in: 0..<1, using: &rng) < skill.catchChance
+                let couldCatch = canStart(i) && skill.catchChance > 0 && calm
+                let catchRoll = couldCatch && Double.random(in: 0..<1, using: &rng) < skill.catchChance
+                let sight = { (branch: Double) -> [Double] in
+                    [Double(along), Double(feedSpeed), branch, couldCatch ? 1 : 0, catchRoll ? 1 : 0, Double(i)]
+                }
                 // 9c″ (sweep 10-30, all four tables): raises on feeds under 900 pt/s were caught 117 / launched 8 /
                 // dropped 18; at 900+ caught 7 / launched 41 / dropped 29 — a raise on first sight drains a hot feed.
                 // 9d (holdfast Shot Lab, 1000 pt/s): held up early, a hot feed drains every time; raised with the
@@ -758,6 +765,7 @@ final class PlayRobot {
                 if catchRoll, feedSpeed >= 900, along > 80 {
                     let at = min(85, max(55, 70 + CGFloat(gauss(skill.timingSigma)) * feedSpeed))
                     inlaneTarget[i] = ("hotcatch", at)
+                    sightLog.append(sight(1))
                 } else if catchRoll, along >= 55, feedSpeed < LabOverrides.cg("Lab.feedCatchSpeed", f.feedCatchSpeed) {
                     // 9c′: 55 (was 45) — the lab cradles from 40 pt, but a 60 Hz feed moves 14–20 pt a frame and the
                     // flipper has to get up, so the press has to be decided with margin.
@@ -765,14 +773,17 @@ final class PlayRobot {
                     catchFromFeed[i] = true
                     feeds["raise", default: 0] += 1
                     raiseLog.append([Double(along), Double(hypot(b.velocity.dx, b.velocity.dy)), 0])
+                    sightLog.append(sight(0))
                     pressed[i] = true
                     trigger[i] = nil
                     decidedCatch[i] = nil
                     continue
                 } else if let w = pick, skill.aims || Double.random(in: 0..<1, using: &rng) < skill.aimChance {
                     inlaneTarget[i] = (w.name, (w.lo + w.hi) / 2 + noise)
+                    sightLog.append(sight(2))
                 } else {
                     inlaneTarget[i] = ("none", 42 + noise)         // mid-face, clear of the crook (no aim)
+                    sightLog.append(sight(3))
                 }
             }
             if let t = inlaneTarget[i], t.name == "hotcatch" {
@@ -1165,6 +1176,7 @@ nonisolated struct PlayGame: Codable {
     var traps = 0                       // round 11: multiball traps (a cradle held while another ball was loose)
     var liveCatches = 0                 // round 9b: inlane feeds flipped on the fly at a measured window
     var feeds: [String: Int] = [:]      // round 9b⁗: aim / none / raise → caught / launched / dropped
+    var feedSights: [[Double]] = []     // 2026-12-10: PlayRobot.sightLog — every inlane feed at first sight
     var feedRaises: [[Double]] = []     // round 9c′: per raise [along, speed, outcome 0/1 caught/2 launched/3 dropped]
     var banners: [String: Int] = [:]
     var shots: [String: Int] = [:]
@@ -2050,6 +2062,7 @@ final class PlayLab {
         g.liveCatches = robot?.liveCatches ?? 0
         g.feeds = robot?.feeds ?? [:]
         g.feedRaises = robot?.raiseLog ?? []
+        g.feedSights = robot?.sightLog ?? []
         for (k, v) in robot?.passResults ?? [:] { g.aims[k] = v }      // round 10: "pass@0.54" → [tried, made]
         g.extras = host.playLabEndGame()
         g.replay = replayFrames.isEmpty ? nil : replayFrames.joined(separator: ";")    // round 21

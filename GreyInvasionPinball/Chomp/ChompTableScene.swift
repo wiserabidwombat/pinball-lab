@@ -1260,7 +1260,11 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                     game.junkOffer = [sell, keep]
                     isGamePaused = true
                 } else {
+                    #if DEBUG
                     sellJunk(!rulesJunkKeep, sell: sell, keep: keep)   // M6 v22: the Rules Lab can keep
+                    #else
+                    sellJunk(true, sell: sell, keep: keep)   // Release: rulesJunkKeep is DEBUG-only (TestFlight fix)
+                    #endif
                 }
             }
         }

@@ -3146,6 +3146,14 @@ final class TourTableScene: SKScene, RendererHostedScene {
 }
 
 extension TourTableScene {
+    /// M8: a Play Lab objective that isn't a banner (stops started, visited, lost). A no-op in Release builds (it sat
+    /// inside the DEBUG block until 2026-12-10, so Release builds didn't compile since M8).
+    fileprivate func labMark(_ name: String) {
+        #if DEBUG
+        playLab?.objective(name, now: gameTime)
+        #endif
+    }
+
     /// A shot event for the labs (a no-op in play and in Release builds).
     fileprivate func labEvent(_ name: String) {
         #if DEBUG
@@ -3678,10 +3686,6 @@ extension TourTableScene: PlayLabHost {
         return w
     }
 
-    /// M8: a Play Lab objective that isn't a banner (stops started, visited, lost).
-    fileprivate func labMark(_ name: String) {
-        playLab?.objective(name, now: gameTime)
-    }
 
     /// Banners double as the objective record: the first of each per game is what the report shows.
     fileprivate func labObjective(forBanner text: String) {

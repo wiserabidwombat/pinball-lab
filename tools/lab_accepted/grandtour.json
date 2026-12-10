@@ -1,20 +1,15 @@
 {
  "table": "grandtour",
- "date": "2026-12-08T16-49-45Z",
+ "date": "2026-12-10T21-12-13Z",
  "fast": "8",
  "seed": "12345",
  "stuck": {
   "drops": 80,
-  "stuck": 9,
+  "stuck": 1,
+  "shooter_lane": 8,
   "moving": 2,
   "freed": 0,
   "spots": [
-   [
-    570,
-    129,
-    8,
-    828
-   ],
    [
     570,
     50,
@@ -22,7 +17,7 @@
     25
    ]
   ],
-  "file": "shotlab-grand-tour-scatter-2026-12-08T16-49-50Z-p56078.json"
+  "file": "shotlab-grand-tour-scatter-2026-12-10T21-12-43Z-p47434.json"
  },
  "windows": {
   "trials": 192,
@@ -35,21 +30,21 @@
      "hi": 0.583
     },
     "ketK": {
-     "trials": 8,
-     "mid": 0.4,
+     "trials": 5,
+     "mid": 0.392,
      "lo": 0.383,
-     "hi": 0.408
+     "hi": 0.417
     },
     "ketE": {
-     "trials": 16,
-     "mid": 0.446,
-     "lo": 0.417,
-     "hi": 0.475
+     "trials": 17,
+     "mid": 0.442,
+     "lo": 0.4,
+     "hi": 0.467
     },
     "ketT": {
-     "trials": 3,
+     "trials": 5,
      "mid": 0.483,
-     "lo": 0.483,
+     "lo": 0.475,
      "hi": 0.483
     },
     "saturn": {
@@ -105,52 +100,59 @@
    }
   },
   "drains": {},
-  "file": "shotlab-grand-tour-2026-12-08T16-49-58Z-p56188.json"
+  "file": "shotlab-grand-tour-2026-12-10T21-12-56Z-p47608.json"
  },
  "play": {
-  "games": 8,
-  "drains_per_min": 0.48,
-  "lo": 0.31,
-  "hi": 0.75,
+  "games": 48,
+  "drains_per_min": 0.51,
+  "lo": 0.44,
+  "hi": 0.61,
   "skills": {
    "beginner": {
-    "games": 2,
-    "drains_per_min": 0.8,
-    "lo": 0.21,
-    "hi": 1.39,
-    "seconds_per_ball": 88,
+    "games": 12,
+    "drains_per_min": 1.06,
+    "lo": 0.77,
+    "hi": 1.49,
+    "seconds_per_ball": 70,
     "verdict": "long",
-    "median_score": 1058795.0
+    "median_score": 823360.0
    },
    "intermediate": {
-    "games": 2,
+    "games": 12,
     "drains_per_min": 0.75,
-    "lo": 0.31,
-    "hi": 1.19,
-    "seconds_per_ball": 147,
-    "verdict": "long",
-    "median_score": 1487525.0
+    "lo": 0.54,
+    "hi": 1.0,
+    "seconds_per_ball": 105,
+    "verdict": "in range",
+    "median_score": 1557565.0
    },
    "advanced": {
-    "games": 2,
-    "drains_per_min": 0.23,
-    "lo": 0.03,
-    "hi": 0.43,
-    "seconds_per_ball": 294,
+    "games": 12,
+    "drains_per_min": 0.38,
+    "lo": 0.27,
+    "hi": 0.49,
+    "seconds_per_ball": 221,
     "verdict": "in range",
-    "median_score": 5895590.0
+    "median_score": 5235160.0
    },
    "expert": {
-    "games": 2,
-    "drains_per_min": 0.42,
-    "lo": 0.11,
-    "hi": 0.78,
-    "seconds_per_ball": 165,
-    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
-    "median_score": 2328040.0
+    "games": 12,
+    "drains_per_min": 0.35,
+    "lo": 0.26,
+    "hi": 0.45,
+    "seconds_per_ball": 270,
+    "verdict": "cap too low to tell (a ball can show at most ~411 s; raise CAP)",
+    "median_score": 7228255.0
    }
   },
-  "incidents": [],
+  "incidents": [
+   {
+    "kind": "offTable",
+    "x": 631,
+    "y": 997,
+    "skill": "expert"
+   }
+  ],
   "objectives": [
    "orbt",
    "multiplier",
@@ -186,16 +188,21 @@
    "stopDrained"
   ],
   "reached": [
+   "ballSaved",
    "bonus",
    "combo",
    "countdown",
    "extraBall",
+   "jackpot",
+   "jupiterVisited",
    "kickback",
    "leftOrbit",
    "liftoff",
+   "marsVisited",
    "mercuryVisited",
    "missionControl",
    "moon",
+   "moonVisited",
    "multiplier",
    "orbt",
    "rightOrbit",
@@ -204,6 +211,7 @@
    "rover",
    "samples",
    "saturn",
+   "saturnVisited",
    "star",
    "stopDrained",
    "stopStarted",
@@ -211,69 +219,61 @@
    "venusVisited"
   ],
   "unreached": [
-   "ballSaved",
-   "marsVisited",
-   "moonVisited",
-   "jackpot",
-   "jupiterVisited",
-   "saturnVisited",
    "uranusVisited",
    "neptuneVisited",
    "sunVisited"
   ],
   "aims": {
    "ketT": [
-    10,
-    9
-   ],
-   "moon": [
-    2,
-    2
-   ],
-   "rightOrbit": [
-    1,
-    1
-   ],
-   "roc": [
-    29,
-    18
-   ],
-   "rocket": [
-    240,
-    92
-   ],
-   "saturn": [
-    5,
-    5
+    28,
+    27
    ],
    "leftOrbit": [
-    7,
-    3
+    85,
+    51
+   ],
+   "rocket": [
+    1825,
+    609
+   ],
+   "saturn": [
+    56,
+    49
+   ],
+   "moon": [
+    40,
+    40
+   ],
+   "rightOrbit": [
+    28,
+    27
+   ],
+   "roc": [
+    71,
+    31
+   ],
+   "ketK": [
+    16,
+    11
    ]
   },
   "intent": {
-   "goal": 286,
-   "lit": 2,
-   "wrongFlipper": 4,
-   "feeder": 2
+   "goal": 2108,
+   "wrongFlipper": 2,
+   "lit": 19,
+   "feeder": 20
   },
   "flags": [
    "no 60 Hz window in the Shot Lab for ketE, ketK, saturn from the left flipper (the robot doesn't aim at them on that pass)",
-   "objective 'ballSaved' was never reached by an advanced or expert robot",
-   "objective 'marsVisited' was never reached by an advanced or expert robot",
-   "objective 'moonVisited' was never reached by an advanced or expert robot",
-   "objective 'jackpot' was never reached by an advanced or expert robot",
-   "objective 'jupiterVisited' was never reached by an advanced or expert robot",
-   "objective 'saturnVisited' was never reached by an advanced or expert robot",
    "objective 'uranusVisited' was never reached by an advanced or expert robot",
    "objective 'neptuneVisited' was never reached by an advanced or expert robot",
    "objective 'sunVisited' was never reached by an advanced or expert robot"
   ],
-  "file": "playlab-grand-tour-2026-12-08T16-50-02Z-p56310.json"
+  "file": "playlab-grand-tour-2026-12-10T21-13-02Z-p47808.json"
  },
  "rules": {
   "script": "all",
-  "pass": 88,
+  "pass": 105,
   "fail": 0,
   "done": true,
   "scripts": {
@@ -293,6 +293,10 @@
     "pass": 2,
     "fail": 0
    },
+   "marsOrbits": {
+    "pass": 8,
+    "fail": 0
+   },
    "mercury": {
     "pass": 5,
     "fail": 0
@@ -307,6 +311,10 @@
    },
    "pluto": {
     "pass": 4,
+    "fail": 0
+   },
+   "ringMoon": {
+    "pass": 9,
     "fail": 0
    },
    "rocketWord": {
@@ -351,5 +359,5 @@
   "missing_sections": []
  },
  "table_name": "Grand Tour",
- "minutes": 1.0
+ "minutes": 5.3
 }

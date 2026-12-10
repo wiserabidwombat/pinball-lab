@@ -17,9 +17,11 @@ final class ChompRollover: SKNode {
     }
 
     private static let onColor = SKColor(red: 1.0, green: 0.80, blue: 0.30, alpha: 1)
-    private static let offColor = SKColor(red: 0.32, green: 0.26, blue: 0.14, alpha: 0.9)
+    private static let offColor = ChompTableLayout.postcardArt ? SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 0.55)   // M7 v6: ink
+                                                               : SKColor(red: 0.32, green: 0.26, blue: 0.14, alpha: 0.9)
     private static let onText = SKColor(red: 0.20, green: 0.10, blue: 0.0, alpha: 1)
-    private static let offText = SKColor(red: 0.75, green: 0.65, blue: 0.45, alpha: 0.8)
+    private static let offText = ChompTableLayout.postcardArt ? SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 0.9)
+                                                              : SKColor(red: 0.75, green: 0.65, blue: 0.45, alpha: 0.8)
 
     private let insert = SKShapeNode(circleOfRadius: 8)
     private let glow = SKShapeNode(circleOfRadius: 14)
@@ -47,7 +49,7 @@ final class ChompRollover: SKNode {
         addChild(glow)
         insert.position = lamp
         insert.fillColor = Self.offColor
-        insert.strokeColor = SKColor(white: 1, alpha: 0.3)
+        insert.strokeColor = ChompTableLayout.postcardArt ? SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 0.9) : SKColor(white: 1, alpha: 0.3)
         insert.lineWidth = 1
         insert.zPosition = -17.9
         addChild(insert)

@@ -20,6 +20,29 @@ final class ChompBumper: SKNode {
         disc.strokeColor = SKColor(white: 1, alpha: 0.85)
         disc.lineWidth = 3
         addChild(disc)
+        if ChompTableLayout.postcardArt {                       // M7 v5: a beach ball — six painted panels, ink outline
+            disc.strokeColor = SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 1)
+            let panels: [SKColor] = [SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1), SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1),
+                                     SKColor(red: 0.96, green: 0.73, blue: 0.23, alpha: 1), SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1),
+                                     SKColor(red: 0.18, green: 0.61, blue: 0.60, alpha: 1), SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1)]
+            for (i, colour) in panels.enumerated() {
+                let a0 = CGFloat(i) * .pi / 3
+                let wedge = CGMutablePath()
+                wedge.move(to: .zero)
+                wedge.addArc(center: .zero, radius: r - 1.5, startAngle: a0, endAngle: a0 + .pi / 3, clockwise: false)
+                wedge.closeSubpath()
+                let w = SKShapeNode(path: wedge)
+                w.fillColor = colour
+                w.strokeColor = SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 0.5)
+                w.lineWidth = 1
+                disc.addChild(w)
+            }
+            let cap = SKShapeNode(circleOfRadius: 4)
+            cap.fillColor = SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1)
+            cap.strokeColor = SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 1)
+            cap.lineWidth = 1.2
+            disc.addChild(cap)
+        }
         flashDisc.fillColor = .white
         flashDisc.strokeColor = .clear
         flashDisc.blendMode = .add

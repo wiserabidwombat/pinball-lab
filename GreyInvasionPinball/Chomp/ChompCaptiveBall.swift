@@ -43,7 +43,8 @@ final class ChompCaptiveBall: SKNode {
         slot.addLines(between: [off(mouth, halfWidth), off(end, halfWidth), off(end, -halfWidth), off(mouth, -halfWidth)])
         slot.closeSubpath()
         let floor = SKShapeNode(path: slot)
-        floor.fillColor = SKColor(red: 0.10, green: 0.08, blue: 0.14, alpha: 0.88)     // M9 v7: dusky violet slot
+        floor.fillColor = ChompTableLayout.postcardArt ? SKColor(red: 0.62, green: 0.42, blue: 0.26, alpha: 1)   // M7 v5: the rowboat's planks
+                                                       : SKColor(red: 0.10, green: 0.08, blue: 0.14, alpha: 0.88)     // M9 v7: dusky violet slot
         floor.strokeColor = .clear
         floor.zPosition = -18.5
         addChild(floor)

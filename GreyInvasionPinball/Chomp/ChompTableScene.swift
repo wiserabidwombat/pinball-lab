@@ -348,11 +348,15 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M7 v4"
-    static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
-    static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
+    static let buildTagText = "T7 M7 v6"
+    // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
+    static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
+                                                           : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
+    static let bankDarkColor = ChompTableLayout.postcardArt ? SKColor(red: 0.42, green: 0.24, blue: 0.22, alpha: 1)
+                                                            : SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
-    static let lampOffColor = SKColor(red: 0.14, green: 0.28, blue: 0.18, alpha: 0.9)
+    static let lampOffColor = ChompTableLayout.postcardArt ? SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 0.55)   // M7 v6
+                                                           : SKColor(red: 0.14, green: 0.28, blue: 0.18, alpha: 0.9)
 
     init(game: ChompGameState, settings: GameSettings) {
         self.game = game
@@ -1977,7 +1981,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         node.position = ChompTableLayout.chumBucketCentre
         node.zPosition = 2
         let bucket = SKShapeNode(circleOfRadius: r)
-        bucket.fillColor = SKColor(red: 0.62, green: 0.64, blue: 0.68, alpha: 1)         // galvanised pail
+        bucket.fillColor = ChompTableLayout.postcardArt ? SKColor(red: 0.96, green: 0.73, blue: 0.23, alpha: 1)   // M7 v5: sunshine pail
+                                                        : SKColor(red: 0.62, green: 0.64, blue: 0.68, alpha: 1)         // galvanised pail
         bucket.strokeColor = SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.8)
         bucket.lineWidth = 1.5
         node.addChild(bucket)

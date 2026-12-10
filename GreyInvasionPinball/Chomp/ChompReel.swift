@@ -27,13 +27,14 @@ final class ChompReel: SKNode {
         position = centre
         zPosition = 22                                         // over the ball in the lane (the disc sits above it)
         let base = SKShapeNode(circleOfRadius: radius)
-        base.fillColor = SKColor(red: 0.16, green: 0.30, blue: 0.62, alpha: 0.78)
+        let pc = ChompTableLayout.postcardArt                  // M7 v5: coral reel, cream spokes, ink edges
+        base.fillColor = pc ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 0.92) : SKColor(red: 0.16, green: 0.30, blue: 0.62, alpha: 0.78)
         base.strokeColor = SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.7)
         base.lineWidth = 2
         addChild(base)
         let rim = SKShapeNode(circleOfRadius: radius - 3)
         rim.fillColor = .clear
-        rim.strokeColor = SKColor(red: 0.85, green: 0.88, blue: 0.95, alpha: 0.85)
+        rim.strokeColor = pc ? SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1) : SKColor(red: 0.85, green: 0.88, blue: 0.95, alpha: 0.85)
         rim.lineWidth = 1.5
         addChild(rim)
         // Spokes and a handle so the turning reads.
@@ -44,7 +45,7 @@ final class ChompReel: SKNode {
             spokes.addLine(to: CGPoint(x: cos(a) * (radius - 6), y: sin(a) * (radius - 6)))
         }
         let s = SKShapeNode(path: spokes)
-        s.strokeColor = SKColor(red: 0.90, green: 0.92, blue: 0.97, alpha: 0.9)
+        s.strokeColor = pc ? SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 1) : SKColor(red: 0.90, green: 0.92, blue: 0.97, alpha: 0.9)
         s.lineWidth = 3
         s.lineCap = .round
         disc.addChild(s)
@@ -55,7 +56,7 @@ final class ChompReel: SKNode {
         handle.lineWidth = 1
         disc.addChild(handle)
         let hub = SKShapeNode(circleOfRadius: 6)
-        hub.fillColor = SKColor(red: 0.75, green: 0.77, blue: 0.82, alpha: 1)
+        hub.fillColor = pc ? SKColor(red: 0.96, green: 0.73, blue: 0.23, alpha: 1) : SKColor(red: 0.75, green: 0.77, blue: 0.82, alpha: 1)
         hub.strokeColor = SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.7)
         disc.addChild(hub)
         addChild(disc)

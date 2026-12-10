@@ -26,6 +26,9 @@ INK, CORAL, SUN, CREAM, WOOD = (0x22, 0x34, 0x4A), (0xE8, 0x64, 0x4B), (0xF6, 0x
 # ChompTableLayout.shotLampSpots (centre) — keep in step with the Swift table.
 SHOT_LAMPS = {"leftLoop": (108, 835), "waveRamp": (174, 905), "centerRamp": (262, 955), "boat": (350, 962),
               "reel": (466, 952), "rightRamp": (526, 905), "harpoonGate": (86, 790), "fishPhone": (128, 618)}
+SHARK_BACKS = [[(143.8, 816.9), (164.7, 823.9), (151, 870), (143, 863)],
+               [(403, 935), (425, 935), (426, 978), (395, 978)],
+               [(483, 935), (505, 935), (505, 983), (500, 983)]]
 BEACH_SHOTS = {"leftLoop", "waveRamp", "centerRamp", "reel", "rightRamp"}
 
 
@@ -99,6 +102,40 @@ def main():
         c.set_source_rgba(*rgb(col)); c.rectangle(-70 + i * 20, -26, 20, 52); c.fill()
     c.set_source_rgba(*rgb(INK)); c.set_line_width(2); c.rectangle(-70, -26, 140, 52); c.stroke()
     c.restore()
+    # M7 v5: the rowboat around the boat housing (x 305-395, y 1000-1170; the captive slot is drawn by the game)
+    c.move_to(300, 996)
+    c.curve_to(298, 1080, 306, 1150, 350, 1196)
+    c.curve_to(394, 1150, 402, 1080, 400, 996)
+    c.close_path()
+    c.set_source_rgba(*rgb(CREAM)); c.fill_preserve()
+    c.set_source_rgba(*rgb(INK)); c.set_line_width(3); c.stroke()
+    c.save()
+    c.move_to(300, 996); c.curve_to(298, 1080, 306, 1150, 350, 1196); c.curve_to(394, 1150, 402, 1080, 400, 996); c.close_path(); c.clip()
+    c.set_source_rgba(*rgb(CORAL))
+    c.rectangle(290, 1000, 120, 10); c.fill()
+    c.move_to(290, 1150); c.line_to(410, 1150); c.line_to(410, 1162); c.line_to(290, 1162); c.fill()
+    c.restore()
+    for y in (1070, 1115):                      # thwarts (seats)
+        c.set_source_rgba(*rgb(WOOD)); c.rectangle(312, y, 76, 12); c.fill_preserve()
+        c.set_source_rgba(*rgb(INK)); c.set_line_width(1.6); c.stroke()
+
+    # M7 v6: lifeguard towers painted on the shark targets' backings (ChompTableLayout.sharkBacks — keep in step)
+    for back in SHARK_BACKS:
+        c.save(); poly(back); c.clip()
+        xs = [p[0] for p in back]
+        x = min(xs) - 10
+        k = 0
+        while x < max(xs) + 10:
+            c.set_source_rgba(*rgb(CORAL if k % 2 == 0 else CREAM)); c.rectangle(x, 800, 5, 200); c.fill()
+            x += 5; k += 1
+        c.restore()
+        poly(back); c.set_source_rgba(*rgb(INK)); c.set_line_width(1.6); c.stroke()
+        top = max(back, key=lambda p: p[1])
+        c.set_source_rgba(*rgb(INK)); c.set_line_width(1.4)
+        c.move_to(top[0], top[1]); c.line_to(top[0], top[1] + 14); c.stroke()
+        c.set_source_rgba(*rgb(SUN)); c.move_to(top[0], top[1] + 14); c.line_to(top[0] + 9, top[1] + 11); c.line_to(top[0], top[1] + 8)
+        c.close_path(); c.fill()
+
     # M7 v3: the shot-lamp inserts (mirror of ChompTableLayout.shotLampSpots; tourist dots as in addShotLamps)
     for name, (x, y) in SHOT_LAMPS.items():
         c.set_source_rgba(*rgb(CREAM)); c.arc(x + 1, y, 15, 0, 2 * math.pi); c.fill_preserve()

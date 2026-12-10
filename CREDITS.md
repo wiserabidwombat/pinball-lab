@@ -8,6 +8,7 @@ Pinball Lab by Aaron Tilley, built with Claude, in Swift, SwiftUI and SpriteKit.
 |---|---|---|---|
 | App icon (flask, pinball, orbit ring) | Assets.xcassets/AppIcon.appiconset/AppIcon.png | Drawn for Pinball Lab (tools/art_lab_icon.py) | Original, no license needed |
 | Orbitron font (variable) | Orbitron.ttf | Matt McInerney, Google Fonts (github.com/google/fonts, ofl/orbitron) | SIL Open Font License 1.1 |
+| Mechanical pinball sounds: flippers, bumpers, slings, standups, drops, rollovers, spinner, holes, kick-out, bank reset, plunger, knocker, gears, ball bounce and roll (29 kit_*.wav) | KitSounds/ (played by KitSound.swift) | "Pinball Machines" by C.A. Sound, bought from Sonniss by Aaron Tilley (2026-12); cut, resampled and levelled by tools/sfx_kit.py from his picks | Royalty-free licence; the raw library is not redistributed (`PINBALL MACHINES/` is gitignored) |
 
 ## Table 01 · Orbit Pinball
 
@@ -59,3 +60,5 @@ Pinball Lab by Aaron Tilley, built with Claude, in Swift, SwiftUI and SpriteKit.
 | Earth's surface (land, oceans, ice) on the floor painting | tools/earthsrc/bmng.jpg (used by tools/tour_floor_lower.py) | NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli, NASA GSFC); 5400 × 2700 copy from the matplotlib basemap-data package | NASA imagery, public domain (credit NASA requested) |
 | Clouds, the hurricane, Andromeda (M31, M32, M110), the Whirlpool, the Sombrero, the constellations (real star positions), the planets and the rest of the floor painting | tools/earthsrc/clouds.png; tools/tour_floor_lower.py, tour_cloud_map.py, tour_sky_fx.py | Painted procedurally for this table; the hurricane and Andromeda follow reference photos Aaron shared (looks only, no pixels used) | Original, no license needed |
 | The ball (dark polished steel) | Tour/tour_ball.png | Rendered in Blender for this table (tools/tour_bake_ball.py) | Original, no license needed |
+| Space sounds: liftoff, Mission Control chatter, stop stingers, visited / lost, jackpots, ramp, orbit, lanes, ball save, drain (tour_sfx_*.wav) and the background bed (tour_bed_*.wav) | Tour/tour_sfx_*.wav, Tour/tour_bed_*.wav | Synthesized for this table (tools/tour_make_sfx.py: FM lasers, ring modulation, filtered noise) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |

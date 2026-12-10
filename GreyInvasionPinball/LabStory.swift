@@ -89,15 +89,15 @@ extension LabTable {
                 LabStat(label: "Testing", value: "Shot Lab robot and the Play Lab, robots that play whole evenings"),
             ]
         case .grandTour:
-            // T6 M10 r4: the table as it stands before sound (its own sounds come after Table 07).
+            // T6 M10 r4 → S6 (2026-12-10): with its own sound.
             return [
                 LabStat(label: "Table size", value: "600 × 1300 points, with a raised Moon and Saturn at the top of the ramps"),
                 LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down; liftoff pans up to watch the launch"),
                 LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones; holds 117 or better in the finale"),
                 LabStat(label: "Goal", value: "Fly the Grand Tour: Mercury out to Neptune, the Sun Slingshot, then Pluto"),
                 LabStat(label: "Art", value: "Rendered in 3D: about 110 glass lamps, a window down into space, parts with depth"),
-                LabStat(label: "Sounds", value: "Monsoon's for now; its own come later"),
-                LabStat(label: "Code", value: "About 8,400 lines in 24 files"),
+                LabStat(label: "Sounds", value: "Real pinball machines for the parts; lasers, radio chatter and a synth bed made in code"),
+                LabStat(label: "Code", value: "About 9,200 lines in 25 files"),
                 LabStat(label: "Testing", value: "Shot Lab robot and the Play Lab, robots that play whole tours"),
             ]
         case .quest:
@@ -222,6 +222,8 @@ extension LabTable {
                 LabNote(title: "A tour of timed modes", detail: "Nine stops, each a different short challenge with its own clock, from Mercury Dash to the Sun Slingshot."),
                 LabNote(title: "Ramps with height", detail: "The ramps, the Moon and Saturn shift against the floor as the camera moves, so the raised parts read as raised."),
                 LabNote(title: "A hidden planet", detail: "Finish a tour and Pluto lights for that one ball."),
+                LabNote(title: "A trap door to the rover", detail: "On Mars the bunker roof opens and the left orbit loops right round the table and drops in."),
+                LabNote(title: "Recorded parts, made-up space", detail: "Flippers, bumpers and targets are recordings of real machines; every laser, beep and hum of space is synthesized."),
             ]
         case .naturalist:
             return [
@@ -309,6 +311,8 @@ extension LabTable {
                 LabNote(title: "Count where points come from", detail: "Combos first made half of every score. Tracking each award's share brought them down to about a fifth, so the tour matters most."),
                 LabNote(title: "Stop the game for the show", detail: "The camera followed the ball and missed the launch. Now play freezes, keeps the ball's speed and carries on after."),
                 LabNote(title: "Picture it from the game", detail: "The How to Play pictures are the game itself, posed in each goal, with the shots drawn on."),
+                LabNote(title: "A shot needs an angle", detail: "Nobody could finish Mars: a held ball can't reach the sample bank. Measuring every flip showed it, and the orbits took over."),
+                LabNote(title: "Phones can't play bass", detail: "The first liftoff roar was almost all below 100 Hz, silent on a phone speaker. Every sound is now built between 200 Hz and 5 kHz."),
             ]
         case .naturalist:
             return [
@@ -556,6 +560,13 @@ struct LabCreditsView: View {
                            "Synthesized for this table", "Original")
                     credit("Impact Sounds (flippers, slings, targets, holes, gates)", "Kenney · kenney.nl",
                            "CC0 1.0 (public domain), edited and levelled for the table")
+                }
+                Section("Table 06 · Orbit: Grand Tour") {
+                    credit("Earth on the floor painting", "NASA Earth Observatory · Blue Marble: Next Generation", "Public domain")
+                    credit("Floor painting, planets, parts and the ball", "Painted and rendered in Blender for this table", "Original")
+                    credit("Pinball Machines (flippers, bumpers, slings, targets, holes, plunger, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                    credit("Liftoff, lasers, radio chatter and the synth bed", "Synthesized for this table", "Original")
                 }
                 Section("Table 12 · Kaiju Protocol") {
                     credit("First Gemini-built table", "Designed, coded, and verified with Gemini for Pinball Lab", "Original")

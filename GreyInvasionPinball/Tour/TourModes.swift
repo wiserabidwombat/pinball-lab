@@ -30,6 +30,7 @@ struct TourStop {
         case moonshot               // v4: two Moon locks start a 2-ball multiball; the first jackpot finishes it
         case jupiter                // v5: 40 spinner spins build the storm, then either ramp
         case ringRunner             // v5: 3 Saturn ramps, each within 8 s of the last
+                                    // M11 r4: a Moon ramp renews the 8 s too (Saturn's wire feeds the right flipper)
         case uranus                 // v5: 5 lit shots, the lit side alternating after each
         case neptune                // v5: 60 spins dive deep, then 10 pop-bumper hits
         case sun                    // v6: 3-ball multiball; 4 jackpots light the super jackpot at Mission Control
@@ -127,7 +128,7 @@ final class TourModes {
         case .jupiter, .neptune:
             lit = []
         case .ringRunner:
-            lit = ["saturn"]
+            lit = ["saturn", "moon"]                     // M11 r4: the Moon keeps the ring spinning
         case .uranus:
             lit = Bool.random() ? Self.leftShots : Self.rightShots
         case .sun:
@@ -155,6 +156,11 @@ final class TourModes {
             if made + 1 == 2 { lit = ["moon", "saturn"] }
         case .jupiter, .neptune: break           // jupiter: the ramp after the storm
         case .ringRunner:                        // a Saturn after the chain ran out starts again at 1
+            if name == "moon" {                  // M11 r4: a live chain is renewed, not advanced
+                guard made > 0, chainLeft > 0 else { return .none }
+                chainLeft = Self.ringChain
+                return .counting
+            }
             if made > 0, chainLeft <= 0 { made = 0 }
             chainLeft = Self.ringChain
         case .sun:                               // each floor jackpot once, then the super at Mission Control

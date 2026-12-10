@@ -900,7 +900,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             showBanner("\(s.title) · ORBITS DROP THE SAMPLES")
         case .moonshot: showBanner("\(s.title) · SHOOT THE MOON TO LOCK")
         case .jupiter: showBanner("\(s.title) · SPIN THE ORBITS")
-        case .ringRunner: showBanner("\(s.title) · 3 QUICK SATURNS")
+        case .ringRunner: showBanner("\(s.title) · 3 SATURNS · MOON KEEPS THE RING")
         case .uranus: showBanner("\(s.title) · LEFT, RIGHT, LEFT…")
         case .neptune: showBanner("\(s.title) · SPIN TO DIVE")
         case .sun: startSunMultiball()
@@ -928,6 +928,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
         case .counting:                                      // M8 v5: a spin / bumper toward a step
             if let s = modes.active {                        // M9 r4
                 planetWindow?.effectProgress(s.planet, made: modes.made, count: modes.count)
+            }
+            if case .ringRunner? = modes.active?.kind {      // M11 r4: a Moon ramp renewed the chain
+                showBanner("RING SPINNING · \(modes.stepText)")
+                flashers.flash("saturn", times: 2)
             }
             updateModeStatus(force: true)
         case .progress:
@@ -2408,7 +2412,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r2")
+        let label = SKLabelNode(text: "T6 M11 r4")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -3720,6 +3724,14 @@ extension TourTableScene: RulesLabHost {
                              .expect("LIFTOFF"), .shot("rocket"), .expect("MARS RECON"), .assertFlag("stop:mars", true),
                              .shot("sample0"), .shot("sample1"), .shot("sample2"), .expect("SAMPLES COLLECTED"),
                              .shot("rover"), .expect("MARS VISITED"), .assertScoreDelta(500_000)],
+            // M11 r4: the Moon renews Ring Runner's 8 s chain without counting as a Saturn.
+            "ringMoon": [.markScore, .act("skipToSaturn"),
+                         .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
+                         .expect("LIFTOFF"), .shot("rocket"), .expect("RING RUNNER"), .assertFlag("stop:saturn", true),
+                         .shot("moon"), .shot("saturn"), .expect("SATURN 1/3"),
+                         .shot("moon"), .expect("RING SPINNING · SATURN 1/3"),
+                         .shot("saturn"), .expect("SATURN 2/3"), .shot("moon"), .expect("RING SPINNING · SATURN 2/3"),
+                         .shot("saturn"), .expect("SATURN VISITED"), .assertScoreDelta(250_000)],
             "saturnAndUranus": [.markScore, .act("skipToSaturn"),
                                 .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
                                 .expect("LIFTOFF"), .shot("rocket"), .expect("RING RUNNER"), .assertFlag("stop:saturn", true),

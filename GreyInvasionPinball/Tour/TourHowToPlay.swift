@@ -116,7 +116,7 @@ struct TourHowToPlayView: View {
                             picture("tour_goal_moonshot", "Moonshot: the Moon ramp (1) from the right flipper, twice to lock, then any ramp for the jackpots.")
                             step(5, "Jupiter Storm · 40 s", "Spin the spinners 40 times to build the storm, then shoot either ramp.")
                             picture("tour_goal_jupiter", "Jupiter Storm: the orbits (1) drive both spinners (blue rings) and wind up the storm in the window; then either ramp (2).")
-                            step(6, "Ring Runner · 45 s", "Three Saturn ramps, each within 8 seconds of the last.")
+                            step(6, "Ring Runner · 45 s", "Three Saturn ramps, each within 8 seconds of the last. A Moon ramp keeps the ring spinning: it gives you a fresh 8 seconds. Saturn's wire feeds your right flipper, the Moon's your left, so go Saturn, Moon, Saturn.")
                             picture("tour_goal_ringrunner", "Ring Runner: the Saturn ramp (1) from the left flipper, three times in quick succession.")
                             step(7, "Uranus Roll · 40 s", "Five lit shots, the lit side swapping after each one.")
                             picture("tour_goal_uranus", "Uranus Roll: here the right side is lit, the right orbit (1) and the Saturn ramp (2). Make one and the left side lights.")

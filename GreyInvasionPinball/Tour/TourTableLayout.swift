@@ -357,6 +357,12 @@ enum TourTableLayout {
     /// exit) roll off into play.
     static let bunkerFloor = [CGPoint(x: 507.0, y: 509.5), CGPoint(x: 532, y: 514), CGPoint(x: 548, y: 522)]
     static let bunkerRoof = [CGPoint(x: 489.9, y: 585.7), CGPoint(x: 516, y: 606), CGPoint(x: 548, y: 623.3)]   // to the wall
+    /// M11 r1 (2026-12-09, Play Lab: Mars Recon finished in 0 of 240 games; from a held ball the left flipper reaches
+    /// 63-92 deg and the bank sits at ~54 deg, so the rover was never a shot): the roof's wall end is a trap door. While
+    /// the rover is lit it opens, and a left orbit (right flipper), which comes down the right lane onto this roof,
+    /// falls through into the rover hole. The fixed roof is the first two points; the door is the last two.
+    static var bunkerRoofFixed: [CGPoint] { Array(bunkerRoof.prefix(2)) }
+    static var bunkerDoor: [CGPoint] { Array(bunkerRoof.suffix(2)) }
     /// Inside the bunker: behind the bank's face line, below the roof line and above the floor line (the real shape, not
     /// a box: v3's box caught balls rolling on the roof).
     static func inBunker(_ p: CGPoint) -> Bool {

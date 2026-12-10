@@ -70,6 +70,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private var missionScoop: TourScoop!
     private var roverScoop: TourScoop!
     private var roverLit = false
+    /// M11 r1: the bunker's trap door (its edge body, the open overlay, and whether it is open now).
+    private var bunkerDoorBody: SKPhysicsBody?
+    private var bunkerDoorOverlay: SKNode?
+    private var bunkerDoorOpen = false
     private var countdownResetAt: TimeInterval?
     private var sampleResetAt: TimeInterval?
     private var rocketClearAt: TimeInterval?
@@ -303,7 +307,8 @@ final class TourTableScene: SKScene, RendererHostedScene {
     /// right wall, and the Mars bunker (sample bank in front of the rover scoop) on the left wall.
     private func addLowerHalf() {
         addWall(points: TourTableLayout.rocketPad)
-        addWall(points: TourTableLayout.bunkerRoof)
+        addWall(points: TourTableLayout.bunkerRoofFixed)
+        addBunkerDoor()                                   // M11 r1: the roof's wall end opens for the rover
         addWall(points: TourTableLayout.bunkerFloor)
         // M4 v5: the bank is the solid alone (the outline is drawn, no edge chain). With both, a ball a hard shot put
         // halfway through the chain was pushed IN by the chain and OUT by the solid, and stuck there (Play Lab 19-56-14Z:
@@ -1655,7 +1660,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
             // M3 v3: the plunge flap is closed for the served ball until it is in play below the top.
             if ball.isPlunge, p.y < TourTableLayout.plungeClearsBelowY, p.x < TourTableLayout.laneWallX { ball.isPlunge = false }
             ball.setPlungeFlapSolid(ball.isPlunge)
-            ball.setOrbitGateSolid(v.dx > 0 && !ball.isPlunge)
+            // M11 r1: while the bunker's trap door is open (rover lit) the top gate stays open too, so a left orbit
+            // loops round and comes down the right lane onto the roof, through the door into the rover.
+            ball.setOrbitGateSolid(v.dx > 0 && !ball.isPlunge && !bunkerDoorOpen)
             if ball.isPlunge && !isOnPlunger(ball) { plungeUp = true }
         }
         plungeFlap?.alpha = plungeUp ? 1 : 0.3
@@ -2059,8 +2066,62 @@ final class TourTableScene: SKScene, RendererHostedScene {
         rocketClearAt = gameTime + 1.0
     }
 
+    /// M11 r1: the trap door at the wall end of the bunker roof. Closed it is a wall like the rest of the roof (the baked
+    /// art draws it); open, it lets no ball touch it and shows a dark slot with a pulsing orange edge over the bake.
+    private func addBunkerDoor() {
+        let points = TourTableLayout.bunkerDoor
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        let door = SKShapeNode(path: path)
+        door.strokeColor = Self.wallColor
+        door.lineWidth = 3
+        door.lineCap = .round
+        door.zPosition = -19.5
+        let body = SKPhysicsBody(edgeChainFrom: path)
+        body.friction = TourTableLayout.wallFriction
+        body.restitution = TourTableLayout.wallRestitution
+        body.categoryBitMask = TourPhysicsCategory.wall
+        body.collisionBitMask = TourPhysicsCategory.ball
+        door.physicsBody = body
+        addChild(door)
+        bunkerDoorBody = body
+
+        let overlay = SKNode()
+        overlay.zPosition = -19.3                          // over the lower bake (−19.4), under the parts
+        let slot = SKShapeNode(path: path)
+        slot.strokeColor = SKColor(white: 0.03, alpha: 0.92)
+        slot.lineWidth = 9
+        slot.lineCap = .round
+        overlay.addChild(slot)
+        let edge = SKShapeNode(path: path)
+        edge.strokeColor = SKColor(red: 1.0, green: 0.50, blue: 0.22, alpha: 1)
+        edge.lineWidth = 2.5
+        edge.glowWidth = 3
+        edge.lineCap = .round
+        edge.run(.repeatForever(.sequence([.fadeAlpha(to: 0.35, duration: 0.35), .fadeAlpha(to: 1, duration: 0.35)])))
+        overlay.addChild(edge)
+        overlay.isHidden = true
+        addChild(overlay)
+        bunkerDoorOverlay = overlay
+    }
+
+    /// Opens the door while the rover is lit (Mars Recon's rover, or the extra ball) and closes it otherwise. A ball that
+    /// drops through is inside the bunker, where the rover hole catches it.
+    private func updateBunkerDoor() {
+        let open = roverLit || extraBallLit
+        guard open != bunkerDoorOpen else { return }
+        bunkerDoorOpen = open
+        bunkerDoorBody?.categoryBitMask = open ? 0 : TourPhysicsCategory.wall
+        bunkerDoorBody?.collisionBitMask = open ? 0 : TourPhysicsCategory.ball
+        bunkerDoorOverlay?.isHidden = !open
+        #if DEBUG
+        print("MARSDOOR \(open ? "open" : "closed")")
+        #endif
+    }
+
     /// Catches a ball that rolls into an empty hole, holds it, then kicks it out (Table 04's pattern).
     private func updateScoops(_ now: TimeInterval) {
+        updateBunkerDoor()                                 // M11 r1
         for ball in balls {
             guard let body = ball.physicsBody else { continue }
             if let scoop = ball.heldIn {
@@ -2337,7 +2398,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M10 r5")
+        let label = SKLabelNode(text: "T6 M11 r1")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -3194,7 +3255,12 @@ extension TourTableScene: ShotLabHost {
     var shotLabTableName: String { "Grand Tour" }
 
     /// The shots a player aims for end a trial; slings and lanes are noted only.
-    var shotLabMajorEvents: Set<String> { ["rocket", "missionControl", "rover", "sample", "roc", "leftOrbit", "rightOrbit", "moon", "saturn", "ketK", "ketE", "ketT"] }
+    var shotLabMajorEvents: Set<String> {
+        let base: Set<String> = ["rocket", "missionControl", "rover", "sample", "roc", "leftOrbit", "rightOrbit", "moon", "saturn", "ketK", "ketE", "ketT"]
+        // M11 r1: with the rover lit an orbit is the way INTO the rover (through the bunker's trap door), so in the
+        // `rover` scenario a made orbit doesn't end the trial: it ends at the rover, or wherever the ball goes next.
+        return ShotLab.launchScenario == "rover" ? base.subtracting(["leftOrbit", "rightOrbit"]) : base
+    }
 
     /// Left and right flippers, cradled as on the other tables: 40 pt out and 14 above the raised flipper.
     var shotLabFlippers: [ShotLab.FlipperSpec] {

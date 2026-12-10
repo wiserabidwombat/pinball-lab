@@ -431,6 +431,10 @@ final class ChompRamp: SKNode {
                              leftDrawn: [CGPoint], rightDrawn: [CGPoint]) {
         let wall: CGFloat = 14
         let lean = ChompTableLayout.oblique
+        // M7 v4: the beach-postcard plastic — milky cream with ink edges and a coral rolled top (grey box: clear amber).
+        let pc = ChompTableLayout.postcardArt
+        func col(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat) -> SKColor { SKColor(red: r, green: g, blue: b, alpha: a) }
+        let ink = col(0.13, 0.20, 0.29, 1)
         let z = 20 + zShift
         // shadow: the floor outline pushed down-right by height, plus the walls' height
         let shadow = CGMutablePath()
@@ -454,8 +458,8 @@ final class ChompRamp: SKNode {
                                 CGPoint(x: rightFloor[i0].x + back.dx - side.dx, y: rightFloor[i0].y + back.dy - side.dy),
                                 CGPoint(x: leftFloor[i0].x + back.dx + side.dx, y: leftFloor[i0].y + back.dy + side.dy)])
         flap.closeSubpath()
-        addPath(flap, fill: SKColor(red: 0.66, green: 0.68, blue: 0.74, alpha: 1),
-                stroke: SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.75), width: 1.4, z: -17.8)
+        addPath(flap, fill: pc ? col(0.96, 0.73, 0.23, 1) : SKColor(red: 0.66, green: 0.68, blue: 0.74, alpha: 1),
+                stroke: pc ? ink : SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.75), width: 1.4, z: -17.8)
         let lip = CGMutablePath()
         lip.move(to: leftFloor[i0]); lip.addLine(to: rightFloor[i0])
         addPath(lip, fill: .clear, stroke: SKColor(white: 1, alpha: 0.8), width: 1.2, z: -17.79)
@@ -465,7 +469,7 @@ final class ChompRamp: SKNode {
                             y: leftFloor[i0].y + (rightFloor[i0].y - leftFloor[i0].y) * f + back.dy * 0.55)
             rivets.addEllipse(in: CGRect(x: c.x - 1.4, y: c.y - 1.4, width: 2.8, height: 2.8))
         }
-        addPath(rivets, fill: SKColor(red: 0.30, green: 0.31, blue: 0.36, alpha: 1), stroke: .clear, width: 0, z: -17.78)
+        addPath(rivets, fill: pc ? ink : SKColor(red: 0.30, green: 0.31, blue: 0.36, alpha: 1), stroke: .clear, width: 0, z: -17.78)
 
         // chrome support brackets where the plastic is well off the floor
         let brackets = CGMutablePath()
@@ -486,7 +490,7 @@ final class ChompRamp: SKNode {
         let floor = CGMutablePath()
         floor.addLines(between: idx.map { leftDrawn[$0] } + idx.reversed().map { rightDrawn[$0] })
         floor.closeSubpath()
-        addPath(floor, fill: SKColor(red: 0.93, green: 0.70, blue: 0.40, alpha: 0.42), stroke: .clear, width: 0, z: z)
+        addPath(floor, fill: pc ? col(0.98, 0.95, 0.88, 0.62) : SKColor(red: 0.93, green: 0.70, blue: 0.40, alpha: 0.42), stroke: .clear, width: 0, z: z)
         let inner = CGMutablePath()
         let mid = { (i: Int, f: CGFloat) -> CGPoint in
             CGPoint(x: leftDrawn[i].x + (rightDrawn[i].x - leftDrawn[i].x) * f,
@@ -494,14 +498,14 @@ final class ChompRamp: SKNode {
         }
         inner.addLines(between: idx.map { mid($0, 0.3) } + idx.reversed().map { mid($0, 0.7) })
         inner.closeSubpath()
-        addPath(inner, fill: SKColor(red: 1.0, green: 0.90, blue: 0.70, alpha: 0.22), stroke: .clear, width: 0, z: z + 0.01)
+        addPath(inner, fill: pc ? col(1, 1, 1, 0.30) : SKColor(red: 1.0, green: 0.90, blue: 0.70, alpha: 0.22), stroke: .clear, width: 0, z: z + 0.01)
         let ribs = CGMutablePath()
         var nextRib = path.distances[i0] + 8
         for i in idx where path.distances[i] >= nextRib {
             nextRib = path.distances[i] + 16
             ribs.move(to: leftDrawn[i]); ribs.addLine(to: rightDrawn[i])
         }
-        addPath(ribs, fill: .clear, stroke: SKColor(red: 0.62, green: 0.40, blue: 0.20, alpha: 0.35), width: 1.2, z: z + 0.02)
+        addPath(ribs, fill: .clear, stroke: pc ? col(0.13, 0.20, 0.29, 0.22) : SKColor(red: 0.62, green: 0.40, blue: 0.20, alpha: 0.35), width: 1.2, z: z + 0.02)
 
         // the side walls: a clear panel up to the rolled top edge
         for (floorPts, drawnPts, sideSign) in [(leftFloor, leftDrawn, CGFloat(1)), (rightFloor, rightDrawn, CGFloat(-1))] {
@@ -509,12 +513,12 @@ final class ChompRamp: SKNode {
             let panel = CGMutablePath()
             panel.addLines(between: idx.map { drawnPts[$0] } + top.reversed())
             panel.closeSubpath()
-            addPath(panel, fill: SKColor(red: 0.98, green: 0.88, blue: 0.70, alpha: 0.30), stroke: .clear, width: 0, z: z + 0.05)
+            addPath(panel, fill: pc ? col(0.98, 0.95, 0.88, 0.40) : SKColor(red: 0.98, green: 0.88, blue: 0.70, alpha: 0.30), stroke: .clear, width: 0, z: z + 0.05)
             let topLine = CGMutablePath(); topLine.addLines(between: top)
             let baseLine = CGMutablePath(); baseLine.addLines(between: idx.map { drawnPts[$0] })
-            addPath(baseLine, fill: .clear, stroke: SKColor(red: 0.55, green: 0.34, blue: 0.16, alpha: 0.55), width: 1.4, z: z + 0.06)
-            addPath(topLine, fill: .clear, stroke: SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.55), width: 4.4, z: z + 0.07)
-            addPath(topLine, fill: .clear, stroke: SKColor(red: 1.0, green: 0.84, blue: 0.56, alpha: 1), width: 2.6, z: z + 0.08)
+            addPath(baseLine, fill: .clear, stroke: pc ? col(0.13, 0.20, 0.29, 0.6) : SKColor(red: 0.55, green: 0.34, blue: 0.16, alpha: 0.55), width: 1.4, z: z + 0.06)
+            addPath(topLine, fill: .clear, stroke: pc ? ink : SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.55), width: 4.4, z: z + 0.07)
+            addPath(topLine, fill: .clear, stroke: pc ? col(0.91, 0.39, 0.29, 1) : SKColor(red: 1.0, green: 0.84, blue: 0.56, alpha: 1), width: 2.6, z: z + 0.08)
             addPath(topLine, fill: .clear, stroke: SKColor(white: 1, alpha: 0.85), width: 0.9, z: z + 0.09)
         }
     }

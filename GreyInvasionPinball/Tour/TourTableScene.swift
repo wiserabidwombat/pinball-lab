@@ -501,6 +501,14 @@ final class TourTableScene: SKScene, RendererHostedScene {
         case "pluto":
             modes.debugLightPluto()
             startNextStop()
+        case "marsrover":                                    // M11: Mars Recon's second step — samples down, rover lit
+            modes.debugSkip(to: "mars")
+            startNextStop()
+            sampleBank.forEach { $0.drop() }
+            roverLit = true
+            modeEvent("samples")
+            updateBunkerDoor()
+            updateShotArrows()
         default:
             modes.debugSkip(to: name)
             startNextStop()

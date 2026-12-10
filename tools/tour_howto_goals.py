@@ -35,6 +35,11 @@ SHOTS = {
     "roc": [R, (78, 630)],
     "ket": [L, (388, 952)],
     "samples": [L, (496, 548)],
+    # M11: a left orbit with the rover lit loops over the top (the top gate opens) and down the right lane, through the
+    # bunker roof's trap door into the rover; the ramps' wires back to the flippers (Ring Runner's loop).
+    "roverLoop": [(200, 1262), (330, 1262), (470, 1225), (548, 1130), (560, 1000), (534, 900), (533, 700), (532, 560)],
+    "saturnWire": [(455, 922), (531, 880), (531, 600), (510, 470), (497, 440), (380, 250)],
+    "moonWire": [(136, 955), (72, 880), (71, 600), (71, 440), (180, 250)],
 }
 SPINNERS = [(30, 960), (530, 800)]
 CROP_LOW = (-25, 120, 625, 1010)       # world x0, y0, x1, y1
@@ -138,13 +143,18 @@ picture("mercury", "mercury", CROP_FULL, lambda d: (ball(d, R), lit_paths("mercu
 picture("venus", "venus", CROP_FULL, lambda d: (ring(d, (72, 633), 42), badge(d, (120, 660), 1),
                                                  ring(d, (390, 960), 42), badge(d, (390, 1015), 1),
                                                  lit_paths("venus", 2)(d)))
-picture("mars", "mars", CROP_LOW, lambda d: (ball(d, L), shot(d, "samples", 1), ring(d, (532, 527), 26), badge(d, (575, 470), 2)))
+picture("mars", "marsrover", CROP_FULL, lambda d: (shot(d, "leftOrbit", 1), shot(d, "rightOrbit", 1),
+                                                    ring(d, (502, 548), 40), badge(d, (440, 548), 1),
+                                                    shot(d, "roverLoop", 2, CYAN), ring(d, (532, 560), 34, CYAN)))
 picture("moonshot", "moon", CROP_FULL, lambda d: (ball(d, R), shot(d, "moon", 1)))
 picture("jupiter", "jupiter", CROP_FULL, lambda d: (shot(d, "leftOrbit", 1), shot(d, "rightOrbit", 1),
                                                      [ring(d, p, 30, CYAN) for p in SPINNERS],
                                                      ring(d, (200, 760), 34), ring(d, (420, 700), 34),
                                                      badge(d, (200, 705), 2), badge(d, (420, 645), 2)))
-picture("ringrunner", "saturn", CROP_FULL, lambda d: (ball(d, L), shot(d, "saturn", 1)))
+picture("ringrunner", "saturn", CROP_FULL, lambda d: (dashed(d, SHOTS["saturnWire"], CYAN, width=5),
+                                                     dashed(d, SHOTS["moonWire"], CYAN, width=5),
+                                                     ball(d, L), shot(d, "saturn", 1), shot(d, "moon", 2),
+                                                     badge(d, (268, 310), 3)))
 picture("uranus", "uranus", CROP_FULL, lambda d: (ball(d, L), lit_paths("uranus")(d)))
 picture("neptune", "neptune", CROP_FULL, lambda d: (shot(d, "leftOrbit", 1), shot(d, "rightOrbit", 1),
                                                      [ring(d, p, 30, CYAN) for p in SPINNERS],

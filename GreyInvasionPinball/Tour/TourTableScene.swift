@@ -1423,6 +1423,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private func awardExtraBall() {
         extraBallLit = false
         game.ballsLeft += 1
+        kitSfx(.knocker)                                    // S2: the knocker
         showBanner("EXTRA BALL")
         bigHaptic.impactOccurred()
         flashers.giOut(for: 1.0)
@@ -1685,7 +1686,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func swingLaunchGate() {
         guard let flap = launchGateFlap else { return }
-        sfx(.gate)
+        kitSfx(.rollover, gain: 0.45, rate: 0.8)            // S2: the gate flap
         let closed = launchGateClosedAngle
         flap.removeAction(forKey: "swing")
         let open = SKAction.rotate(toAngle: closed - 1.4, duration: 0.07, shortestUnitArc: true)
@@ -1705,7 +1706,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         }
         lane.isLit = true
         game.add(TourPoints.laneLit)
-        sfx(.lane)
+        kitSfx(.rollover)
         guard rollovers.allSatisfy({ $0.isLit }) else { return }
         game.add(TourPoints.lanesComplete)
         bigHaptic.impactOccurred()
@@ -1750,7 +1751,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         }
         lane.isLit = true
         game.add(TourPoints.starLit)
-        sfx(.lane)
+        kitSfx(.rollover)
         sun?.setLevel(starLanes.filter { $0.isLit }.count)
         guard starLanes.allSatisfy({ $0.isLit }) else { return }
         sun?.flare()
@@ -1793,7 +1794,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 labEvent("sample")
                 game.add(TourPoints.sampleDrop)
                 hitHaptic.impactOccurred(intensity: 0.7)
-                sfx(.standup)
+                kitSfx(.drop)                               // S2: the sample drop targets
             }
             pendingDrops.removeAll()
             if hitSample, sampleBank.allSatisfy({ $0.isDown }), !roverLit, sampleResetAt == nil {
@@ -1808,6 +1809,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         if let due = countdownResetAt, now >= due {
             countdownResetAt = nil
             blastDoor.raise()
+            kitSfx(.bankReset, gain: 0.8)                   // S2
             updateShotArrows()
             countdownLeft = launchHits                      // M8 v1: 5, 6, 7 … 9
             showCountdown()
@@ -1815,6 +1817,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         if let due = sampleResetAt, now >= due {
             sampleResetAt = nil
             sampleBank.forEach { $0.raise() }
+            kitSfx(.bankReset, gain: 0.8)                   // S2
         }
         if let due = rocketClearAt, now >= due {
             rocketClearAt = nil
@@ -1830,7 +1833,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         lastRocketHit = now
         labEvent("rocket")
         hitHaptic.impactOccurred(intensity: 0.7)
-        sfx(.standup)
+        kitSfx(.standup, rate: 0.9)                         // S2: the blast door, a heavier standup
         if modes.active != nil {                           // M8 v1: no countdown while a stop is running
             game.add(TourPoints.rocketRepeat)
             modeShot("rocket")                             // M8 v2: the door is the rocket shot (Venus)
@@ -2047,7 +2050,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         let index = rocketStandups.firstIndex(where: { $0 === s }) ?? 0
         // M3 v11: K-E-T or R-O-C; v12: K-E-T by letter in the Shot Lab (Aaron: "still not able to hit the K")
         labEvent(index >= 3 ? "ket" + TourTableLayout.rocketLabels[index] : "roc")
-        sfx(.standup)
+        kitSfx(.standup)
         hitHaptic.impactOccurred(intensity: 0.5)
         if modes.reveal() != nil {                         // M8 v2: Venus — the clouds part over one shot
             showBanner("VENUS VEIL · SHOT REVEALED")
@@ -2129,6 +2132,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         bunkerDoorBody?.categoryBitMask = open ? 0 : TourPhysicsCategory.wall
         bunkerDoorBody?.collisionBitMask = open ? 0 : TourPhysicsCategory.ball
         bunkerDoorOverlay?.isHidden = !open
+        kitSfx(.gear, gain: open ? 1 : 0.6, rate: open ? 1 : 0.85)   // S2: the trap door's motor
         #if DEBUG
         print("MARSDOOR \(open ? "open" : "closed")")
         #endif
@@ -2148,7 +2152,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                     ball.scoopIgnoreUntil = now + TourTableLayout.scoopRecapture
                     body.affectedByGravity = true
                     body.velocity = scoop.ejectVelocity
-                    sfx(.scoopOut)
+                    kitSfx(.kickout)
                     // The kick-out clears the bank in front (no score), and the bank comes back up once the ball is
                     // through it: the eject would otherwise hit the standing drops from behind.
                     if scoop === missionScoop {
@@ -2179,7 +2183,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             body.affectedByGravity = false
             body.velocity = .zero
             scoop.flash()
-            sfx(.scoopIn)
+            kitSfx(.holeIn)
             hitHaptic.impactOccurred(intensity: 0.8)
             Effects.burst(in: self, at: scoop.position, color: Self.wallColor, count: 20, speed: 180, lifetime: 0.5)
             labEvent(scoop === missionScoop ? "missionControl" : "rover")
@@ -2376,7 +2380,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             modeEvent("spin", amount: spins)                     // M8 v5: Jupiter / Neptune
             if now - lastSpinSound >= 0.05 {
                 lastSpinSound = now
-                sfx(.spinner)
+                kitSfx(.spinner, gain: 0.8)
             }
         }
     }
@@ -2405,7 +2409,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 bigHaptic.impactOccurred()
                 Effects.burst(in: self, at: p, color: Self.wallColor, count: 18, speed: 240, lifetime: 0.4)
                 cameraRig.shake(strength: 3, duration: 0.25)
-                sfx(.kickback)
+                kitSfx(.kickout)                            // S2: the kickback's solenoid
                 showBanner("KICKBACK")
                 flashers.flash("left", times: 2)
                 return
@@ -2423,7 +2427,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S1")
+        let label = SKLabelNode(text: "T6 S2")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2868,7 +2872,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         if let served = servedBall { onPlunger = isOnPlunger(served) }
         if wasOnPlunger && !onPlunger && servedBall != nil {
             launchedAt = now
-            sfx(.launch)
+            kitSfx(.plungerRelease)
         }
         wasOnPlunger = onPlunger
         updateKickback()
@@ -3040,7 +3044,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 hitHaptic.impactOccurred(intensity: 0.6)
                 Effects.burst(in: self, at: ballNode.position, color: Self.wallColor, count: 8,
                               speed: 160, lifetime: 0.25, size: 0.22)
-                sfx(.sling)
+                kitSfx(.sling)
             }
         case TourPhysicsCategory.bumper:
             // The raised rocket post saved a ball: it scores, flashes and drops a moment later.
@@ -3050,7 +3054,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 game.add(TourPoints.bumper)
                 modeEvent("bumper")                              // M8 v5: Neptune
                 hitHaptic.impactOccurred(intensity: 0.8)
-                sfx(.bumper)
+                kitSfx(.bumper)
             } else if node === rocketPost, rocketPostUp, rocketPostDropAt == nil {
                 rocketPostDropAt = gameTime + TourTableLayout.rocketPostDropDelay
                 game.add(TourPoints.rocketPost)

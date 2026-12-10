@@ -1493,6 +1493,32 @@ final class TourTableScene: SKScene, RendererHostedScene {
     /// 12-05: a floor ball whose centre has got closer to the R-O-C bank than a ball can sit (into a standup or the
     /// chamfer) is put back just in front of it, and loses the part of its velocity going into the bank. Only near the
     /// face (out −15…26, along 40…170): a ball pinned behind a standup, inside the solid, comes out in front too.
+    /// M11 r6 (2026-12-10; Play Lab offTable at (631, 997), 3 in 480 games 12-08 and 1 in the 12-10 health run): a fast
+    /// floor ball moves more than its radius in one 1/120 s step (1,680 pt/s = 14 pt), so a centre that lands past a thin
+    /// wall line is pushed out the far side. Reproduced (`-shotlab-scenario roctrap -escapeProbe`): a shot off the rocket's
+    /// right wing goes through the right orbit's rail at y ~956, then through the right wall at y ~982, off the table.
+    /// After each step a floor ball whose centre is past the left or right side wall (below the arch) is put back inside
+    /// it and sent back the way it came, slower — the R-O-C keep-out's idea, no solid to fight the edge chain.
+    private func keepInsideSideWalls(_ ball: TourBall, _ body: SKPhysicsBody) {
+        let p = ball.position
+        guard p.y > TourTableLayout.laneFloorY, p.y < TourTableLayout.archStartY else { return }
+        let r = TourTableLayout.ballRadius
+        let maxX = TourTableLayout.rightWallX - r, minX = TourTableLayout.leftWallX + r
+        if p.x > maxX + 1 {
+            ball.position.x = maxX - 0.5
+            body.velocity.dx = -abs(body.velocity.dx) * 0.4
+        } else if p.x < minX - 1 {
+            ball.position.x = minX + 0.5
+            body.velocity.dx = abs(body.velocity.dx) * 0.4
+        } else {
+            return
+        }
+        ball.previousPosition = ball.position
+        #if DEBUG
+        print(String(format: "SIDEKEEP %.0f %.0f", p.x, p.y))
+        #endif
+    }
+
     private func keepOutOfRocBank(_ ball: TourBall, _ body: SKPhysicsBody) {
         let o = TourTableLayout.rocFaceOrigin, u = TourTableLayout.rocFaceAlong, n = TourTableLayout.rocFaceOut
         let p = ball.position
@@ -2437,7 +2463,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S6")
+        let label = SKLabelNode(text: "T6 M11 r6")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -3005,6 +3031,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             leftFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
             rightFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
             if ball.isOnFloor { keepOutOfRocBank(ball, body) }   // 12-05: the R-O-C wedge
+            if ball.isOnFloor { keepInsideSideWalls(ball, body) }   // M11 r6: the launch-gate escape
             let v = body.velocity
             let speed = hypot(v.dx, v.dy)
             if speed > TourTableLayout.maxBallSpeed {
@@ -3214,6 +3241,19 @@ extension TourTableScene {
             cases = [(CGPoint(x: 54, y: 600), .zero), (CGPoint(x: 55, y: 600), .zero), (CGPoint(x: 52, y: 602), .zero),
                      (CGPoint(x: 47, y: 591), .zero), (CGPoint(x: 54, y: 600), CGVector(dx: -720, dy: 1080))]
         }
+        if ProcessInfo.processInfo.arguments.contains("-escapeProbe") {   // M11 r6: the (631, 997) launch-gate escape (any ESCAPE line = a ball left the table)
+            cases = [(CGPoint(x: 247, y: 772), CGVector(dx: 1341, dy: 1692)),
+                     (CGPoint(x: 392.3, y: 907.4), CGVector(dx: 1682, dy: 775)),
+                     (CGPoint(x: 450, y: 850), CGVector(dx: 1600, dy: 0)),
+                     (CGPoint(x: 450, y: 950), CGVector(dx: 1600, dy: 0)),
+                     (CGPoint(x: 450, y: 950), CGVector(dx: 600, dy: 0))]
+            for speed in stride(from: 1200.0, through: 2400.0, by: 300.0) {
+                for deg in stride(from: 10.0, through: 40.0, by: 5.0) {
+                    let a = CGFloat(deg) * .pi / 180
+                    cases.append((CGPoint(x: 392, y: 907), CGVector(dx: cos(a) * CGFloat(speed), dy: sin(a) * CGFloat(speed))))
+                }
+            }
+        }
         rocProbe = (cases: cases, t: 99, inside: false)
     }
 
@@ -3275,6 +3315,10 @@ extension TourTableScene {
         updateGates(); updateLanes(shotLabTime); updateTargets(shotLabTime)
         probe.t += dt
         if let b = balls.first, Self.inRocOutline(b.position) { probe.inside = true }
+        if ProcessInfo.processInfo.arguments.contains("-escapeProbe"), let b = balls.first,
+           b.position.x > 584 || b.position.y > 1295 {
+            print(String(format: "ESCAPE case %d at %.0f %.0f", probe.cases.count, b.position.x, b.position.y))
+        }
         if probe.t > 2 {
             if let b = balls.first {
                 let n = probe.cases.count

@@ -827,6 +827,9 @@ extension ChompTableLayout {
 extension ChompTableLayout {
     /// Paint the static shapes into sprites at load (ChompFlatten); false = draw every SKShapeNode live, as before.
     static let flattenStaticArt = true
+    /// M7 v2: the beach-postcard look test — the floor is tools/chomp_art_floor.py's picture (Assets ChompArt/chomp_floor,
+    /// the whole 600 × 1360 world at 3 px/pt), walls ink navy, plastics warm cream. false = the grey box.
+    static let postcardArt = true
 }
 
 // MARK: - M3 v20: the real outline (the top edge)

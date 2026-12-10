@@ -339,14 +339,16 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
 
     // Grey-box colours: cool steel-blue lines on deep-space navy.
-    static let wallColor = SKColor(red: 0.62, green: 0.71, blue: 1.0, alpha: 1)
+    static let wallColor = ChompTableLayout.postcardArt ? SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 1)   // M7 v2: ink navy
+                                                         : SKColor(red: 0.62, green: 0.71, blue: 1.0, alpha: 1)
     static let floorColor = SKColor(red: 0.05, green: 0.07, blue: 0.14, alpha: 1)
     /// M3 v20: the plastic between the play area and the playfield's edge (dark blue, as the real plastics are blue).
-    static let plasticColor = SKColor(red: 0.09, green: 0.13, blue: 0.30, alpha: 1)
+    static let plasticColor = ChompTableLayout.postcardArt ? SKColor(red: 0.98, green: 0.89, blue: 0.71, alpha: 1)   // M7 v2: warm cream
+                                                            : SKColor(red: 0.09, green: 0.13, blue: 0.30, alpha: 1)
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v22"
+    static let buildTagText = "T7 M7 v2"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -510,6 +512,14 @@ final class ChompTableScene: SKScene, RendererHostedScene {
 
     /// The playfield floor inside the outer wall.
     private func addFloor() {
+        if ChompTableLayout.postcardArt {                // M7 v2: the beach-postcard floor (the whole world, 3 px/pt)
+            let art = SKSpriteNode(imageNamed: "chomp_floor")
+            art.size = CGSize(width: 600, height: 1360)
+            art.position = CGPoint(x: 300, y: 680)
+            art.zPosition = -20.5
+            addChild(art)
+            return
+        }
         // M3 v20: the real playfield's outline (square top at y 1305); outside our play area it reads as plastic.
         let outline = SKShapeNode(rect: ChompTableLayout.playfieldRect)
         outline.fillColor = Self.plasticColor

@@ -78,12 +78,15 @@ final class ChompBeaches {
     func newGame() {
         holdBoosts = false
         resetBeaches()
-        savedTotal = 0; extraBallGiven = false
+        savedTotal = 0; extraBallGiven = false; comboBonus = 0
         lastBoosts = [:]
     }
 
     /// M6 v15: Hank Hammerhead's reward — the closed beaches' boosts are kept when all five reset.
     var holdBoosts = false
+    /// M6 v20: +250K per character combo collected (first time each) — added to every later hurry-up's start and to
+    /// the boost its closed beach gives (rulesheet).
+    var comboBonus = 0
 
     private func resetBeaches() {
         lit = [:]; rescued = [:]; closed = []; collectedSum = 0
@@ -133,7 +136,7 @@ final class ChompBeaches {
 
     private func startMeltdown(_ s: ChompShot) -> [Effect] {
         meltdownIsFifth = closed.count == ChompShot.beach.count - 1
-        meltdownStart = Self.meltdownBase + (meltdownIsFifth ? collectedSum : 0)
+        meltdownStart = Self.meltdownBase + (meltdownIsFifth ? collectedSum : 0) + comboBonus   // v20: + character combos
         meltdownLeft = Self.meltdownSeconds
         meltdownShot = s
         return [.score(0, "MAYOR MELTDOWN · \(s.label) · \(ChompCameos.millions(meltdownStart))"), .meltdownStarted(s)]
@@ -144,7 +147,7 @@ final class ChompBeaches {
         let pay = meltdownValue
         var fx: [Effect] = [.score(pay, "BEACH CLOSED · \(ChompCameos.millions(pay))")]
         if !meltdownIsFifth {
-            boost[s] = Int(Double(pay) * Self.boostShare) / 100 * 100
+            boost[s] = Int(Double(pay) * Self.boostShare) / 100 * 100 + comboBonus             // v20
             collectedSum += pay
         }
         fx += close(s)
@@ -174,6 +177,12 @@ final class ChompBeaches {
         }
         return []
     }
+
+    #if DEBUG
+    /// M6 v21 (Rules Lab): a boost at a closed beach, and the 5th hurry-up's close (the reset), without playing them.
+    func debugBoost(_ s: ChompShot, _ v: Int) { boost[s] = v }
+    func debugFifthClose() -> [Effect] { meltdownIsFifth = true; meltdownShot = .leftLoop; return close(.leftLoop) }
+    #endif
 
     /// Every frame off the plunger.
     func tick(dt: TimeInterval) -> [Effect] {

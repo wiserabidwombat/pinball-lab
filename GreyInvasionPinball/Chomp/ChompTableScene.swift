@@ -101,7 +101,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// instead of pausing on the card (the 12-09 inlane run sat on the shark card for 1.5 h).
     var shotLabRunning: Bool {
         #if DEBUG
-        return shotLab != nil
+        return shotLab != nil || rulesLab != nil      // M6 v21: the Rules Lab too (the choice card stalled a run)
         #else
         return false
         #endif
@@ -128,6 +128,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     private var rulesLab: RulesLab?                     // M5 v14: the Rules Lab
     private var rulesHold = false                       // it holds both flippers up (the parked balls' cradles)
+    private var rulesHuntPick: ChompHunts.Shark?       // M6 v21: the Rules Lab's answer on the shark card
     private var rulesKeepChumming = false               // M5 v16: the next lit center ramp answers KEEP CHUMMING
     private var rulesArmSkill: String?        // M6 v8: the skill-shot arm waits for the cannon (a loose ball used it up)
     #endif
@@ -181,6 +182,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// M6 v1: SALTY'S KNOT SCHOOL (the real table's Quint's Challenge) — S-A-L-T at the wave ramp lights the right
     /// inlane; timed combo knots raise the bonus multiplier.
     let knots = ChompKnots()
+    let combos = ChompCombos()                         // M6 v20: character combos
     /// M6 v2: RIVAL SHARKS (the real table's bounty hunts) and their bounty multiball.
     let hunts = ChompHunts()
     /// M6 v5: BEACH JUNK (the real table's gear) — collected at the right ramp, sold to Salty.
@@ -342,7 +344,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v19"
+    static let buildTagText = "T7 M6 v21"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -962,7 +964,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 guard let first = list.first else { break }
                 var ask = !game.isRobot && !shotLabRunning   // M6 v18: the Shot Lab never waits on a card
                 #if DEBUG
-                if rulesLab != nil { ask = false }
+                if rulesLab != nil {
+                    ask = false
+                    if let p = rulesHuntPick, list.contains(p) { applyHunts(hunts.choose(p)); continue }   // M6 v21
+                }
                 #endif
                 if ask {
                     game.huntChoice = list.map(\.rawValue) + (hunts.contractAvailable ? [-1] : [])   // v5b: -1 = the contract
@@ -1102,6 +1107,16 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
 
     /// M6 v11: BISCUIT's effects (the award goes to the system it lights).
+    /// M6 v20: CHARACTER COMBOS — each finished combo pays and (the first time) raises the beaches' hurry-ups.
+    private func applyCombos(_ awards: [ChompCombos.Award]) {
+        for a in awards {
+            game.add(a.points)
+            showBanner("CHARACTER COMBO · " + a.banner, hold: true)
+            if a.firstTime { beaches.comboBonus += ChompCombos.beachBonusPerCombo }
+            sfx(.skillShot)
+        }
+    }
+
     private func applyBiscuit(_ effects: [ChompBiscuit.Effect]) {
         for e in effects {
             switch e {
@@ -1760,6 +1775,14 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         frenzy.switchHit(name)                                                              // M6 v7
         if !exclusive, !nudge.tilted, let shot = ChompShot(rawValue: name) {                // M6 v11: Biscuit's stick
             applyBiscuit(biscuit.shot(shot, tubeLit: kickbackLit, knotLit: knots.lit || knots.running))
+        }
+        if !exclusive, !anyMultiball, !nudge.tilted {                                       // M6 v20: character combos
+            applyCombos(combos.shot(name, now: gameTime))
+            #if DEBUG
+            if rulesLab != nil, ChompCombos.all.contains(where: { $0.steps.contains(name) }) {
+                rulesLog(String(format: "COMBOS %@ t%.1f [%@]", name, gameTime, combos.debugProgress))
+            }
+            #endif
         }
         if !exclusive, !nudge.tilted {                                                      // M6 v9: quickshots
             switch name {
@@ -2649,6 +2672,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         wizard.newGame()                           // M5 v13
         celebration.newGame()                      // M5 v17
         knots.newGame()                            // M6 v1
+        combos.newGame()                           // M6 v20
         hunts.newGame()                            // M6 v2
         junk.newGame()                             // M6 v5
         fish.newGame()                             // M6 v6
@@ -2728,6 +2752,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         game.ballBonus = 0
         game.ballBonusX = 0
         knots.ballEnded()                               // M6 v1: a knot in progress ends with the ball
+        combos.ballEnded()                              // M6 v20
         bonusSteps = steps
         bonusStepAt = now
         bonusTallyEnd = now + Double(steps.count) * Self.bonusStepSeconds + 0.4
@@ -3821,6 +3846,7 @@ extension ChompTableScene: PlayLabHost {
          // M6 (rules depth)
          PlayObjective(name: "knotLit", text: "Spell S-A-L-T: light Salty's Knot School"),
          PlayObjective(name: "knotTied", text: "Tie a knot (bonus +1X)"),
+         PlayObjective(name: "characterCombo", text: "Shoot a character combo"),
          PlayObjective(name: "huntLit", text: "Light a rival shark hunt"),
          PlayObjective(name: "huntStarted", text: "Start a rival shark hunt"),
          PlayObjective(name: "huntFound", text: "Finish a hunt's tasks (shoot the reel)"),
@@ -4170,6 +4196,7 @@ extension ChompTableScene: PlayLabHost {
             else if quick.lit, !w.contains("harpoonGate") { w.append("harpoonGate") }
             if fish.armed { w.insert("fishPhone", at: 0) }                // the flashing bank collects the award
             if let k = knots.nextTarget, !w.contains(k) { w.insert(k, at: 0) }   // the knot's next shot
+            if let c = combos.furthest(now: gameTime), !w.contains(c.next) { w.append(c.next) }   // M6 v20
             for s in ChompShot.allCases where (hunts.lamp(s) == .start || fish.lamp(s) == .cast) && !w.contains(s.rawValue) {
                 w.append(s.rawValue)                                      // a lit hunt / the reel in; count-ups
             }
@@ -4210,6 +4237,7 @@ extension ChompTableScene: PlayLabHost {
         case _ where text.hasPrefix("FLIP-LOCK ·"): name = "flipLock"
         case "ADD-A-BALL": name = "addABall"
         case _ where text.hasPrefix("STINK LINE FULL"): name = "stinkLineFull"
+        case _ where text.hasPrefix("CHARACTER COMBO"): name = "characterCombo"   // M6 v20
         case _ where text.hasPrefix("FLAMINGO ") && text.contains("/"): name = "flamingo"
         case _ where ChompKevin.titles.contains(text): name = "kmbStarted"
         case _ where text.hasPrefix("SUPER JACKPOT ·") || text.contains("FIN SUPER JACKPOT ·"): name = "kmbSuper"
@@ -4355,9 +4383,11 @@ extension ChompTableScene {
         // M5 v17: SUPER CELEBRATION — jackpots 250K + 75K each, the super at the boat once two are out, Rescue's bumper perk.
         s["celebration"] = [.markScore, .act("rescuePlayed"), .act("celebration"), .expect("SUPER CELEBRATION · BUMPERS 10M"),
                             .wait(6), .assertBalls(2...6),                // the five extra balls served and frozen first
-                            .shot("waveRamp"), .expect("CELEBRATION JACKPOT · 250K"),
-                            .shot("centerRamp"), .expect("CELEBRATION JACKPOT · 325K"),
-                            .shot("boat"), .expect("SUPER JACKPOT · 1.2M"),
+                            // M6 v20: no exact values — a served ball sometimes scores a jackpot during the wait,
+                            // which moves every value one step (flaked 2 of ~6 health runs).
+                            .shot("waveRamp"), .expect("CELEBRATION JACKPOT ·"),
+                            .shot("centerRamp"), .expect("CELEBRATION JACKPOT ·"),
+                            .shot("boat"), .expect("SUPER JACKPOT ·"),
                             .shot("bumper"), .expect("event:bumper"),
                             .shot("leftLoop"), .expect("CELEBRATION JACKPOT"),
                             .assertScoreDelta(1_500_000)]   // jackpots + super jackpot
@@ -4450,6 +4480,74 @@ extension ChompTableScene {
         s["challenge"] = [.act("openChallenges"), .shot("boat"), .expect("CAMEO CHALLENGE LIT"),
                           .shot("reel"), .expect("CHALLENGE · KIDDIE POOL INCIDENT · 2X"),
                           .shot("reel"), .shot("reel"), .shot("reel"), .expect("CHALLENGE COMPLETE ·")]
+        // M6 v20: CHARACTER COMBOS — loop → right ramp → center ramp (Grandma) 5M; wave ramp → harpoon lane (Biscuit)
+        // 10M; each first one +250K to the beaches' hurry-ups.
+        s["combos"] = [.wait(0.4), .shot("leftLoop"), .shot("rightRamp"), .expect("event:rightRamp"), .shot("centerRamp"),
+                       .expect("GRANDMA'S MIDNIGHT DIP · 5M"),
+                       .shot("waveRamp"), .shot("harpoonGate"), .expect("BISCUIT'S BIG ESCAPE · 10M"),
+                       // M6 v21: all seven, each value +5M, then the beaches' bonus (7 × 250K)
+                       .shot("rightRamp"), .expect("event:rightRamp"), .shot("centerRamp"), .shot("reel"), .expect("event:reel"), .shot("harpoonGate"), .expect("FINCH ON A RAFT · 15M"),
+                       .shot("centerRamp"), .shot("rightRamp"), .expect("event:rightRamp"), .shot("leftLoop"), .expect("THE CHIEF'S FLOATIES · 20M"),
+                       .shot("centerRamp"), .shot("rightRamp"), .expect("event:rightRamp"), .shot("chumBucket"), .expect("THE GOAT · 25M"),
+                       .shot("reel"), .expect("event:reel"), .shot("harpoonGate"), .shot("buoy"), .expect("THE MAYOR'S PHOTO OP · 30M"),
+                       .shot("reel"), .expect("event:reel"), .shot("harpoonGate"), .shot("boat"), .expect("SALTY'S TALL TALE · 35M"),
+                       .act("check:comboBonus1750K"), .expect("CHECK comboBonus1750K OK"),
+                       // too slow: more than 5 s between steps
+                       .shot("reel"), .expect("event:reel"), .wait(5.5), .shot("harpoonGate"), .shot("buoy"), .forbid("PHOTO OP", 2)]
+        // M6 v21: no combos in a multiball
+        s["combosMultiball"] = [.act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
+                                .shot("leftLoop"), .shot("rightRamp"), .shot("centerRamp"), .forbid("GRANDMA", 2)]
+        // M6 v21: the other three sharks' tasks; Thrash gets away and is hunted again (half the tasks)
+        s["huntThrash"] = [.act("huntPick:thrash"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
+                           .shot("rightRamp"), .expect("BOUNTY · THRASH"),
+                           .shot("waveRamp"), .shot("centerRamp"), .shot("waveRamp"), .shot("centerRamp"),
+                           .shot("waveRamp"), .shot("centerRamp"), .expect("RAMPS DONE"),
+                           .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),   // (a target can count twice: no DONE check)
+                           .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"), .expect("BOAT DONE"),
+                           .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                           .expect("THRASH FOUND"), .shot("reel"), .expect("REEL IN THRASH!"), .wait(3),
+                           .act("mbToOne"), .expect("THRASH GOT AWAY"),
+                           .shot("rightRamp"), .expect("BOUNTY · THRASH (AGAIN)")]
+        s["huntHank"] = [.act("huntPick:hank"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
+                         .shot("rightRamp"), .expect("BOUNTY · HANK HAMMERHEAD"), .act("huntSpins"),
+                         .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),
+                         .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),   // (a target can count twice: no DONE check)
+                         .shot("bumper"), .shot("bumper"), .shot("bumper"), .shot("bumper"), .expect("BUMPER DONE"),
+                         .shot("miniLane"), .shot("miniLane"), .shot("miniLane"),   // the cannon's ball can clip the bumper first
+                         .act("huntStatus"), .expect("HANK HAMMERHEAD FOUND")]
+        s["huntTiger"] = [.act("huntPick:tiger"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
+                          .shot("rightRamp"), .expect("BOUNTY · TIGER"),
+                          .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),
+                          .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),   // (a target can count twice: no DONE check)
+                          .shot("bumper"), .shot("bumper"), .shot("bumper"), .shot("bumper"), .shot("bumper"),
+                          .shot("miniLane"), .shot("miniLane"), .shot("miniLane"), .shot("miniLane"),
+                          .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"),
+                          .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"), .shot("boat"),
+                          .expect("TIGER FOUND")]
+        // M6 v21: Hank's rewards (the left flipper picks the Fish Phone award; boosts kept through the reset);
+        // Thrash's 2x while flip-locked in a multiball; without Hank the boosts go with the reset.
+        s["rewardsHank"] = [.act("hankCaptured"), .wait(0.3),
+                            .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .expect("FISH PHONE LIT"),
+                            .act("hankPick"), .expect("FISH PHONE ·"),
+                            .act("beachBoost"), .act("beachFifth"), .expect("ALL BEACHES CLOSED"),
+                            .act("check:boostKept"), .expect("CHECK boostKept OK")]
+        s["beachReset"] = [.wait(0.3), .act("beachBoost"), .act("beachFifth"), .expect("ALL BEACHES CLOSED"),
+                           .act("check:boostCleared"), .expect("CHECK boostCleared OK")]
+        s["rewardsThrash"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("thrashCaptured"), .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
+                              .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s"), .wait(0.2),
+                              .act("check:lockBoost2"), .expect("CHECK lockBoost2 OK"),
+                              .action, .expect("FLIP-LOCK OFF"), .wait(0.2),
+                              .act("check:lockBoost1"), .expect("CHECK lockBoost1 OK")]
+        // M6 v21: tourists → Mayor Meltdown → BEACH CLOSED (real shots); the next one runs out; 8 saved → extra ball
+        s["meltdown"] = [.wait(0.4),
+                         .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
+                         .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
+                         .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN ·"),
+                         .shot("beachLit"), .expect("BEACH CLOSED ·"),
+                         .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN ·"),
+                         .wait(21), .expect("MAYOR MELTDOWN OVER"),
+                         .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
+                         .expect("EXTRA BALL")]
         // M6 v15: the captured sharks' rewards — Thrash: a slipped knot gets one more try; Tiger: five shots relight flip-lock.
         s["rewards"] = [.act("thrashCaptured"),
                         .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .expect("SALTY'S KNOT SCHOOL LIT"),
@@ -4672,6 +4770,18 @@ extension ChompTableScene: RulesLabHost {
     func rulesLabSetHold(_ hold: Bool) {
         if rulesHold != hold { rulesHold = hold; updateFlippers() }
     }
+    /// M6 v21: named state checks for the Rules Lab (`.act("check:<name>")`, then `.expect("CHECK <name> OK")`).
+    private func rulesCheck(_ n: String) -> Bool? {
+        switch n {
+        case "comboBonus1750K": return beaches.comboBonus == 1_750_000
+        case "lockBoost2": return game.lockBoost == 2
+        case "lockBoost1": return game.lockBoost == 1
+        case "boostKept": return (beaches.boost[.waveRamp] ?? 0) > 0
+        case "boostCleared": return beaches.boost.isEmpty
+        default: return nil
+        }
+    }
+
     func rulesLabAct(_ a: String) {
         switch a {
         case "lightWizard": debugLightWizard()
@@ -4702,6 +4812,22 @@ extension ChompTableScene: RulesLabHost {
         case "placeOnPier":
             if let b = balls.first { rulesPlaceBall(replacing: b, at: Self.flipLockSpot, velocity: .zero) }
         case "expireBallSave": ballSaveUsed = true; launchedAt = gameTime - 30
+        // M6 v21: branch coverage
+        case _ where a.hasPrefix("huntPick:"):
+            let n = String(a.dropFirst(9))
+            rulesHuntPick = ChompHunts.Shark.allCases.first { "\($0)" == n }
+        case "hankCaptured": hunts.debugCapture(.hank)
+        case "huntStatus": rulesLog("HUNT " + (hunts.statusText() ?? "-"))
+        case "hankPick": if hunts.flipperPicksFish { applyFish(fish.flipperPick()) }   // the left flipper's pick (Hank)
+        case "mbToOne":                                     // the multiball drains to one ball, no save
+            mbLaunchesPending = 0; mbSaveUntil = -1
+            for b in balls.dropFirst() { removeBall(b) }
+        case "beachBoost": beaches.debugBoost(.waveRamp, 1_000_000)
+        case "beachFifth": applyBeaches(beaches.debugFifthClose())
+        case _ where a.hasPrefix("check:"):                 // logs "CHECK <name> OK|FAIL" for an .expect
+            let n = String(a.dropFirst(6))
+            let ok = rulesCheck(n)
+            rulesLog("CHECK \(n) " + (ok == true ? "OK" : ok == false ? "FAIL" : "UNKNOWN"))
         default: print("RULES unknown act \(a)")
         }
     }

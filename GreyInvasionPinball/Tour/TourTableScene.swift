@@ -165,7 +165,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         didSet {
             guard isAttractMode != oldValue else { return }
             physicsWorld.speed = isAttractMode ? 0 : 1
-            if isAttractMode { releaseAllControls(); kit.stopRoll() }
+            if isAttractMode { releaseAllControls(); kit.stopRoll(); kit.stopLoops() }
             #if DEBUG
             if isAttractMode { shotLab = nil }         // Menu stops the Shot Lab
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
@@ -181,6 +181,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             // fingers that are still down — lifting one while paused still ends its touch — and only lets go of the
             // plunger and the gamepad.
             if isGamePaused { releaseNonTouchControls(); kit.stopRoll() } else { padAArmed = false }
+            kit.holdLoops(isGamePaused)                     // S6: the bed pauses where it is
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -263,6 +264,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         addChild(flashers)
         addPlanetWindow()
         kit.preload(Self.spaceClips)                       // S4: decoded while the table builds, not mid-liftoff
+        kit.preloadLoops(Self.bedLoops)                    // S6
         addWall(points: TourTableLayout.outerWall,
                 friction: TourTableLayout.railFriction, restitution: TourTableLayout.railRestitution)
         addWall(points: TourTableLayout.leftLaneGuide)
@@ -2435,7 +2437,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S5")
+        let label = SKLabelNode(text: "T6 S6")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2645,6 +2647,23 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private static let stopPitch: [String: Float] = [
         "mercury": 1.12, "venus": 1.06, "mars": 1.0, "moon": 0.94, "jupiter": 0.84, "saturn": 0.89,
         "uranus": 0.97, "neptune": 0.8, "sun": 1.2, "pluto": 1.26]
+
+    /// S6: the background bed (tools/tour_make_sfx.py, seamless 8 s loops): one layer at a time, crossfading.
+    private static let bedLoops = ["tour_bed_idle", "tour_bed_stop", "tour_bed_multi"]
+    /// The bed's level under everything else, × the player's volume.
+    private static let bedLevel: Float = 0.22
+
+    /// S6: multiball (Moonshot, the Sun) → the driving layer; a stop running → the darker ticking one; otherwise the
+    /// airy idle pad. Silent after game over and for an unwatched robot.
+    private func updateBed(_ dt: CGFloat) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { kit.stopLoops(); return }
+        #endif
+        let level = game.isGameOver ? 0 : Self.bedLevel * Float(settings.soundVolume)
+        let layer = anyMultiball ? "tour_bed_multi" : (modes.active != nil ? "tour_bed_stop" : "tour_bed_idle")
+        for name in Self.bedLoops { kit.setLoop(name, target: name == layer ? level : 0) }
+        kit.stepLoops(dt: Float(dt))
+    }
 
     /// S4: one of the table's own clips, like kitSfx.
     private func kitClip(_ name: String, gain: Float = 1, rate: Float = 1) {
@@ -2899,6 +2918,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         updateMode(now)
         updateCombo(now)
         updateRollSound(dt)                                 // S3
+        updateBed(dt)                                       // S6
 
         if let due = bannerClearAt, now >= due {
             bannerClearAt = nil

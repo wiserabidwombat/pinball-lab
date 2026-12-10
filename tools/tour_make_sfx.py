@@ -22,6 +22,10 @@ modulation, phasers and a little digital grit; mixed for a phone speaker (energy
   tour_sfx_lanes        a quick four-note arpeggio up (S-T-A-R / O-R-B-T complete)
   tour_sfx_ballSave     a warbling "tractor beam" tone rising (ball saved)
   tour_sfx_drain        a low descending tone (drain)
+S6 (2026-12-10) · the background bed, three seamless 8 s loops the game crossfades:
+  tour_bed_idle   an airy pad that breathes, a faint shimmer and a few high pings (no stop running)
+  tour_bed_stop   darker, a soft eighth-note pulse, a clock tick on every beat and a pulsing bass (a stop is running)
+  tour_bed_multi  brighter, driving, sixteenth-note FM bleeps arpeggiating (multiball and the Sun Slingshot)
 Usage: python3 tour_make_sfx.py <out dir> [seed]"""
 import sys, os, wave
 import numpy as np
@@ -329,8 +333,116 @@ def drain():
     write("tour_sfx_drain.wav", tail(y, 60), peak_db=-3)
 
 
+# ---------------------------------------------------------------------------- S6 · the background bed
+# Three seamless 8 s loops (120 bpm, 16 beats) that the game crossfades: everything in them repeats exactly every 8 s —
+# tones at whole multiples of 1/8 Hz, LFOs that divide 8 s, noise made periodic by the FFT, filters run circularly —
+# so the loop has no seam at all. Mixed quiet and for a phone speaker (200 Hz – 3 kHz).
+LOOP = 8.0
+BEAT = 0.5
+
+
+def q8(f):
+    """Round a frequency to a whole number of cycles per loop."""
+    return round(f * LOOP) / LOOP
+
+
+def circ(sos, x):
+    """Filter a loop circularly (three copies, keep the middle) so its end flows into its start."""
+    n = len(x)
+    return sosfilt(sos, np.tile(x, 3))[n:2 * n]
+
+
+def pad_voice(f, harmonics=8, detune=0.25):
+    t = tt(LOOP)
+    y = np.zeros(len(t))
+    for d in (-detune, 0, detune):
+        ff = q8(f + d)
+        for k in range(1, harmonics + 1):
+            y += np.sin(2 * np.pi * ff * k * t + rng.uniform(0, 2 * np.pi)) / k
+    return y
+
+
+def periodic_noise():
+    n = int(LOOP * SR)
+    w = np.fft.rfft(rng.standard_normal(n))
+    return np.fft.irfft(w, n)
+
+
+def lfo(period, t, phase=0.0):
+    return np.sin(2 * np.pi * t / period + phase)
+
+
+def pings(t, notes, times, decay=0.6):
+    """Soft high sine pings at given times (wrapping round the loop)."""
+    y = np.zeros(len(t))
+    for f, t0 in zip(notes, times):
+        d = (t - t0) % LOOP
+        y += np.sin(2 * np.pi * q8(f) * t) * np.exp(-d / decay) * np.minimum(1, d / 0.004)
+    return y
+
+
+def bed_idle():
+    """Idle: a slow airy pad (Am9 voicing), its brightness breathing over the loop, with a faint shimmer and a few
+    high pings."""
+    t = tt(LOOP)
+    chord = sum(g * pad_voice(f) for f, g in [(220, 0.8), (261.63, 0.6), (329.63, 0.7), (392, 0.5), (493.88, 0.45)])
+    dark = circ(butter(2, 900, "lowpass", fs=SR, output="sos"), chord)
+    bright = circ(butter(2, 2200, "lowpass", fs=SR, output="sos"), chord)
+    m = 0.5 + 0.5 * lfo(8.0, t)
+    y = dark * (1 - m) + bright * m
+    y = circ(butter(2, 180, "highpass", fs=SR, output="sos"), y) * (0.85 + 0.15 * lfo(4.0, t, 1.0))
+    y /= np.max(np.abs(y))
+    air = circ(butter(2, [2500, 6000], "bandpass", fs=SR, output="sos"), periodic_noise())
+    air = air / np.max(np.abs(air)) * (0.5 + 0.5 * lfo(8.0, t, 2.0))
+    p = pings(t, [1760, 1318.5, 1975.5, 1568], [0.5, 2.75, 4.5, 6.25], decay=0.8)
+    write("tour_bed_idle.wav", y + 0.08 * air + 0.12 * p, peak_db=-3)
+
+
+def bed_stop():
+    """A stop is running: darker (Dm, closed filter), a soft pulse on the eighths, and a ticking clock blip on the beat."""
+    t = tt(LOOP)
+    chord = sum(g * pad_voice(f, harmonics=6) for f, g in [(293.66, 0.8), (349.23, 0.6), (440, 0.6), (523.25, 0.35)])
+    y = circ(butter(2, 1000, "lowpass", fs=SR, output="sos"), chord)
+    y = circ(butter(2, 200, "highpass", fs=SR, output="sos"), y)
+    ph = (t % (BEAT / 2)) / (BEAT / 2)
+    y *= 0.55 + 0.45 * np.exp(-ph * 4)                          # the pulse on every eighth
+    y /= np.max(np.abs(y))
+    tick = np.zeros(len(t))
+    for b in range(16):
+        d = (t - b * BEAT) % LOOP
+        f = 1975.5 if b % 4 == 0 else 1480
+        tick += np.sin(2 * np.pi * q8(f) * t) * np.exp(-d / 0.025) * np.minimum(1, d / 0.002)
+    bass = sum(np.sin(2 * np.pi * q8(146.83) * k * t) / k for k in (1, 2, 3)) * (0.6 + 0.4 * np.exp(-((t % BEAT) / BEAT) * 3))
+    bass = circ(butter(2, 170, "highpass", fs=SR, output="sos"), bass)
+    write("tour_bed_stop.wav", y + 0.22 * tick + 0.25 * bass / np.max(np.abs(bass)), peak_db=-3)
+
+
+def bed_multi():
+    """Multiball / the Sun: brighter (D major, open filter), sixteenth-note FM bleeps arpeggiating, a driving pulse."""
+    t = tt(LOOP)
+    chord = sum(g * pad_voice(f, harmonics=8) for f, g in [(293.66, 0.7), (369.99, 0.6), (440, 0.6), (587.33, 0.5)])
+    y = circ(butter(2, 2600, "lowpass", fs=SR, output="sos"), chord)
+    y = circ(butter(2, 200, "highpass", fs=SR, output="sos"), y)
+    y *= 0.6 + 0.4 * np.exp(-((t % (BEAT / 2)) / (BEAT / 2)) * 3)
+    y /= np.max(np.abs(y))
+    arp = np.zeros(len(t))
+    seq = [587.33, 739.99, 880, 1174.66, 880, 739.99, 1174.66, 1479.98]
+    step = BEAT / 4
+    for i in range(int(LOOP / step)):
+        f = q8(seq[i % len(seq)] * (1 if (i // 16) % 2 == 0 else 1.122))
+        d = (t - i * step) % LOOP
+        e = np.exp(-d / 0.05) * np.minimum(1, d / 0.002)
+        arp += np.sin(2 * np.pi * f * t + 1.5 * np.sin(2 * np.pi * 2 * f * t)) * e
+    write("tour_bed_multi.wav", y + 0.3 * arp / np.max(np.abs(arp)), peak_db=-3)
+
+
+BEDS = [bed_idle, bed_stop, bed_multi]
+
+
 EVENTS = [mission, stop_start, visited, lost, jackpot, super_jackpot, ramp, orbit, lanes, ball_save, drain]
 
 liftoff()
 for make in EVENTS:
+    make()
+for make in BEDS:
     make()

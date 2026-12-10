@@ -34,6 +34,15 @@ final class KitSoundPlayer {
     private var rollRate: Float = 1
     /// S4: a table's own clips (same 48 kHz mono format, e.g. Grand Tour's tour_sfx_liftoff.wav), loaded by `preload`.
     private var clips: [String: AVAudioPCMBuffer] = [:]
+    /// S6: a table's looping beds (e.g. tour_bed_idle.wav), each on its own node, fading toward a target volume.
+    private var loopNodes: [String: AVAudioPlayerNode] = [:]
+    private var loopBuffers: [String: AVAudioPCMBuffer] = [:]
+    private var loopVolume: [String: Float] = [:]
+    private var loopTarget: [String: Float] = [:]
+    private var loopsHeld = false
+    /// Fade speeds, volume units per second (the beds are quiet, so ~1.5–2 s crossfades).
+    private static let loopFadeIn: Float = 0.12
+    private static let loopFadeOut: Float = 0.15
     private var format: AVAudioFormat?
 
     /// e.g. "kit 29/12 on · 14 played · 0 skipped": takes loaded / voices, engine running, counts.
@@ -192,5 +201,78 @@ final class KitSoundPlayer {
         rollVolume = 0
         rollNode?.volume = 0
         if rollNode?.isPlaying == true { rollNode?.stop() }
+    }
+
+    // MARK: - S6: looping beds
+
+    /// Decode a table's loops (WAVs in the kit's format) and give each its own player node.
+    func preloadLoops(_ names: [String]) {
+        guard let format else { return }
+        for name in names where loopNodes[name] == nil {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+                  let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
+                  (try? file.read(into: buffer)) != nil else { continue }
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            guard (try? engine.connectNode(node, to: engine.mainMixerNode, format: format)) != nil else { continue }
+            node.volume = 0
+            loopNodes[name] = node
+            loopBuffers[name] = buffer
+            loopVolume[name] = 0
+            loopTarget[name] = 0
+        }
+    }
+
+    /// A loop's target volume, 0…1 (0 = fade out and stop).
+    func setLoop(_ name: String, target: Float) {
+        guard loopNodes[name] != nil else { return }
+        loopTarget[name] = max(0, min(1, target))
+    }
+
+    /// Call every frame: fades each loop toward its target, starting it when wanted, stopping it once silent.
+    func stepLoops(dt: Float) {
+        guard !loopsHeld else { return }
+        for (name, node) in loopNodes {
+            guard let buffer = loopBuffers[name] else { continue }
+            let target = loopTarget[name] ?? 0
+            var volume = loopVolume[name] ?? 0
+            if volume < target {
+                volume = min(target, volume + Self.loopFadeIn * dt)
+            } else if volume > target {
+                volume = max(target, volume - Self.loopFadeOut * dt)
+            }
+            loopVolume[name] = volume
+            if target > 0, !node.isPlaying, engine.isRunning {
+                node.stop()
+                node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+                try? node.playAudio()
+            }
+            node.volume = volume
+            if target == 0, volume <= 0, node.isPlaying { node.stop() }
+        }
+    }
+
+    /// Pause (true) or resume (false) the loops where they are, for the pause card.
+    func holdLoops(_ held: Bool) {
+        guard held != loopsHeld else { return }
+        loopsHeld = held
+        for (name, node) in loopNodes {
+            if held {
+                if node.isPlaying { node.pause() }
+            } else if (loopVolume[name] ?? 0) > 0, engine.isRunning {
+                try? node.playAudio()
+            }
+        }
+    }
+
+    /// Silence every loop at once (the menu, an unwatched robot).
+    func stopLoops() {
+        loopsHeld = false
+        for (name, node) in loopNodes {
+            loopTarget[name] = 0
+            loopVolume[name] = 0
+            node.stop()
+        }
     }
 }

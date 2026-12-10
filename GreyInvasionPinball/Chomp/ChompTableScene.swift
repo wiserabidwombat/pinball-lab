@@ -354,7 +354,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M9 v3"
+    static let buildTagText = "T7 M9 v4"
     // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
     static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
                                                            : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
@@ -2830,27 +2830,50 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         return text.contains("SUPER JACKPOT") ? 2 : 1
     }
 
-    /// When the light show runs (a sweep across the shot lamps, left to right), and whether it's a super's.
+    /// M9 v2 / v4: the shot lamps' light shows. A jackpot sweeps left to right; a mode start closes in from both sides
+    /// to the middle; a multiball (and a wizard mode) strobes every arrow.
+    private enum LampShow { case jackpot, superJackpot, modeStart, multiball, wizard }
+    private var lampShow: LampShow = .jackpot
     private var lampShowStart: TimeInterval = -10
     private var lampShowUntil: TimeInterval = -10
-    private var lampShowSuper = false
+
+    private func startLampShow(_ show: LampShow) {
+        // A bigger show isn't cut short by a smaller one that lands in the middle of it.
+        let rank: [LampShow: Int] = [.jackpot: 0, .modeStart: 1, .superJackpot: 2, .multiball: 3, .wizard: 4]
+        if gameTime < lampShowUntil, (rank[show] ?? 0) < (rank[lampShow] ?? 0) { return }
+        let length: [LampShow: TimeInterval] = [.jackpot: 0.9, .superJackpot: 1.6, .modeStart: 1.2, .multiball: 1.8,
+                                                .wizard: 2.6]
+        lampShow = show
+        lampShowStart = gameTime
+        lampShowUntil = gameTime + (length[show] ?? 1)
+    }
 
     private func jackpotCollected(super isSuper: Bool) {
         sfx(isSuper ? .superJackpot : .jackpot)
-        lampShowStart = gameTime
-        lampShowUntil = gameTime + (isSuper ? 1.6 : 0.9)
-        lampShowSuper = isSuper
+        startLampShow(isSuper ? .superJackpot : .jackpot)
         if isSuper { cameraRig.shake(strength: 4, duration: 0.35) }
     }
 
-    /// The show's colour for a lamp at x (nil = no show now): bands sweeping left to right, gold / white (a super: coral,
-    /// sunshine, white).
+    /// The show's colour for a lamp at x (nil = no show now).
     private func lampShowColor(x: CGFloat, now: TimeInterval) -> SKColor? {
         guard now < lampShowUntil else { return nil }
-        let phase = (now - lampShowStart) * 3.0 - Double(x) / 600
-        let f = phase - phase.rounded(.down)
-        if lampShowSuper { return f < 0.33 ? Self.meltdownRed : f < 0.66 ? Self.shotLampGold : .white }
-        return f < 0.5 ? Self.shotLampGold : .white
+        let t = now - lampShowStart
+        func band(_ phase: Double) -> Double { phase - phase.rounded(.down) }
+        switch lampShow {
+        case .jackpot:                                    // gold / white bands, left to right
+            return band(t * 3.0 - Double(x) / 600) < 0.5 ? Self.shotLampGold : .white
+        case .superJackpot:                               // coral / sunshine / white bands, left to right
+            let f = band(t * 3.0 - Double(x) / 600)
+            return f < 0.33 ? Self.meltdownRed : f < 0.66 ? Self.shotLampGold : .white
+        case .modeStart:                                  // teal / white bands closing in from both sides
+            let edge = abs(Double(x) - 300) / 300          // 1 at the sides, 0 in the middle
+            return band(t * 2.5 + edge) < 0.5 ? Self.celebrationGreen : .white
+        case .multiball:                                  // every arrow together: white, sunshine, coral
+            switch Int(t * 10) % 3 { case 0: return .white; case 1: return Self.shotLampGold; default: return Self.meltdownRed }
+        case .wizard:                                     // the strobe, then the sweep both ways
+            if t < 1.2 { return Int(t * 12) % 2 == 0 ? .white : Self.flamingoPink }
+            return band(t * 3.0 + abs(Double(x) - 300) / 300) < 0.5 ? Self.shotLampGold : Self.flamingoPink
+        }
     }
 
     /// M9 v3: the beach bed (tools/chomp_make_bed.py, seamless 8 s loops), one layer at a time, crossfading: the busier
@@ -2878,6 +2901,12 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     }
 
     private func sfx(_ s: ChompSound) {
+        switch s {                                             // M9 v4: the big moments' light shows ride their sounds
+        case .modeStart: startLampShow(.modeStart)
+        case .multiball: startLampShow(.multiball)
+        case .wizardStart, .wizardComplete: startLampShow(.wizard)
+        default: break
+        }
         if soundMuted { return }
         let volume = Float(settings.soundVolume)
         if let k = s.kit { kit.play(k.sound, volume: volume * k.gain, rate: k.rate) }

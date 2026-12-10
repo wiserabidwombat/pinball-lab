@@ -18,9 +18,8 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private let cameraRig = TourCameraRig()
     /// M5 v4: parallax by height (TourParallax): raised parts slide against the floor as the camera moves.
     private let parallax = TourParallax()
-    private let sound = MonSoundPlayer()
-    /// S1 (2026-12-10): the shared mechanical kit (KitSound.swift, KitSounds/) — flippers first; the rest stays on
-    /// Monsoon's sounds until moved over.
+    /// S1–S5 (2026-12-10): every sound is on the shared kit player (KitSound.swift): the mechanical kit (KitSounds/)
+    /// and the table's own space sounds (tour_sfx_*.wav, tools/tour_make_sfx.py). Monsoon's player is gone.
     private let kit = KitSoundPlayer()
     /// The touch surface when the SKRenderer host draws the scene (devices); `view` is nil then.
     weak var hostView: UIView?
@@ -899,6 +898,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         guard !sunMultiball else { return }                 // M8 v6: no new stop during the finale's multiball
         guard let s = modes.start(now: gameTime) else { return }
         lastModeTick = gameTime
+        if s.planet != "sun" { kitClip("tour_sfx_stopStart", rate: Self.stopPitch[s.planet] ?? 1) }   // S5
         labMark("stopStarted")
         planetWindow?.show(planet: s.planet)
         planetWindow?.startEffect(for: s.planet)           // M9 r3
@@ -953,6 +953,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             if case .sun? = modes.active?.kind {             // M8 v6: a floor jackpot, then the super
                 let v = TourPoints.sunJackpot * modes.tourNumber
                 game.add(v)
+                kitClip("tour_sfx_jackpot")                    // S5
                 showBanner(modes.made < 4 ? "SUN JACKPOT \(v.formatted())" : "SUPER JACKPOT LIT · MISSION CONTROL")
                 solarWind(waves: modes.made < 4 ? 1 : 2)        // M9 r5
                 flashers.flashAll(times: 2)
@@ -981,6 +982,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             flashers.flashAll(times: 4)
             labMark(s.planet + "Visited")
             planetsVisitedThisGame += 1                      // M8 v7
+            kitClip(s.planet == "sun" ? "tour_sfx_superJackpot" : "tour_sfx_visited")   // S5
             if s.planet == "sun" {                           // M8 v6: the super jackpot
                 game.add(TourPoints.superJackpot * modes.tourNumber)
                 sun?.flare()
@@ -1049,6 +1051,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         let v = jackpotValue * modes.tourNumber              // M8 v6: × the tour
         game.add(v)
         showBanner("JACKPOT \(v.formatted())")
+        kitClip("tour_sfx_jackpot")                          // S5
         jackpotValue += TourPoints.jackpotStep
         bigHaptic.impactOccurred()
         flashers.giOut(for: 0.8)
@@ -1068,6 +1071,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             planetWindow?.stopEffect()                       // M9 r3
             labMark("stopDrained")
             showBanner("SUN SLINGSHOT LOST")
+            kitClip("tour_sfx_lost")                         // S5
             if blastDoor.isDown, countdownResetAt == nil { blastDoor.raise() }
             endModeLamps()
         } else if case .moonshot? = modes.active?.kind {
@@ -1075,6 +1079,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             planetWindow?.stopEffect()                       // M9 r3
             labMark("stopDrained")
             showBanner("MOONSHOT LOST")
+            kitClip("tour_sfx_lost")                         // S5
             endModeLamps()
         } else {
             updateShotArrows()
@@ -1092,7 +1097,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         guard let s = modes.fail() else { return }
         planetWindow?.stopEffect()                           // M9 r3
         labMark(drained ? "stopDrained" : "stopTimedOut")
-        if !drained { showBanner("\(s.planet.uppercased()) LOST · TIME") }
+        if !drained { showBanner("\(s.planet.uppercased()) LOST · TIME"); kitClip("tour_sfx_lost") }   // S5
         if s.planet == TourModes.pluto.planet { planetWindow?.show(planet: "earth") }   // M8 v9: gone till next tour
         endModeLamps()
     }
@@ -1712,7 +1717,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         game.add(TourPoints.lanesComplete)
         bigHaptic.impactOccurred()
         lanesResetAt = now + 0.6
-        sfx(.lanesComplete)
+        kitClip("tour_sfx_lanes")
         let raised = game.raiseMultiplier()
         if !rocketPostUp {
             rocketPostUp = true
@@ -1758,7 +1763,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         sun?.flare()
         game.add(TourPoints.starComplete)
         bigHaptic.impactOccurred()
-        sfx(.lanesComplete)
+        kitClip("tour_sfx_lanes")
         starResetAt = now + 0.6
         showBanner("S-T-A-R")
         flashers.giOut(for: 0.5, depth: 0.4)
@@ -2194,6 +2199,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 shotMade("rocket")
                 game.add(TourPoints.missionControl)
                 showBanner("MISSION CONTROL")
+                kitClip("tour_sfx_mission")                    // S5: radio chatter
                 flashers.flash("rocket", times: 3)
                 startNextStop()                            // M8 v1: the tour's next stop
             } else if roverLit {
@@ -2304,7 +2310,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         labEvent(saturn ? "saturn" : "moon")
         game.add(saturn ? TourPoints.saturn : TourPoints.moon)
         hitHaptic.impactOccurred()
-        sfx(.ramp)
+        kitClip("tour_sfx_ramp", gain: 0.8)
         showBanner(saturn ? "SATURN" : "MOON")
         flashers.flash(saturn ? "saturn" : "moon", times: 2)
         if moonMultiball { moonJackpot() }                   // M8 v4
@@ -2359,7 +2365,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         shotMade(event)
         game.add(TourPoints.orbit)
         hitHaptic.impactOccurred(intensity: 0.7)
-        sfx(.orbit)
+        kitClip("tour_sfx_orbit", gain: 0.8)
         // M11 r2: during Mars Recon's samples step an orbit drops the next standing sample (scored and counted as a
         // sample hit by updateTargets, next frame, so the bank completes and opens the rover as before).
         if modes.active?.planet == "mars", modes.made == 0, !roverLit, sampleResetAt == nil,
@@ -2429,7 +2435,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S4")
+        let label = SKLabelNode(text: "T6 S5")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2632,7 +2638,13 @@ final class TourTableScene: SKScene, RendererHostedScene {
     }
 
     /// S4: Grand Tour's own space sounds (tools/tour_make_sfx.py), decoded once on the kit player.
-    private static let spaceClips = ["tour_sfx_liftoff"]
+    private static let spaceClips = ["tour_sfx_liftoff", "tour_sfx_mission", "tour_sfx_stopStart", "tour_sfx_visited",
+                                     "tour_sfx_lost", "tour_sfx_jackpot", "tour_sfx_superJackpot", "tour_sfx_ramp",
+                                     "tour_sfx_orbit", "tour_sfx_lanes", "tour_sfx_ballSave", "tour_sfx_drain"]
+    /// S5: each stop's start stinger at its own pitch (inner planets higher, the giants lower, the Sun and Pluto bright).
+    private static let stopPitch: [String: Float] = [
+        "mercury": 1.12, "venus": 1.06, "mars": 1.0, "moon": 0.94, "jupiter": 0.84, "saturn": 0.89,
+        "uranus": 0.97, "neptune": 0.8, "sun": 1.2, "pluto": 1.26]
 
     /// S4: one of the table's own clips, like kitSfx.
     private func kitClip(_ name: String, gain: Float = 1, rate: Float = 1) {
@@ -2651,12 +2663,6 @@ final class TourTableScene: SKScene, RendererHostedScene {
         kit.play(s, volume: Float(settings.soundVolume) * gain, rate: rate)
     }
 
-    private func sfx(_ s: MonSound) {
-        #if DEBUG
-        if playLab != nil, playLab?.isWatching != true { return }   // the robot plays silently unless watched
-        #endif
-        sound.play(s, volume: Float(settings.soundVolume))
-    }
 
     // MARK: - Input
 
@@ -2926,13 +2932,13 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 if ballSaveNow || stopSave, !nudge.tilted {
                     if stopSave { stopSaveUntil = -1 } else { ballSaveUsed = true }
                     game.ballSaved()
-                    showBanner("BALL SAVED"); sfx(.ballSave)
+                    showBanner("BALL SAVED"); kitClip("tour_sfx_ballSave")
                     bigHaptic.impactOccurred()
                     nextBallAt = now + 0.8
                 } else {
                     ballSaveUsed = false             // the next ball gets its own save
                     cameraRig.shake(strength: 4, duration: 0.3)
-                    sfx(.drain)
+                    kitClip("tour_sfx_drain")
                     failMode(drained: true)          // M8 v1: a drained stop restarts at the next Mission Control
                     awardBonus()                     // M8 v7
                     game.ballDrained()
@@ -3093,7 +3099,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                 bigHaptic.impactOccurred()
                 Effects.burst(in: self, at: TourTableLayout.rocketPost, color: Self.rocketColor, count: 16,
                               speed: 200, lifetime: 0.35)
-                sfx(.ballSave)
+                kitClip("tour_sfx_ballSave")
                 showBanner("ROCKET POST SAVE")
             }
         case TourPhysicsCategory.target:

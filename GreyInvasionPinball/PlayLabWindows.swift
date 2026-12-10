@@ -22,8 +22,8 @@ nonisolated enum PlayLabWindows {
             "upper": [("cthulhu", 0.299), ("lagoon", 0.346)],
         ],
         "Grand Tour": [
-            "left": [("rocket", 0.330), ("ketK", 0.385), ("ketE", 0.444), ("saturn", 0.500), ("rightOrbit", 0.530)],
-            "right": [("rocket", 0.330), ("moon", 0.458), ("leftOrbit", 0.508), ("roc", 0.534)],
+            "left": [("rocket", 0.332), ("ketK", 0.392), ("ketE", 0.444), ("saturn", 0.498), ("rightOrbit", 0.529)],
+            "right": [("rocket", 0.336), ("moon", 0.454), ("leftOrbit", 0.502), ("roc", 0.551)],
         ],
         "Grey Invasion": [
             "left": [("hangar", 0.301), ("rightRamp", 0.447), ("abduction", 0.503), ("fighter", 0.528)],

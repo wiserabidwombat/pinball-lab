@@ -34,15 +34,26 @@ final class ChompFin: SKNode {
         blade = SKShapeNode(rectOf: CGSize(width: length, height: thickness), cornerRadius: thickness / 2)
         super.init()
         zPosition = 1
-        blade.fillColor = SKColor(red: 0.36, green: 0.42, blue: 0.50, alpha: 1)      // shark grey
-        blade.strokeColor = SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.8)
+        blade.fillColor = Self.restColor                                              // shark grey / Kevin grey
+        blade.strokeColor = ChompTableLayout.postcardArt ? SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 1)
+                                                         : SKColor(red: 0.05, green: 0.04, blue: 0.09, alpha: 0.8)
         blade.lineWidth = 1.5
         addChild(blade)
         let ridge = SKShapeNode(rectOf: CGSize(width: length * 0.7, height: 2), cornerRadius: 1)
         ridge.position = CGPoint(x: -length * 0.08, y: 0)
-        ridge.fillColor = SKColor(red: 0.80, green: 0.84, blue: 0.90, alpha: 0.9)
+        ridge.fillColor = ChompTableLayout.postcardArt ? SKColor(red: 0.98, green: 0.95, blue: 0.88, alpha: 0.9)
+                                                       : SKColor(red: 0.80, green: 0.84, blue: 0.90, alpha: 0.9)
         ridge.strokeColor = .clear
         blade.addChild(ridge)
+        if ChompTableLayout.postcardArt {                // M7 v7: Kevin's gold "#1 SHARK" sticker on the fin
+            let sticker = SKShapeNode(circleOfRadius: thickness * 0.32)
+            sticker.position = CGPoint(x: length * 0.22, y: 0)
+            sticker.fillColor = SKColor(red: 0.96, green: 0.73, blue: 0.23, alpha: 1)
+            sticker.strokeColor = SKColor(red: 0.13, green: 0.20, blue: 0.29, alpha: 1)
+            sticker.lineWidth = 1
+            sticker.zPosition = 0.1
+            blade.addChild(sticker)
+        }
         let body = SKPhysicsBody(rectangleOf: CGSize(width: length, height: thickness))
         body.isDynamic = false
         body.restitution = 0.3
@@ -53,6 +64,10 @@ final class ChompFin: SKNode {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The unlit blade: Kevin grey #8FA7B8 with the postcard art (M7 v7), shark grey in the grey box.
+    static let restColor = ChompTableLayout.postcardArt ? SKColor(red: 0.56, green: 0.65, blue: 0.72, alpha: 1)
+                                                        : SKColor(red: 0.36, green: 0.42, blue: 0.50, alpha: 1)
 
     /// The slot drawn into the playfield (a white groove), for the scene to add under the fin.
     func slotNode() -> SKShapeNode {
@@ -124,7 +139,7 @@ final class ChompFin: SKNode {
 
     /// M5 v2: the fin's lamp — the blade takes a colour while a cameo wants it (nil = shark grey).
     func setGlow(_ color: SKColor?) {
-        let c = color ?? SKColor(red: 0.36, green: 0.42, blue: 0.50, alpha: 1)
+        let c = color ?? Self.restColor
         if blade.fillColor != c { blade.fillColor = c }
     }
 

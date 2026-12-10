@@ -176,6 +176,22 @@ def main():
     d.text((300 * S + 3 * S, wy(46) + 3 * S), "CHOMP!", font=f, fill=INK, anchor="mm")
     d.text((300 * S, wy(46)), "CHOMP!", font=f, fill=CORAL, anchor="mm")
     d.text((300 * S, wy(14)), "PINBALL LAB · TABLE 07", font=text_font(10), fill=DEEP, anchor="mm")
+    # M7 v8: the two shacks' signs on the floor behind the ramps (between the wave ramp's arch and the top arch)
+    def sign(x, y, w, h, fill):
+        d.rounded_rectangle(((x - w / 2) * S, wy(y + h / 2), (x + w / 2) * S, wy(y - h / 2)), radius=4 * S, fill=fill,
+                            outline=INK, width=int(2 * S))
+    # Snack Shack: a cream sign with a striped awning edge
+    sign(312, 1249, 150, 24, CREAM)
+    for i in range(10):
+        x0 = 237 + i * 15
+        d.rectangle((x0 * S, wy(1261), (x0 + 15) * S, wy(1257)), fill=CORAL if i % 2 == 0 else SUN)
+    d.text((312 * S + 1.5 * S, wy(1247) + 1.5 * S), "SNACK SHACK", font=disp(14), fill=INK, anchor="mm")
+    d.text((312 * S, wy(1247)), "SNACK SHACK", font=disp(14), fill=CORAL, anchor="mm")
+    # Salty's Bait, Tackle & Therapy: inside the right ramp's hook
+    sign(484, 1245, 72, 30, SHALLOW)
+    d.text((484 * S, wy(1252)), "SALTY'S", font=disp(11), fill=INK, anchor="mm")
+    d.text((484 * S, wy(1241)), "BAIT \u00b7 TACKLE", font=text_font(7), fill=INK, anchor="mm")
+    d.text((484 * S, wy(1234)), "& THERAPY", font=text_font(7), fill=INK, anchor="mm")
     img.save(out, optimize=True)
     print(out, img.size)
 

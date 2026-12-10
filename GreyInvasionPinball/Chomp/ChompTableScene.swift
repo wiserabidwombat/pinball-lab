@@ -87,6 +87,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// M3 v9: the fishing reel's disc.
     private var reel: ChompReel?
     private var fin: ChompFin?
+    /// M8 v1: Kevin's bash toy in the rowboat (up while the boat's lamp is lit).
+    private var kevinToy: ChompKevinToy?
+    private var boatLampLitAt: TimeInterval = -10
     private var chumBucket: SKNode?
     private var sharkTargets: [SKShapeNode] = []
     private var sharkDown = [false, false, false]
@@ -348,7 +351,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M7 v8"
+    static let buildTagText = "T7 M8 v1"
     // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
     static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
                                                            : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
@@ -818,6 +821,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                                  postRadius: ChompTableLayout.boatPostRadius, lip: ChompTableLayout.boatLip)
         addChild(b)
         boat = b
+        let toy = ChompKevinToy(centre: CGPoint(x: 350, y: 1095),                   // M8 v1: behind the captive ball's channel
+                                window: CGRect(x: 308, y: 1046, width: 84, height: 130))
+        addChild(toy)
+        kevinToy = toy
         addShotLamps()
     }
 
@@ -1632,6 +1639,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             if shot == beaches.meltdownShot { c = meltdownFlash ? Self.meltdownRed : .white }     // M5 v3
             if node.fillColor != c { node.fillColor = c }
         }
+        if let b = shotLamps[.boat], b.fillColor != Self.shotLampOff { boatLampLitAt = now }   // M8 v1: blinking counts as lit
+        kevinToy?.set(up: now - boatLampLitAt < 0.8)
         let flamingoGlow: SKColor? = kevin.stage == .finUp && !exclusive ? (Int(now * 4) % 2 == 0 ? Self.flamingoPink : .white) : nil
         let finSuper = kevin.lamp(.fin) == .jackpot ? kevinColor(.jackpot, now) : nil   // M5 v6: KMB 3's fin supers
         let taxiSuper = lampColor(rescue.lamp(.fin), now) ?? lampColor(search.lamp(.fin), now)   // M5 v10 / v11
@@ -2079,6 +2088,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         guard let b = boat, b.reachedTop(at: now, length: ChompTableLayout.boatChannelLength) else { return }
         showBanner("BOAT")
         labEvent("boat")
+        kevinToy?.bash()                                       // M8 v1
         game.add(ChompPoints.boat)
         hitHaptic.impactOccurred()
     }
@@ -2682,6 +2692,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         resetBank()
         resetSharkTower()
         boat?.reset()
+        kevinToy?.reset(); boatLampLitAt = -10
         reel?.reset()
         fin?.reset()
         finHitPending = false
@@ -3488,6 +3499,7 @@ extension ChompTableScene: ShotLabHost {
         resetSharkTower()
         sharkRelightPending = false
         boat?.reset()
+        kevinToy?.reset(); boatLampLitAt = -10
         fin?.reset()
         finHitPending = false
         bankRelightPending = false

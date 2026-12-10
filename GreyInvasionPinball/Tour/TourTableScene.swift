@@ -3249,6 +3249,20 @@ extension TourTableScene: ShotLabHost {
         rocketPostRaisePending = false
         setRocketPost(up: false)
         setKickbackLit(false)
+        // 2026-12-09 (Play Lab, lab only): `-shotlab-scenario rover` measures the rover hole as Mars Recon's second
+        // step has it — the sample bank down and the rover lit. (`mars` is the bank up with the longer sweep below.)
+        if ShotLab.launchScenario == "rover" {
+            sampleBank.forEach { $0.drop() }
+            roverLit = true
+        }
+    }
+
+    /// 2026-12-09 (Play Lab, lab only): the Mars scenarios sweep later flips than the standard 0.20–0.58 s. The sample
+    /// bank was only ever hit at the very end of that range (0.558–0.567 s), so its window was cut off and the robots
+    /// had no flip for the samples or the rover: nobody finished Mars Recon in 240 baseline games.
+    var shotLabCradleDelays: ClosedRange<Double> {
+        ShotLab.launchScenario == "mars" || ShotLab.launchScenario == "rover" ? 0.20...0.80
+            : ShotLab.minDelay...ShotLab.maxDelay
     }
 
     /// Where shots cross just below the rocket's hull and at the shot line (the ramp mouths' height).

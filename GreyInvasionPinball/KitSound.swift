@@ -26,6 +26,12 @@ final class KitSoundPlayer {
     private var starting = false
     private(set) var played = 0
     private(set) var skipped = 0
+    // S3: the ball-roll loop (kit_ballRoll_loop.wav) on its own node, its volume and pitch following the table.
+    private var rollNode: AVAudioPlayerNode?
+    private var rollVari: AVAudioUnitVarispeed?
+    private var rollBuffer: AVAudioPCMBuffer?
+    private var rollVolume: Float = 0
+    private var rollRate: Float = 1
 
     /// e.g. "kit 29/12 on · 14 played · 0 skipped": takes loaded / voices, engine running, counts.
     var debugStatus: String {
@@ -51,6 +57,22 @@ final class KitSoundPlayer {
             if !list.isEmpty { takes[sound] = list }
         }
         guard let format else { return }
+        if let url = Bundle.main.url(forResource: "kit_ballRoll_loop", withExtension: "wav"),
+           let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
+           let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
+           (try? file.read(into: buffer)) != nil {
+            let node = AVAudioPlayerNode()
+            let vari = AVAudioUnitVarispeed()
+            engine.attach(node)
+            engine.attach(vari)
+            if (try? engine.connectNode(node, to: vari, format: format)) != nil,
+               (try? engine.connectNode(vari, to: engine.mainMixerNode, format: format)) != nil {
+                node.volume = 0
+                rollNode = node
+                rollVari = vari
+                rollBuffer = buffer
+            }
+        }
         for _ in 0..<Self.voiceCount {
             let node = AVAudioPlayerNode()
             let vari = AVAudioUnitVarispeed()
@@ -115,5 +137,34 @@ final class KitSoundPlayer {
         node.volume = min(1, volume)
         node.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
         if !node.isPlaying { try? node.playAudio() }
+    }
+
+    /// S3: call every frame with the roll's wanted volume (0 = silent; the settings slider already applied) and pitch
+    /// (1 = as recorded). Both ease toward their targets (~80 ms) so speed changes don't step; the loop starts when
+    /// wanted and stops once faded out.
+    func setRoll(volume target: Float, rate: Float, dt: Float) {
+        guard let node = rollNode, let vari = rollVari, let buffer = rollBuffer else { return }
+        let k = min(1, max(0, dt) * 12)
+        rollVolume += (max(0, min(1, target)) - rollVolume) * k
+        rollRate += (max(0.5, min(2, rate)) - rollRate) * k
+        if target > 0, !node.isPlaying, engine.isRunning {
+            node.stop()
+            node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+            try? node.playAudio()
+        }
+        node.volume = rollVolume
+        vari.rate = rollRate
+        if target <= 0, rollVolume < 0.003, node.isPlaying {
+            rollVolume = 0
+            node.volume = 0
+            node.stop()
+        }
+    }
+
+    /// S3: silence the roll at once (pause, menu, liftoff hold).
+    func stopRoll() {
+        rollVolume = 0
+        rollNode?.volume = 0
+        if rollNode?.isPlaying == true { rollNode?.stop() }
     }
 }

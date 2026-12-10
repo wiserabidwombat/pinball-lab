@@ -166,7 +166,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         didSet {
             guard isAttractMode != oldValue else { return }
             physicsWorld.speed = isAttractMode ? 0 : 1
-            if isAttractMode { releaseAllControls() }
+            if isAttractMode { releaseAllControls(); kit.stopRoll() }
             #if DEBUG
             if isAttractMode { shotLab = nil }         // Menu stops the Shot Lab
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
@@ -181,7 +181,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             // M8 v7b (Aaron: a ball held on a flipper was lost after pause → resume): a pause keeps the flipper
             // fingers that are still down — lifting one while paused still ends its touch — and only lets go of the
             // plunger and the gamepad.
-            if isGamePaused { releaseNonTouchControls() } else { padAArmed = false }
+            if isGamePaused { releaseNonTouchControls(); kit.stopRoll() } else { padAArmed = false }
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -2427,7 +2427,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S2")
+        let label = SKLabelNode(text: "T6 S3")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2611,6 +2611,22 @@ final class TourTableScene: SKScene, RendererHostedScene {
         #endif
         game.banner = text
         bannerClearAt = gameTime + TourTableLayout.bannerSeconds
+    }
+
+    /// S3: the ball rolling — the fastest ball on the floor and moving (not cradled, held in a hole or crater, on a ramp
+    /// or the plunger) sets the loop: silent under 80 pt/s, then louder (12 → 62% of the player's volume) and higher
+    /// (0.75 → 1.35) up to 1,680 pt/s.
+    private func updateRollSound(_ dt: CGFloat) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { kit.stopRoll(); return }
+        #endif
+        var speed: CGFloat = 0
+        for b in balls where b.isOnFloor && b.heldIn == nil && b.moonReleaseAt == nil && !isOnPlunger(b) {
+            if let v = b.physicsBody?.velocity { speed = max(speed, hypot(v.dx, v.dy)) }
+        }
+        let x = Float(max(0, min(1, (speed - 80) / 1600)))
+        let volume: Float = x > 0 ? (0.12 + 0.5 * x) * Float(settings.soundVolume) : 0
+        kit.setRoll(volume: volume, rate: 0.75 + 0.6 * x, dt: Float(dt))
     }
 
     /// S1: a kit sound at the player's volume × `gain`, `rate` < 1 lower (silent for an unwatched robot, like sfx).
@@ -2814,6 +2830,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         lastRealTime = realTime
         if liftoffFreezePending { beginLiftoffFreeze() }   // M9 r6
         if liftoffFrozen {
+            kit.stopRoll()                                  // S3: the ball is held, so is its sound
             liftoffFreezeLeft -= step
             lastStep = CGFloat(step)                 // the camera still eases and its shake still dies away
             if liftoffFreezeLeft <= 0 { endLiftoffFreeze() }
@@ -2861,6 +2878,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         updateMoonHolds(now)
         updateMode(now)
         updateCombo(now)
+        updateRollSound(dt)                                 // S3
 
         if let due = bannerClearAt, now >= due {
             bannerClearAt = nil

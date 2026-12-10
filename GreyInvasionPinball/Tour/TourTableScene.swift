@@ -263,6 +263,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         }
         addChild(flashers)
         addPlanetWindow()
+        kit.preload(Self.spaceClips)                       // S4: decoded while the table builds, not mid-liftoff
         addWall(points: TourTableLayout.outerWall,
                 friction: TourTableLayout.railFriction, restitution: TourTableLayout.railRestitution)
         addWall(points: TourTableLayout.leftLaneGuide)
@@ -1918,6 +1919,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         }
         launchSmoke()
         liftoffJuice()                                     // M9 r2
+        kitClip("tour_sfx_liftoff")                        // S4: ignition, roar, crackle, going away (4.2 s)
         // M6 v7b (Aaron: "the launch slower"): a slow, accelerating climb over 3 s, fading in its last second.
         let climb = SKAction.moveBy(x: 0, y: 300, duration: 3.0)
         climb.timingMode = .easeIn
@@ -2427,7 +2429,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 S3")
+        let label = SKLabelNode(text: "T6 S4")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2627,6 +2629,18 @@ final class TourTableScene: SKScene, RendererHostedScene {
         let x = Float(max(0, min(1, (speed - 80) / 1600)))
         let volume: Float = x > 0 ? (0.12 + 0.5 * x) * Float(settings.soundVolume) : 0
         kit.setRoll(volume: volume, rate: 0.75 + 0.6 * x, dt: Float(dt))
+    }
+
+    /// S4: Grand Tour's own space sounds (tools/tour_make_sfx.py), decoded once on the kit player.
+    private static let spaceClips = ["tour_sfx_liftoff"]
+
+    /// S4: one of the table's own clips, like kitSfx.
+    private func kitClip(_ name: String, gain: Float = 1, rate: Float = 1) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { return }
+        #endif
+        kit.preload(Self.spaceClips)                       // no-op once loaded
+        kit.play(clip: name, volume: Float(settings.soundVolume) * gain, rate: rate)
     }
 
     /// S1: a kit sound at the player's volume × `gain`, `rate` < 1 lower (silent for an unwatched robot, like sfx).

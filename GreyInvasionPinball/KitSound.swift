@@ -32,6 +32,9 @@ final class KitSoundPlayer {
     private var rollBuffer: AVAudioPCMBuffer?
     private var rollVolume: Float = 0
     private var rollRate: Float = 1
+    /// S4: a table's own clips (same 48 kHz mono format, e.g. Grand Tour's tour_sfx_liftoff.wav), loaded by `preload`.
+    private var clips: [String: AVAudioPCMBuffer] = [:]
+    private var format: AVAudioFormat?
 
     /// e.g. "kit 29/12 on · 14 played · 0 skipped": takes loaded / voices, engine running, counts.
     var debugStatus: String {
@@ -57,6 +60,7 @@ final class KitSoundPlayer {
             if !list.isEmpty { takes[sound] = list }
         }
         guard let format else { return }
+        self.format = format
         if let url = Bundle.main.url(forResource: "kit_ballRoll_loop", withExtension: "wav"),
            let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
@@ -111,18 +115,40 @@ final class KitSoundPlayer {
         }
     }
 
+    /// S4: decode a table's own clips (WAVs in the kit's format; others are skipped) so playing them never loads a file.
+    func preload(_ names: [String]) {
+        guard let format else { return }
+        for name in names where clips[name] == nil {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+                  let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
+                  (try? file.read(into: buffer)) != nil else { continue }
+            clips[name] = buffer
+        }
+    }
+
+    /// S4: play a preloaded clip by name (same volume / rate rules as a kit sound).
+    func play(clip name: String, volume: Float, rate: Float = 1) {
+        guard volume > 0, let buffer = clips[name] else { skipped += 1; return }
+        schedule(buffer, volume: volume, rate: rate)
+    }
+
     /// `volume` 0…1 (the settings slider × any per-call gain; 0 plays nothing); `rate` 1 = as recorded, < 1 lower and
     /// longer (0.5 … 2).
     func play(_ sound: KitSound, volume: Float, rate: Float = 1) {
-        guard volume > 0, let list = takes[sound], !voices.isEmpty else { skipped += 1; return }
+        guard volume > 0, let list = takes[sound] else { skipped += 1; return }
+        let k = nextTake[sound, default: 0] % list.count
+        nextTake[sound] = k + 1
+        schedule(list[k], volume: volume, rate: rate)
+    }
+
+    private func schedule(_ buffer: AVAudioPCMBuffer, volume: Float, rate: Float) {
+        guard !voices.isEmpty else { skipped += 1; return }
         guard engine.isRunning else {
             skipped += 1
             startEngine()
             return
         }
-        let k = nextTake[sound, default: 0] % list.count
-        nextTake[sound] = k + 1
-        let buffer = list[k]
         played += 1
         let now = CACurrentMediaTime()
         var pick = 0

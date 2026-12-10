@@ -61,7 +61,7 @@ python3 tools/rules_doc.py --check --sync  # validate links & refresh docs/rules
 Three automated labs live in Debug builds (excluded from Release builds):
 
 1. **Shot Lab** (`ShotLab.swift`) — Sweeps every flip delay on every flipper (cradle, inlane, drop, hold, post-pass) to measure exact shot timing windows, plus a `scatter` stuck-ball finder.
-2. **Play Lab** (`PlayLab.swift`) — Runs robot players at four skills (`beginner`, `intermediate`, `advanced`, `expert`, plus calibrated `custom`) through full games with real rules and 120 Hz physics. Each tier has distinct timing accuracy (`timingSigma`: `0.040 / 0.018 / 0.010 / 0.0045 s`, tunable via `Lab.sigma*`), catch/aim rates (including Intermediate cradle + inlane aiming and Expert's lit-shot-first post-pass logic), and per-skill default game caps (`480 / 600 / 900 / 1200 s`), recording drains, scores, aims, intent, objectives, 4-tier digital completion benchmarks, watchdog incidents, and 120 Hz flight-recorder dumps.
+2. **Play Lab** (`PlayLab.swift`) — Runs robot players at four skills (`beginner`, `intermediate`, `advanced`, `expert`, plus calibrated `custom`) through full games with real rules and 120 Hz physics. Each tier has distinct timing accuracy (`timingSigma`: `0.100 / 0.030 / 0.010 / 0.0045 s`, tunable via `Lab.sigma*`), catch/aim rates (including Intermediate cradle + inlane aiming and Expert's lit-shot-first post-pass logic), and per-skill default game caps (`480 / 600 / 900 / 1200 s`), recording drains, scores, aims, intent, objectives, 4-tier digital completion benchmarks, watchdog incidents, and 120 Hz flight-recorder dumps.
 3. **Rules Lab** (`RulesLab.swift`) — Fires a deterministic shot cannon and real physical inputs (`.plunge`, `.drain`, `.action`, `.nudge`) through scripted rule sequences, asserting banners, forbidden events (`.forbid`), live table state flags (`rulesLabFlags` / `.assertFlag`), score ranges, multipliers, and ball counts. Runs all scripts for a table in a single Simulator launch (`-ruleslab-script all`) with clean table resets between scripts.
 
 All three labs run **120 Hz** by default. Ask for the legacy 60 Hz pass with `HZ=60` / `HZ=both` or `-shotlab-hz` / `-playlab-hz`.
@@ -72,8 +72,8 @@ The robots are a measuring instrument, so what each skill does is written down h
 
 | Skill | Flip timing error | Catches a ball coming down | Aims | Follows the table's goals | Target time per ball |
 |---|---|---|---|---|---|
-| `beginner` | 40 ms | never | no | no | 20–60 s |
-| `intermediate` | 18 ms | 70% | 60% of the time, at a lit shot | no (the lights, not the rules) | 1–2 min |
+| `beginner` | 100 ms | never | no | no | 20–60 s |
+| `intermediate` | 30 ms | 40% | 30% of the time, at a lit shot | no (the lights, not the rules) | 1–2 min |
 | `advanced` | 10 ms | 85% | always | yes | 2–5 min |
 | `expert` | 4.5 ms | 95% | always | yes, and plans the way across | 10+ min |
 

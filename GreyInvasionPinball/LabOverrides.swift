@@ -24,8 +24,8 @@ import SwiftUI
 ///     OFF by default: Lab.deadBounce (expert) · Lab.mbTrap (expert: hold one ball while another is loose) ·
 ///                     Lab.passExplore (measure pass timings instead of playing them) · Lab.expertNudgeMulti (the
 ///                     expert nudges with two balls loose)
-///   Values: Lab.sigmaBeginner 0.040 · Lab.sigmaIntermediate 0.018 · Lab.sigmaAdvanced 0.010 · Lab.sigmaExpert 0.0045
-///     (flip timing error, seconds) · Lab.intermediateCatch 0.7 · Lab.advancedCatch 0.85 · Lab.intermediateAim 0.6 ·
+///   Values: Lab.sigmaBeginner 0.100 · Lab.sigmaIntermediate 0.030 · Lab.sigmaAdvanced 0.010 · Lab.sigmaExpert 0.0045
+///     (flip timing error, seconds) · Lab.intermediateCatch 0.4 · Lab.advancedCatch 0.85 · Lab.intermediateAim 0.3 ·
 ///     Lab.tipLead (per flipper, default 0) · Lab.feedCatchSpeed (per flipper, default 900) · Lab.cradleStill (per
 ///     flipper, default 60) · Lab.expertNudgeReach 340 · Lab.expertNudgeCooldown 1.5 (the expert's nudging, now the
 ///     advanced player's rules; the old ones were 460 and 0.6 with Lab.expertNudgeMulti=1)

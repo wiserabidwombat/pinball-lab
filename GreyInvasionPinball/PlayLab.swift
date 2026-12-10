@@ -49,10 +49,15 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     var style: PlaySkill { self == .custom ? PlayCustom.base : self }
 
     /// Timing error (seconds, one standard deviation) on every flip (all tunable via LabOverrides).
+    /// 2026-12-09 (Aaron): beginner 0.040 → 0.100 and intermediate 0.018 → 0.030, with the intermediate's catch 0.7 → 0.4
+    /// and aim 0.6 → 0.3, to bring both toward the completion bands (hook / core / mini-wizard / final wizard, median
+    /// of five tables, 60 headless games an arm): beginner 85/67/7/2 → 67/35/1/0 (band 35–50 / 5–15 / <2 / 0) and
+    /// 73 → 43 s a ball; intermediate 93/80/28/18 → 88/75/9/6 (band 80–90 / 40–60 / 10–20 / 2–5), 94 s a ball. Core
+    /// loop stayed high under every setting tried — a table question, not a robot one.
     var timingSigma: Double {
         switch self {
-        case .beginner: return Double(LabOverrides.cg("Lab.sigmaBeginner", 0.040))
-        case .intermediate: return Double(LabOverrides.cg("Lab.sigmaIntermediate", 0.018))
+        case .beginner: return Double(LabOverrides.cg("Lab.sigmaBeginner", 0.100))
+        case .intermediate: return Double(LabOverrides.cg("Lab.sigmaIntermediate", 0.030))
         case .advanced: return Double(LabOverrides.cg("Lab.sigmaAdvanced", 0.010))
         case .expert: return Double(LabOverrides.cg("Lab.sigmaExpert", 0.0045))
         case .custom: return PlayCustom.timingSigma
@@ -66,7 +71,8 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         // 2026-12-04 (Aaron: "Make intermediate catch more often"): 0.4 → 0.7, so an intermediate holds the ball often
         // enough for its aim to show. Measured at 0.4 / 0.6 / 0.7 on five tables: catches and aimed flips up about
         // 1.5–2×, time per ball unchanged. `-override "Lab.intermediateCatch=0.4"` tries another value.
-        case .intermediate: return Double(LabOverrides.cg("Lab.intermediateCatch", 0.7))
+        // 2026-12-09: back to 0.4 with the other intermediate changes (see timingSigma) — "basic trapping".
+        case .intermediate: return Double(LabOverrides.cg("Lab.intermediateCatch", 0.4))
         case .advanced: return Double(LabOverrides.cg("Lab.advancedCatch", 0.85))
         case .expert: return 0.95
         case .custom: return PlayCustom.catchChance
@@ -77,10 +83,10 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     var aims: Bool { PlayCustom.aims(for: self) ?? (style == .advanced || style == .expert) }
 
     /// 2026-11-30, intent by skill (playing with intent, step 4). Beginners don't aim. An intermediate player, holding
-    /// the ball, goes for a blinking shot ~60% of the time and otherwise just shoots; they follow the lights, not the
+    /// the ball, goes for a blinking shot ~30% of the time (60% until 2026-12-09) and otherwise just shoots; they follow the lights, not the
     /// rules. Advanced players follow the table's goals. Experts also plan the way across (feeders).
     var aimChance: Double {
-        aims ? 1 : (style == .intermediate && LabOverrides.on("Lab.intentBySkill") ? Double(LabOverrides.cg("Lab.intermediateAim", 0.6)) : 0)
+        aims ? 1 : (style == .intermediate && LabOverrides.on("Lab.intentBySkill") ? Double(LabOverrides.cg("Lab.intermediateAim", 0.3)) : 0)
     }
     var followsGoals: Bool { style == .advanced || style == .expert }
     var usesFeeders: Bool { style == .expert || (style == .advanced && !LabOverrides.on("Lab.intentBySkill")) }

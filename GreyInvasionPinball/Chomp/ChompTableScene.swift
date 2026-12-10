@@ -320,7 +320,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             guard isAttractMode != oldValue else { return }
             if isAttractMode { endVideoForNewGame() }          // M6 v16c: the menu closes the video
             physicsWorld.speed = isAttractMode ? 0 : 1
-            if isAttractMode { releaseAllControls(); kit.stopRoll() }      // M9 v1
+            if isAttractMode { releaseAllControls(); kit.stopRoll(); kit.stopLoops() }      // M9 v1 (v3: + the bed)
             #if DEBUG
             if isAttractMode { shotLab = nil }         // Menu stops the Shot Lab
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
@@ -332,6 +332,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     var isGamePaused = false {
         didSet {
             if isGamePaused { releaseNonTouchControls(); kit.stopRoll() } else { padAArmed = false }   // M9 v1
+            kit.holdLoops(isGamePaused)                         // M9 v3: the bed pauses where it is
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -353,7 +354,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M9 v2"
+    static let buildTagText = "T7 M9 v3"
     // M7 v6: with the postcard art the targets are lifeguard coral (dark = faded brick); grey box: gold / brown.
     static let bankLitColor = ChompTableLayout.postcardArt ? SKColor(red: 0.91, green: 0.39, blue: 0.29, alpha: 1)
                                                            : SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
@@ -486,6 +487,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         addCenterRamp()
         addBoat()
         kit.preload(ChompSound.clipNames)                      // M9 v1: decoded while the table builds
+        kit.preloadLoops(Self.bedLoops)                        // M9 v3
         addRightRamp()
         addPlunger()
         // addLaunchGate()   // M4 v4: no gate — the plunge comes out beside the bumper and rides the right lane up
@@ -2851,6 +2853,21 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         return f < 0.5 ? Self.shotLampGold : .white
     }
 
+    /// M9 v3: the beach bed (tools/chomp_make_bed.py, seamless 8 s loops), one layer at a time, crossfading: the busier
+    /// surf and gulls in any multiball, the gentle surf otherwise; silent after game over, in the video mode and for an
+    /// unwatched robot.
+    private static let bedLoops = ["chomp_bed_beach", "chomp_bed_multi"]
+    /// The bed's level under everything else, × the player's volume.
+    private static let bedLevel: Float = 0.22
+
+    private func updateBed(_ dt: CGFloat) {
+        if soundMuted { kit.stopLoops(); return }
+        let level = game.isGameOver || isAttractMode || video != nil ? 0 : Self.bedLevel * Float(settings.soundVolume)
+        let layer = anyMultiball ? "chomp_bed_multi" : "chomp_bed_beach"
+        for name in Self.bedLoops { kit.setLoop(name, target: name == layer ? level : 0) }
+        kit.stepLoops(dt: Float(dt))
+    }
+
     /// The robot plays silently unless watched.
     private var soundMuted: Bool {
         #if DEBUG
@@ -3140,6 +3157,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         updateReel(dt, now)
         updateBoat(now)
         updateRollSound(dt)                                    // M9 v1
+        updateBed(dt)                                          // M9 v3
         updateFin(dt, now)
         updateCameos(dt, now)                    // M5 v2
         if bankRelightPending { bankRelightPending = false; resetBank() }

@@ -6,7 +6,7 @@ import Foundation
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
 enum LabTable: String, CaseIterable, Identifiable {
-    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist
+    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return 9
         case .alive: return 10
         case .naturalist: return 11
+        case .kaiju: return 12
         }
     }
 
@@ -39,6 +40,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return "Quest & Flipper"
         case .alive: return "9 to Alive"
         case .naturalist: return "The Naturalist"
+        case .kaiju: return "Kaiju Protocol"
         }
     }
 
@@ -55,6 +57,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return "Nov 2026 · table nine"
         case .alive: return "Nov 2026 · table ten"
         case .naturalist: return "Nov 2026 · table eleven"
+        case .kaiju: return "Dec 2026 · table twelve · first Gemini-built table"
         }
     }
 
@@ -82,6 +85,8 @@ enum LabTable: String, CaseIterable, Identifiable {
             return "Goofy office zombies are climbing the tower. Solve each floor to reach the stairs and climb to the roof before the horde catches up. Being built now."
         case .naturalist:
             return "A field station where four habitats meet. Lure strange creatures out, stun them and catch them for your field journal. Being built now."
+        case .kaiju:
+            return "The first Gemini-built table. Giant monsters stomp a neon-noir harbor skyline — smash skyscrapers, fire the sweeping Railgun, charge the Reactor Magnet, and defend the city."
         }
     }
 
@@ -99,6 +104,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
         case .naturalist: return ["Four habitats", "Catch creatures", "Field journal", "In progress"]
+        case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
         }
     }
 
@@ -115,6 +121,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return Color(red: 1.0, green: 0.72, blue: 0.30)
         case .alive: return Color(red: 0.65, green: 0.79, blue: 0.34)
         case .naturalist: return Color(red: 0.56, green: 0.80, blue: 0.46)
+        case .kaiju: return Color(red: 1.0, green: 0.30, blue: 0.26)
         }
     }
 
@@ -132,6 +139,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest: return nil                     // grey box until the art milestone
         case .alive: return nil                     // grey box until the art milestone
         case .naturalist: return nil                // grey box until the art milestone
+        case .kaiju: return nil                     // grey box until the art milestone
         }
     }
 
@@ -157,6 +165,7 @@ struct PinballLabRoot: View {
         case "quest": return .quest                  // Table 09 (opens the table; no labs yet)
         case "alive": return .alive                  // Table 10 (opens the table; -playlab / -shotlab alive start the labs)
         case "naturalist": return .naturalist        // Table 11 (opens the table; no labs yet)
+        case "kaiju": return .kaiju                  // Table 12 (Kaiju Protocol)
         default: return nil
         }
         #else
@@ -189,6 +198,8 @@ struct PinballLabRoot: View {
                 NtaTableView(onExit: { playing = nil })
             case .some(.naturalist):
                 NatTableView(onExit: { playing = nil })
+            case .some(.kaiju):
+                KaijuTableView(onExit: { playing = nil })
             case .none:
                 LabHomeView { table in playing = table }
             }

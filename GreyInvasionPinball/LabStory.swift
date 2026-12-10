@@ -118,6 +118,18 @@ extension LabTable {
                 LabStat(label: "Goal", value: "Lure creatures out of four habitats, stun them and catch them for the field journal"),
                 LabStat(label: "Art", value: "Coming later: a naturalist's sketchbook in ink and watercolour"),
             ]
+        case .kaiju:
+            // T12 M5: first Gemini-built table, 3D PBR Blender hardware, Reactor Magnet, upper mini-flipper, and full Lab verification.
+            return [
+                LabStat(label: "Built with", value: "Gemini — the first Gemini-built table in Pinball Lab"),
+                LabStat(label: "Table size", value: "600 × 1300 points at real ball size (30 pt ball, VPX coil flippers + upper mini-flipper)"),
+                LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
+                LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
+                LabStat(label: "Goal", value: "Defend the skyline, defeat three Kaiju, and trigger Omega Protocol"),
+                LabStat(label: "Art", value: "3D PBR hardware rendered in Blender over a neon-noir harbor playfield, with animated jaw, towers & railgun"),
+                LabStat(label: "Sounds", value: "28 synthesized Kaiju, mecha, and mechanical effects"),
+                LabStat(label: "Testing", value: "Shot Lab (0/80 stuck), Play Lab (0 incidents), and 75/75 Rules Lab (100% rulesheet coverage)"),
+            ]
         case .alive:
             // T10 M1: the Lobby in grey box, on Neon Labyrinth's cells.
             return [
@@ -215,6 +227,16 @@ extension LabTable {
             return [
                 LabNote(title: "Four habitats, one station", detail: "A pond, a cave, a grove and the sky meet round the station cabin, each with its own lane, with the specimen scoop in the middle."),
             ]
+        case .kaiju:
+            return [
+                LabNote(title: "First Gemini-built table", detail: "Table 12 is the first Pinball Lab table designed, coded, rendered, and verified from scratch with Gemini."),
+                LabNote(title: "Destructible skyline", detail: "Three bashable skyscrapers collapse into rubble, physically opening hidden shot lanes behind them."),
+                LabNote(title: "Sweeping Railgun", detail: "A left-wall cannon sweeps a targeting laser across the skyline and Kaiju; tap Action or Flipper to fire."),
+                LabNote(title: "Jaeger Reactor Magnet", detail: "A flush center-playfield electromagnet that charges 2× Drift Sync and whips balls upward in Breach Vortex."),
+                LabNote(title: "Upper mini-flipper & Plasma Loop", detail: "A right-wall third flipper fed directly by the Mecha Ramp for cross-table Railgun and Subway combos."),
+                LabNote(title: "Hidden Subway Tunnel", detail: "Collapsing the center spire reveals a recessed subway scoop that streaks the ball straight into the Railgun."),
+                LabNote(title: "Kaiju Jaw Magnet & Hex-Shield", detail: "An upper-center electromagnetic jaw lock and a pop-up center shield post powered by the right-wall Power Grid."),
+            ]
         case .alive:
             return [
                 LabNote(title: "A tower of tables", detail: "Each floor is its own one-screen table. Solve the floor to open the stairs; a drain drops you a floor."),
@@ -291,6 +313,10 @@ extension LabTable {
         case .naturalist:
             return [
                 LabNote(title: "Feeds you can catch", detail: "Angled inlane guides slow the ball onto the flipper (about 340 pt/s instead of 620 with curved ones), so a held flipper can trap it."),
+            ]
+        case .kaiju:
+            return [
+                LabNote(title: "Interlocking toys first", detail: "Built all five physical toys in the grey box so Shot Lab and Rules Lab validate every lane and interaction before art."),
             ]
         case .alive:
             return [
@@ -456,9 +482,15 @@ struct LabThumbnail: View {
     let width: CGFloat
     let height: CGFloat
 
+    private var renderedImage: UIImage? {
+        if table == .kaiju { return KaijuArtwork.labThumbnail }
+        if let name = table.thumbnail { return UIImage(named: name) }
+        return nil
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10)
-        if let name = table.thumbnail, let image = UIImage(named: name) {
+        if let image = renderedImage {
             Image(uiImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -484,7 +516,7 @@ struct LabCreditsView: View {
         NavigationStack {
             List {
                 Section("Pinball Lab") {
-                    Text("Made by Aaron Tilley, built with Claude, in Swift, SwiftUI and SpriteKit.")
+                    Text("Made by Aaron Tilley, built with Claude and Gemini, in Swift, SwiftUI and SpriteKit.")
                     credit("App icon", "Drawn for Pinball Lab", "Original")
                     credit("Orbitron font", "Matt McInerney, The Orbitron Project Authors (Google Fonts)",
                            "SIL Open Font License 1.1")
@@ -524,6 +556,11 @@ struct LabCreditsView: View {
                            "Synthesized for this table", "Original")
                     credit("Impact Sounds (flippers, slings, targets, holes, gates)", "Kenney · kenney.nl",
                            "CC0 1.0 (public domain), edited and levelled for the table")
+                }
+                Section("Table 12 · Kaiju Protocol") {
+                    credit("First Gemini-built table", "Designed, coded, and verified with Gemini for Pinball Lab", "Original")
+                    credit("Table art and 3D hardware", "Playfield art and 3D PBR parts modelled and rendered in Blender for this table", "Original")
+                    credit("Kaiju roars, railgun, reactor magnet, and mecha audio", "Synthesized for this table", "Original")
                 }
                 Section {
                     Text("Thanks to Kenney for the free game assets.")

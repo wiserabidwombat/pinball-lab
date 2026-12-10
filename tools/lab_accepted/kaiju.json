@@ -1,0 +1,294 @@
+{
+ "table": "kaiju",
+ "date": "2026-12-09T23-22-51Z",
+ "fast": "8",
+ "seed": "12345",
+ "stuck": {
+  "drops": 80,
+  "stuck": 0,
+  "shooter_lane": 0,
+  "moving": 0,
+  "freed": 0,
+  "spots": [],
+  "file": "shotlab-kaiju-scatter-2026-12-09T23-23-05Z-p22888.json"
+ },
+ "windows": {
+  "trials": 230,
+  "shots": {
+   "left": {
+    "towerL": {
+     "trials": 1,
+     "mid": 0.2,
+     "lo": 0.2,
+     "hi": 0.2
+    },
+    "towerC": {
+     "trials": 56,
+     "mid": 0.35,
+     "lo": 0.217,
+     "hi": 0.458
+    },
+    "kaijuCore": {
+     "trials": 6,
+     "mid": 0.25,
+     "lo": 0.225,
+     "hi": 0.258
+    },
+    "towerR": {
+     "trials": 7,
+     "mid": 0.475,
+     "lo": 0.467,
+     "hi": 0.483
+    },
+    "mechaRamp": {
+     "trials": 3,
+     "mid": 0.5,
+     "lo": 0.5,
+     "hi": 0.508
+    },
+    "airstrikeOrbit": {
+     "trials": 6,
+     "mid": 0.542,
+     "lo": 0.533,
+     "hi": 0.55
+    },
+    "grid2": {
+     "trials": 2,
+     "mid": 0.558,
+     "lo": 0.558,
+     "hi": 0.558
+    },
+    "grid1": {
+     "trials": 2,
+     "mid": 0.567,
+     "lo": 0.567,
+     "hi": 0.567
+    },
+    "grid0": {
+     "trials": 3,
+     "mid": 0.575,
+     "lo": 0.575,
+     "hi": 0.575
+    }
+   },
+   "right": {
+    "towerC": {
+     "trials": 55,
+     "mid": 0.35,
+     "lo": 0.217,
+     "hi": 0.458
+    },
+    "kaijuCore": {
+     "trials": 5,
+     "mid": 0.25,
+     "lo": 0.225,
+     "hi": 0.258
+    },
+    "towerR": {
+     "trials": 2,
+     "mid": 0.242,
+     "lo": 0.242,
+     "hi": 0.242
+    },
+    "towerL": {
+     "trials": 6,
+     "mid": 0.475,
+     "lo": 0.467,
+     "hi": 0.483
+    },
+    "subwayRamp": {
+     "trials": 4,
+     "mid": 0.504,
+     "lo": 0.5,
+     "hi": 0.508
+    },
+    "harborOrbit": {
+     "trials": 10,
+     "mid": 0.542,
+     "lo": 0.525,
+     "hi": 0.558
+    },
+    "railgunLoaded": {
+     "trials": 4,
+     "mid": 0.571,
+     "lo": 0.567,
+     "hi": 0.575
+    }
+   }
+  },
+  "drains": {
+   "left": 10,
+   "right": 10
+  },
+  "file": "shotlab-kaiju-2026-12-09T23-23-13Z-p22996.json"
+ },
+ "play": {
+  "games": 8,
+  "drains_per_min": 2.22,
+  "lo": 1.8,
+  "hi": 2.64,
+  "skills": {
+   "beginner": {
+    "games": 2,
+    "drains_per_min": 2.67,
+    "lo": 0.93,
+    "hi": 4.42,
+    "seconds_per_ball": 34,
+    "verdict": "in range",
+    "median_score": 2673000.0
+   },
+   "intermediate": {
+    "games": 2,
+    "drains_per_min": 2.11,
+    "lo": 1.04,
+    "hi": 3.18,
+    "seconds_per_ball": 71,
+    "verdict": "in range",
+    "median_score": 17002750.0
+   },
+   "advanced": {
+    "games": 2,
+    "drains_per_min": 1.88,
+    "lo": 1.23,
+    "hi": 2.53,
+    "seconds_per_ball": 170,
+    "verdict": "in range",
+    "median_score": 65715500.0
+   },
+   "expert": {
+    "games": 2,
+    "drains_per_min": 2.46,
+    "lo": 1.78,
+    "hi": 3.13,
+    "seconds_per_ball": 207,
+    "verdict": "cap too low to tell (a ball can show at most ~400 s; raise CAP)",
+    "median_score": 53942750.0
+   }
+  },
+  "incidents": [],
+  "objectives": [
+   "skillShot",
+   "towerCollapse",
+   "railgunFire",
+   "hexShieldUp",
+   "evacuationMB",
+   "kaiju1",
+   "kaiju2",
+   "mechaMB",
+   "kaiju3",
+   "omegaProtocol",
+   "citySaved",
+   "jackpot",
+   "superJackpot",
+   "combo",
+   "extraBall",
+   "kickback",
+   "ballSaved"
+  ],
+  "reached": [
+   "ballSaved",
+   "citySaved",
+   "combo",
+   "evacuationMB",
+   "extraBall",
+   "hexShieldUp",
+   "jackpot",
+   "kaiju1",
+   "kaiju2",
+   "kaiju3",
+   "kickback",
+   "mechaMB",
+   "omegaProtocol",
+   "railgunFire",
+   "skillShot",
+   "superJackpot",
+   "towerCollapse"
+  ],
+  "unreached": [],
+  "aims": {
+   "harborOrbit": [
+    15,
+    14
+   ],
+   "kaijuCore": [
+    130,
+    86
+   ],
+   "subwayRamp": [
+    20,
+    15
+   ],
+   "mechaRamp": [
+    14,
+    3
+   ],
+   "airstrikeOrbit": [
+    2,
+    2
+   ]
+  },
+  "intent": {
+   "goal": 180,
+   "ignored": 1
+  },
+  "flags": [],
+  "file": "playlab-kaiju-2026-12-09T23-23-16Z-p23124.json"
+ },
+ "rules": {
+  "script": "all",
+  "pass": 75,
+  "fail": 0,
+  "done": true,
+  "scripts": {
+   "calibrate": {
+    "pass": 14,
+    "fail": 0
+   },
+   "evacuationMultiball": {
+    "pass": 6,
+    "fail": 0
+   },
+   "hexShieldAndRebuild": {
+    "pass": 7,
+    "fail": 0
+   },
+   "kaijuBattleTrackA": {
+    "pass": 10,
+    "fail": 0
+   },
+   "mechaDeployment": {
+    "pass": 5,
+    "fail": 0
+   },
+   "omegaProtocol": {
+    "pass": 9,
+    "fail": 0
+   },
+   "savesBonusAndTilt": {
+    "pass": 9,
+    "fail": 0
+   },
+   "skillShotAndDef": {
+    "pass": 7,
+    "fail": 0
+   },
+   "towersAndSubway": {
+    "pass": 8,
+    "fail": 0
+   }
+  },
+  "failures": []
+ },
+ "rules_doc": {
+  "total": 14,
+  "covered": 14,
+  "passing": 14,
+  "untested": 0,
+  "pct": 100.0,
+  "broken_refs": [],
+  "dup_ids": [],
+  "missing_sections": []
+ },
+ "table_name": "Kaiju",
+ "minutes": 1.1
+}

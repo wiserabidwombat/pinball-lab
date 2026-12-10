@@ -34,8 +34,8 @@ SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 # sessions may be running other tables' labs at the same time.
 SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight",
          "grandtour": "grand-tour", "quest": "quest---flipper"}
-ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest")
-RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon"}
+ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest", "kaiju")
+RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon", "kaiju"}
 
 
 # ---------------------------------------------------------------- running the labs

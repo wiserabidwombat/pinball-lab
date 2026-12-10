@@ -23,6 +23,12 @@ SHALLOW = (0x7C, 0xC7, 0xB8)
 INK, CORAL, SUN, CREAM, WOOD = (0x22, 0x34, 0x4A), (0xE8, 0x64, 0x4B), (0xF6, 0xB9, 0x3B), (0xFB, 0xF3, 0xE1), (0xC9, 0x8E, 0x5A)
 
 
+# ChompTableLayout.shotLampSpots (centre) — keep in step with the Swift table.
+SHOT_LAMPS = {"leftLoop": (108, 835), "waveRamp": (174, 905), "centerRamp": (262, 955), "boat": (350, 962),
+              "reel": (466, 952), "rightRamp": (526, 905), "harpoonGate": (86, 790), "fishPhone": (128, 618)}
+BEACH_SHOTS = {"leftLoop", "waveRamp", "centerRamp", "reel", "rightRamp"}
+
+
 def rgb(c, a=1.0):
     return (c[0] / 255, c[1] / 255, c[2] / 255, a)
 
@@ -93,6 +99,15 @@ def main():
         c.set_source_rgba(*rgb(col)); c.rectangle(-70 + i * 20, -26, 20, 52); c.fill()
     c.set_source_rgba(*rgb(INK)); c.set_line_width(2); c.rectangle(-70, -26, 140, 52); c.stroke()
     c.restore()
+    # M7 v3: the shot-lamp inserts (mirror of ChompTableLayout.shotLampSpots; tourist dots as in addShotLamps)
+    for name, (x, y) in SHOT_LAMPS.items():
+        c.set_source_rgba(*rgb(CREAM)); c.arc(x + 1, y, 15, 0, 2 * math.pi); c.fill_preserve()
+        c.set_source_rgba(*rgb(INK)); c.set_line_width(2); c.stroke()
+        if name in BEACH_SHOTS:
+            c.set_source_rgba(*rgb(CREAM))
+            c.new_sub_path(); c.arc(x - 11, y - 20, 8, math.pi / 2, 3 * math.pi / 2); c.arc(x + 11, y - 20, 8, -math.pi / 2, math.pi / 2)
+            c.close_path(); c.fill_preserve()
+            c.set_source_rgba(*rgb(INK)); c.set_line_width(1.6); c.stroke()
     c.restore()
 
     # the playfield's frame

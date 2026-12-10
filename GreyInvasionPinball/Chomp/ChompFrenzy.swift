@@ -32,6 +32,7 @@ final class ChompFrenzy {
     private(set) var total = 0                     // this frenzy
     private var base = startBase
     private var hitsThisRound = 0
+    var debugHits: Int { hitsThisRound }                    // M6 v22 (Rules Lab)
 
     var setsNeeded: Int { frenzies == 0 ? Self.firstSets : Self.nextSets + Self.setsStep * (frenzies - 1) }
     var value: Int { base }

@@ -295,6 +295,7 @@ final class ChompFishPhone {
 
     #if DEBUG
     func debugPick(_ a: Award) { collected.remove(a); award = a }
+    func debugCollectAllBut(_ a: Award) { collected = Set(Award.allCases.filter { $0 != a }); award = a }   // M6 v22
     func debugStartNight() -> [Effect] { lit = true; armed = true; award = .nightSearch; return collect() }
     #endif
 }

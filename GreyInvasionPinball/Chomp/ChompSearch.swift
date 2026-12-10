@@ -152,4 +152,9 @@ final class ChompSearch {
             return "\(Self.title) · \(ChompCameos.millions(total))"
         }
     }
+
+    #if DEBUG
+    /// M6 v22 (Rules Lab): straight to the shark phase (as after five fin jackpots).
+    func debugToShark() { phase = .shark; reachedSharkPhase = true; sharkLeft = Self.sharkSeconds }
+    #endif
 }

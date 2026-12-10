@@ -195,7 +195,7 @@ final class ChompCameos {
             return fx
         }
         if k == .pondAttack, lit[.harpoonGate] != nil, now - reelAt > 6 { lit[.harpoonGate] = nil }
-        if k == .nightSwim, phase == 2, now - roveAt >= 1.5 {            // the two roving blue shots move along
+        if k == .nightSwim, phase == 2, !debugHoldRove, now - roveAt >= 1.5 {            // the two roving blue shots move along
             roveAt = now
             rove = (rove + 1) % ChompShot.beach.count
             lightRoving()
@@ -437,7 +437,17 @@ final class ChompCameos {
     #if DEBUG
     /// The Rules Lab: all five cameos played and the challenges open (as after the festival).
     func debugOpenChallenges() { for k in Kind.allCases { played.insert(k) }; festivalLit = true; openChallenges() }
+    /// M6 v22: the running cameo's next lit shot (final first), Night Swim's roving shots held still, Scars' value.
+    var debugNextShot: ChompShot? {
+        guard active != nil else { return nil }
+        for l in [Lamp.final, .blueFast, .blue] {
+            if let s = ChompShot.allCases.first(where: { lit[$0] == l }) { return s }
+        }
+        return nil
+    }
+    var debugScarValue: Int { scarValue }
     #endif
+    var debugHoldRove = false                                         // M6 v22 (Rules Lab only)
 
     /// The scene starts the fin window on its own clock once the fin is up.
     func startJackpotWindow(now: TimeInterval) {

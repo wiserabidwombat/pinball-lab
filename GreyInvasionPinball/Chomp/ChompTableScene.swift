@@ -130,6 +130,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private var rulesHold = false                       // it holds both flippers up (the parked balls' cradles)
     private var rulesHuntPick: ChompHunts.Shark?       // M6 v21: the Rules Lab's answer on the shark card
     private var rulesKeepChumming = false               // M5 v16: the next lit center ramp answers KEEP CHUMMING
+    private var rulesJunkKeep = false                   // M6 v22: the Rules Lab keeps the junk instead of selling
+    private var rulesSkillPeakHigh = false              // M6 v22: the next armed skill shot "bounced high" first
     private var rulesArmSkill: String?        // M6 v8: the skill-shot arm waits for the cannon (a loose ball used it up)
     #endif
     private var lastSpinSound: TimeInterval = 0
@@ -344,7 +346,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     /// Orange = anything one-way (the skill's grey-box colours).
     static let oneWayColor = SKColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1)
     /// The build tag shown on screen (one place: the live readout used to carry its own stale copy, "T7 M2 v15").
-    static let buildTagText = "T7 M6 v21"
+    static let buildTagText = "T7 M6 v22"
     static let bankLitColor = SKColor(red: 1.0, green: 0.84, blue: 0.36, alpha: 1)
     static let bankDarkColor = SKColor(red: 0.35, green: 0.30, blue: 0.16, alpha: 1)
     static let lampOnColor = SKColor(red: 0.45, green: 1.0, blue: 0.55, alpha: 1)
@@ -1258,7 +1260,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                     game.junkOffer = [sell, keep]
                     isGamePaused = true
                 } else {
-                    sellJunk(true, sell: sell, keep: keep)
+                    sellJunk(!rulesJunkKeep, sell: sell, keep: keep)   // M6 v22: the Rules Lab can keep
                 }
             }
         }
@@ -1814,6 +1816,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             return
         }
         if name == "waveRamp", !anyMultiball, !exclusive, !nudge.tilted { applyShack(shack.waveRamp()) }   // M6 v12
+        let junkLitBefore = game.beachJunkLit                   // M6 v22: a shack junk award isn't collected by its own shot
         if name == "rightRamp", shack.lit, !anyMultiball, !exclusive, !nudge.tilted,
            kevin.lamp(.rightRamp) == .off, cameos.lamp(.rightRamp) == .off {               // M6 v12: Salty's Shack
             let lightsHunt = hunts.canLight
@@ -1822,7 +1825,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         if name == "rightRamp", !anyMultiball, !exclusive, !nudge.tilted,
            kevin.lamp(.rightRamp) == .off, cameos.lamp(.rightRamp) == .off {               // M6 v5: Beach Junk (v5b: not over Kevin / a cameo)
-            let jfx = junk.rightRamp(lit: game.beachJunkLit, knots: knots.knots)
+            let jfx = junk.rightRamp(lit: min(game.beachJunkLit, junkLitBefore), knots: knots.knots)
             applyJunk(jfx)
             if jfx.contains(where: { if case .sellOffer = $0 { return true }; return false }) { return }   // the card takes the shot
         }
@@ -2673,6 +2676,10 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         celebration.newGame()                      // M5 v17
         knots.newGame()                            // M6 v1
         combos.newGame()                           // M6 v20
+        #if DEBUG
+        rulesHuntPick = nil; rulesJunkKeep = false; rulesSkillPeakHigh = false   // M6 v22: one script's answers don't leak
+        cameos.debugHoldRove = false; kevin.debugHoldArrows = false
+        #endif
         hunts.newGame()                            // M6 v2
         junk.newGame()                             // M6 v5
         fish.newGame()                             // M6 v6
@@ -4494,11 +4501,188 @@ extension ChompTableScene {
                        .act("check:comboBonus1750K"), .expect("CHECK comboBonus1750K OK"),
                        // too slow: more than 5 s between steps
                        .shot("reel"), .expect("event:reel"), .wait(5.5), .shot("harpoonGate"), .shot("buoy"), .forbid("PHOTO OP", 2)]
+        // M6 v22: CAMEOS — each of the five from its start shot to the fin jackpot (or a backup), boosts, a time-out.
+        let next10: [RulesStep] = Array(repeating: .shot("cameoNext"), count: 10)
+        s["cameoSkinny"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("leftLoop"), .expect("SKINNY DIP PANIC"),
+                            .act("cameoHoldRove")] + next10
+            + [.act("check:cameoJackpotLit"), .expect("CHECK cameoJackpotLit OK"), .shot("fin"), .expect("CAMEO JACKPOT")]
+        s["cameoFlamingo"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("waveRamp"), .expect("FLAMINGO FLOAT STAMPEDE")]
+            + next10 + next10
+            + [.act("check:cameoJackpotLit"), .expect("CHECK cameoJackpotLit OK"),
+               .wait(17), .expect("FIN MISSED · BACKUP AT THE BOAT"), .shot("boat"), .expect("BACKUP JACKPOT")]
+        s["cameoScars"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("centerRamp"), .expect("SCAR COMPARISON NIGHT"),
+                           .shot("sharkTower0"), .act("check:scars3750K"), .expect("CHECK scars3750K OK")] + next10
+            + [.act("check:cameoJackpotLit"), .expect("CHECK cameoJackpotLit OK"),
+               .act("expireBallSave"), .drain, .expect("BACKUP AT THE BOAT")]
+        s["cameoPond"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("reel"), .expect("KIDDIE POOL INCIDENT"),
+                          .shot("waveRamp"), .shot("reel"), .expect("REEL AWARD 2.1M"),
+                          .shot("harpoonGate"), .expect("HARPOONED · 2.1M"),
+                          .shot("reel"), .shot("reel"), .expect("KIDDIE POOL INCIDENT DONE")]
+        s["cameoRaft"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("rightRamp"), .expect("POOL NOODLE RAFT"),
+                          // (wave ramp to raise the fin: a 2nd right ramp would open the rival shark card instead)
+                          .shot("waveRamp"), .shot("centerRamp"), .shot("fin"), .expect("FIN AWARD 10M"),
+                          .shot("waveRamp"), .shot("harpoonGate"), .shot("fin"), .expect("FIN AWARD 28M"),
+                          .shot("waveRamp"), .shot("leftLoop"), .shot("fin"), .expect("FIN AWARD 27M"),
+                          .expect("POOL NOODLE RAFT DONE")]
+        s["cameoBoostTime"] = [.wait(0.4), .shot("boat"), .expect("CAMEO LIT"), .shot("centerRamp"), .expect("SCAR COMPARISON NIGHT"),
+                               .shot("boat"), .expect("BOOST · +15 SECONDS"), .shot("boat"), .expect("BOOST · 5M + BEACH JUNK"),
+                               .shot("boat"), .expect("BOOST · 2X SCORING"),
+                               .wait(62), .expect("SCAR COMPARISON NIGHT · TIME")]
+        // M6 v22: KEVIN MULTIBALL 1–3 in full, and a later (ready barrel) flamingo.
+        let red3: [RulesStep] = [.shot("kevinRed"), .shot("kevinRed"), .shot("kevinRed")]
+        s["kmb1Full"] = [.wait(0.4), .act("kmb1"), .shot("centerRamp"), .expect("REEL HIM IN-ISH!"), .wait(2.5)]
+            + red3 + [.expect("JACKPOT LIT"), .shot("kevinRed"), .expect("JACKPOT 2X"), .shot("kevinRed"), .expect("JACKPOT 3X"),
+                      .shot("kevinRed"), .expect("JACKPOT 3X"), .shot("kevinJackpot"), .expect("KEVIN JACKPOT 1")]
+            + red3 + [.shot("kevinJackpot"), .expect("KEVIN JACKPOT 2")] + red3 + [.shot("kevinJackpot"), .expect("KEVIN JACKPOT 3")]
+            + red3 + [.shot("kevinJackpot"), .expect("KEVIN JACKPOT 4")]
+            + red3 + [.shot("kevinJackpot"), .expect("REEL HIM IN-ISH! COMPLETE")]
+            + [.shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .expect("ADD-A-BALL"),
+               .act("mbToOne"), .expect("REEL HIM IN-ISH! OVER"), .act("check:kevinLevel2"), .expect("CHECK kevinLevel2 OK")]
+        s["kmb2Full"] = [.wait(0.4), .act("kmb2"), .shot("centerRamp"), .expect("THE CHASE"), .wait(2.5),
+                         .act("kevinSwitches:25"), .expect("JACKPOTS LIT"),
+                         .shot("kevinJackpot"), .expect("CHASE JACKPOT"), .shot("kevinJackpot"), .shot("kevinJackpot"),
+                         .shot("kevinJackpot"), .shot("kevinJackpot"), .expect("THE CHASE (IS ON, SORT OF) COMPLETE"),
+                         .act("kevinSwitches:90"), .expect("BOAT SUPER JACKPOT LIT"),
+                         .shot("boat"), .expect("SUPER JACKPOT · 20M"), .wait(11), .expect("SUPER JACKPOT OVER")]
+        s["kmb3Full"] = [.wait(0.4), .act("kmb3"), .shot("centerRamp"), .expect("DOG CRATE DIVE"), .wait(2.5),
+                         .shot("kevinRed"), .expect("BOAT JACKPOT ·"), .shot("boat"), .expect("BOAT JACKPOT 1 ·"),
+                         .wait(31), .expect("BOAT JACKPOT TIMED OUT · AGAIN"),
+                         .shot("boat"), .expect("BOAT JACKPOT 2 ·"), .shot("boat"), .expect("FIN SUPER LIT"),
+                         .shot("fin"), .expect("DOG CRATE DIVE COMPLETE · FIN SUPER JACKPOT · 50M"),
+                         .shot("fin"), .expect("FIN SUPER JACKPOT · 100M")]
+        s["kevinBarrel"] = [.wait(0.4), .act("kevinLevel2"), .act("kevinHoldArrows"),
+                            .shot("chumBucket"), .shot("chumBucket"), .expect("STINK LINE · CHASE THE RED ARROWS"),
+                            .shot("kevinRed"), .act("check:kevinLine1"), .expect("CHECK kevinLine1 OK"),
+                            .shot("chumBucket"), .shot("chumBucket"), .expect("READY FLAMINGO AT THE FISH PHONE"),
+                            .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .expect("FLAMINGO READY"),
+                            .shot("leftLoop"), .expect("FIN UP · HIT IT"), .shot("fin"), .expect("FLAMINGO 1/2")]
+        // M6 v22: TOURIST TAXI in full — the shark eats one, a 1X/2X/3X run at one beach, chasing the shark off, the bank
+        // spotting it, add-a-ball, all 15 → the boat → fin supers that rise, the supers' time-out → victory combos.
+        let taxiAll: [RulesStep] = Array(repeating: .shot("taxiAny"), count: 16)
+        s["taxiFull"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(3),
+                         .wait(9), .expect("TOURIST EATEN AT THE"),
+                         .shot("taxiWhite"), .expect("TAXI JACKPOT 1X"),
+                         .shot("taxiShark"), .expect("SHARK CHASED OFF"),
+                         .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .expect("SHARK CHASED OFF"),
+                         .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                         .shot("chumBucket"), .expect("ADD-A-BALL")]
+            + taxiAll + [.act("check:taxiBoat"), .expect("CHECK taxiBoat OK"),
+                         .shot("boat"), .expect("SUPER JACKPOTS · HIT THE FIN"),
+                         .shot("fin"), .expect("TAXI SUPER JACKPOT · 10M"), .shot("fin"), .expect("TAXI SUPER JACKPOT · 12M"),
+                         .wait(31), .expect("SUPER JACKPOTS OVER"), .expect("VICTORY")]
+        // M6 v22: MISSING SUNSCREEN in full — orange arrows (multiplier, add-a-ball), the bucket and the tower set light the
+        // fin, five fin jackpots, five shark jackpots → complete → victory; then the shark phase timing out and a drain-out.
+        s["searchFull"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("search"), .expect("MISSING SUNSCREEN"), .wait(3),
+                           .shot("leftLoop"), .expect("SHARK MULTIPLIER 2X"), .shot("waveRamp"), .shot("centerRamp"), .shot("reel"),
+                           .shot("rightRamp"), .expect("ADD-A-BALL"),
+                           .shot("chumBucket"), .expect("CHUM IN · FIN LIT"), .shot("fin"), .expect("FIN JACKPOT 1 · 5M"),
+                           .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"), .expect("SHARK TOWER · FIN LIT"),
+                           .shot("fin"), .expect("FIN JACKPOT 2 · 7M"),
+                           .shot("chumBucket"), .shot("fin"), .shot("chumBucket"), .shot("fin"),
+                           .shot("chumBucket"), .shot("fin"), .expect("SHARK SPOTTED · SHOOT THE BOAT"),
+                           .shot("boat"), .expect("SHARK JACKPOT 1"), .shot("boat"), .shot("boat"), .shot("boat"),
+                           .shot("boat"), .expect("MISSING SUNSCREEN COMPLETE"), .expect("VICTORY")]
+        s["searchTimeout"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("search"), .expect("MISSING SUNSCREEN"), .wait(3),
+                              .act("searchToShark"), .wait(61), .expect("THE SHARK GOT AWAY"),
+                              .act("mbToOne"), .expect("MISSING SUNSCREEN OVER"), .expect("VICTORY")]
+        // M6 v22: the choice — the 2nd wave plays the other multiball (both played after two waves)
+        s["choiceAlternate"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("allBeaches"), .wait(4),
+                                .act("mbToOne"), .wait(2), .act("allBeaches"), .wait(4),
+                                .act("check:bothPlayed"), .expect("CHECK bothPlayed OK")]
+        // M6 v22: victory combos chaining; the wizard failing and relighting; the celebration's Search perk and massive super
+        s["victoryChain"] = [.wait(0.4), .shot("centerRamp"), .wait(1.6), .act("victory"), .expect("VICTORY"),
+                             .shot("leftLoop"), .expect("VICTORY JACKPOT"), .shot("waveRamp"), .expect("VICTORY COMBO 2")]
+        s["wizardFail"] = [.act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .shot("centerRamp"), .expect("SAY CHEESE, KEVIN! ·"),
+                           .wait(61), .expect("KEVIN GOT AWAY"),
+                           .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                           .expect("SAY CHEESE, KEVIN! RELIT")]
+        s["celebrationPerks"] = [.markScore, .act("searchPlayed"), .act("celebration"), .expect("JACKPOTS STAY LIT"), .wait(6),
+                                 .shot("leftLoop"), .expect("CELEBRATION JACKPOT"), .shot("leftLoop"), .expect("CELEBRATION JACKPOT")]
+        s["celebrationMassive"] = [.markScore, .act("celebration"), .expect("SUPER CELEBRATION"), .wait(6),
+                                   .shot("leftLoop"), .shot("waveRamp"), .shot("centerRamp"), .shot("reel"), .shot("rightRamp"),
+                                   .expect("MASSIVE SUPER JACKPOT LIT"), .shot("boat"), .expect("MASSIVE SUPER JACKPOT ·")]
+        // M6 v22 batch 4: skill shot refusals; Beach Junk pieces, darts, keep; Fish Phone awards and Night Search; the
+        // shack's awards; the smack's harpoon relight; quickshot miss; frenzy rounds; festival worn out / reopen; video; tube.
+        s["skillRefusals"] = [.act("armSkill1"), .act("skillPeakHigh"), .shot("bumper"), .forbid("SKILL SHOT 1", 1.5),
+                              .act("armSkill1"), .shot("centerRamp"), .shot("bumper"), .forbid("SKILL SHOT", 1.5),
+                              .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1 · 5M"),
+                              .act("check:saveBonus5"), .expect("CHECK saveBonus5 OK")]
+        // (each collect names its piece first: the Rules Lab's held flippers can cycle the flashing piece)
+        s["junkPieces"] = [.wait(0.4), .act("junkLit7"), .act("junkFlash:binoculars"), .shot("rightRamp"), .expect("BIRD-WATCHING BINOCULARS"),
+                           .shot("sharkTower0"), .act("check:twoTourists"), .expect("CHECK twoTourists OK"),
+                           .act("junkFlash:snorkel"), .shot("rightRamp"), .expect("SNORKEL"), .act("expireBallSave"), .drain, .expect("BALL SAVED"), .wait(1.5),
+                           .act("junkFlash:tracker"), .shot("rightRamp"), .expect("FITNESS TRACKER"),
+                           .shot("chumBucket"), .act("check:kevinLine1"), .expect("CHECK kevinLine1 OK"),
+                           .act("junkFlash:noodle"), .shot("rightRamp"), .expect("POOL NOODLE"),
+                           .act("junkFlash:crate"), .shot("rightRamp"), .expect("DOG CRATE"),
+                           .shot("fin"), .expect("DOG CRATE · BALL SAVE ARMED"),
+                           .act("expireBallSave"), .drain, .expect("DOG CRATE SAVE"), .wait(1.5),
+                           .act("kmb1"), .shot("centerRamp"), .expect("REEL HIM IN-ISH!"), .wait(2.5),
+                           .act("mbToOne"), .expect("POOL NOODLE · ONE MORE BALL")]
+        s["junkDarts"] = [.wait(0.4), .act("junkLit7"), .act("junkFlash:darts"), .shot("rightRamp"), .expect("LAWN DARTS"),
+                          .shot("rightRamp"), .expect("BOUNTY · MAKO-MOTO"), .shot("waveRamp"), .expect("RAMPS 1")]
+        s["junkKeep"] = [.wait(0.4), .act("junkLit7"), .act("junkAll"), .act("junkKeep"), .shot("rightRamp"),
+                         .expect("KEEPING THE JUNK · 15M")]
+        s["fishAwards"] = [.wait(0.4), .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .expect("FISH PHONE LIT"),
+                           .shot("bumper"), .expect("FISH PHONE ·"),
+                           .shot("miniLane"), .expect("HIT A FLASHING TARGET"), .shot("centerRamp"), .expect("FISH PHONE CANCELLED"),
+                           .shot("miniLane"), .expect("HIT A FLASHING TARGET"),
+                           .act("fishPick:buoys"), .shot("fishPhone1"), .expect("SUPER BUOYS · SLINGS FROM 100K"),
+                           .shot("slingL"), .expect("event:sling"),        // parked at once, so nothing else breaks the chain
+                           .shot("slingL"), .expect("SUPER BUOYS · 2X"),
+                           .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .shot("fishPhone0"), .expect("FISH PHONE LIT"),
+                           .shot("miniLane"), .expect("HIT A FLASHING TARGET"),
+                           .act("fishPick:cast"), .shot("fishPhone1"), .expect("CAST 'N' CATCH · CENTER & RIGHT RAMPS"),
+                           .wait(2), .shot("centerRamp"), .expect("CAST 'N' CATCH · CENTER RAMP ·"),
+                           .act("fishAllButNight"), .act("fishNight"), .expect("ALL FIVE · SUPER CAST 'N' CATCH LIT"), .wait(3),
+                           .shot("leftLoop"), .shot("waveRamp"), .shot("centerRamp"), .shot("reel"), .expect("BEACH JUNK LIT"),
+                           .shot("rightRamp"), .shot("leftLoop"), .shot("waveRamp"), .shot("centerRamp"),
+                           .expect("SHARK SUPER JACKPOTS · THE BOAT"),
+                           .shot("boat"), .expect("NIGHT SEARCH SUPER JACKPOT")]
+        let shackVisit: (String, String, String?) -> [RulesStep] = { pick, title, check in
+            [.shot("waveRamp"), .expect("SALTY'S SHACK LIT"), .act("shackPick:" + pick), .shot("rightRamp"), .expect(title)]
+                + (check.map { [.act("check:" + $0), .expect("CHECK \($0) OK")] } ?? [])
+        }
+        s["shackAwards"] = [.wait(0.4), .shot("waveRamp"), .expect("SALTY'S SHACK LIT"), .shot("rightRamp"), .expect("RIVAL SHARK LIT")]
+            // (the knot before the 4th wave ramp: four wave ramps spell SALT and light the knot school themselves)
+            + shackVisit("tourists", "TOURISTS ON THE BEACH", nil) + shackVisit("knot", "· KNOT SCHOOL LIT", "knotLit")
+            + shackVisit("fishPhone", "· FISH PHONE LIT", "fishLit")
+            + shackVisit("junk", "· BEACH JUNK LIT", "junkLit") + shackVisit("maxQuickshot", "QUICKSHOT 7X", "quick7")
+            + shackVisit("tube", "· INNER TUBE LIT", "tubeLit")
+            + shackVisit("bonus5M", "+5M BONUS", "bonus5M") + shackVisit("bonusX", "+1X BONUS", "bonusX1")
+            + shackVisit("points5M", "THERAPY · 5M", nil)
+        s["smackRelight"] = [.wait(0.4), .act("smackPerm2"), .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),
+                             .expect("FLIP-FLOP SMACK 4X LIT"), .shot("leftInlane"), .expect("SMACK 4X · NEXT SHOT"),
+                             .shot("centerRamp"), .expect("FLIP-FLOP SMACK 4X"), .shot("harpoonGate"), .expect("FLIP-FLOP SMACK RELIT")]
+        s["quickMiss"] = [.shot("miniLane"), .expect("QUICKSHOT LIT"), .shot("harpoonGate"), .expect("QUICKSHOT · HIT THE FIN"),
+                          .wait(7), .expect("QUICKSHOT MISSED · BACK TO 1X")]
+        s["frenzyMore"] = [.shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"), .expect("FEEDING FRENZY 1/2"),
+                           .wait(1), .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"), .expect("FEEDING FRENZY!"),
+                           .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"), .shot("sharkTower0"),
+                           .act("check:frenzyRound1"), .expect("CHECK frenzyRound1 OK"),
+                           .wait(21), .expect("FEEDING FRENZY OVER"),
+                           .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"), .expect("FEEDING FRENZY 1/5")]
+        s["festivalMore"] = [.act("festivalQualify"), .shot("centerRamp"), .expect("SANDCASTLE FESTIVAL FIREWORKS · KEEP"),
+                             .shot("leftLoop"), .shot("leftLoop"), .shot("leftLoop"), .shot("leftLoop"), .expect("WORN OUT"),
+                             .shot("waveRamp"), .expect("FIREWORK"),                     // another beach: the loop counts again
+                             .wait(23), .expect("CLOSED"),
+                             .act("festivalFireworks24"), .shot("fishPhone0"), .expect("FESTIVAL SUPER JACKPOT LIT"),
+                             .shot("boat"), .expect("REOPENED")]
+        s["videoAward"] = [.wait(0.4), .act("videoEnd"),
+                           .expect("REVENGE OF KEVIN · VIDEO 1234"), .expect("EXTRA BALL"),
+                           .act("check:extraBallEarned"), .expect("CHECK extraBallEarned OK")]
+        s["tubeSaves"] = [.wait(0.4), .shot("buoy"), .shot("buoy"), .expect("INNER TUBE LIT"),
+                          .act("outlaneDeep"), .action, .expect("INNER TUBE SAVE"),                  // the first save's grace
+                          .act("check:tubeWindow05"), .expect("CHECK tubeWindow05 OK"), .wait(2.5),
+                          .shot("buoy"), .shot("buoy"), .expect("INNER TUBE LIT"), .wait(2.5),
+                          .act("outlaneDeep"), .action, .forbid("INNER TUBE SAVE", 1),               // later: too deep
+                          .wait(2.5), .act("outlaneTrigger"), .action, .expect("INNER TUBE SAVE")]
         // M6 v21: no combos in a multiball
         s["combosMultiball"] = [.act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
                                 .shot("leftLoop"), .shot("rightRamp"), .shot("centerRamp"), .forbid("GRANDMA", 2)]
         // M6 v21: the other three sharks' tasks; Thrash gets away and is hunted again (half the tasks)
-        s["huntThrash"] = [.act("huntPick:thrash"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
+        // (Hank caught first, so the revisit's bounty — × captured, one less than a first try's — is told apart: 10M, not 20M)
+        s["huntThrash"] = [.act("hankCaptured"), .act("huntPick:thrash"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
                            .shot("rightRamp"), .expect("BOUNTY · THRASH"),
                            .shot("waveRamp"), .shot("centerRamp"), .shot("waveRamp"), .shot("centerRamp"),
                            .shot("waveRamp"), .shot("centerRamp"), .expect("RAMPS DONE"),
@@ -4507,7 +4691,19 @@ extension ChompTableScene {
                            .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
                            .expect("THRASH FOUND"), .shot("reel"), .expect("REEL IN THRASH!"), .wait(3),
                            .act("mbToOne"), .expect("THRASH GOT AWAY"),
-                           .shot("rightRamp"), .expect("BOUNTY · THRASH (AGAIN)")]
+                           .shot("rightRamp"), .expect("BOUNTY · THRASH (AGAIN)"),
+                           // v22: the revisit to the capture — no first-try reward this time
+                           .shot("waveRamp"), .shot("centerRamp"), .shot("waveRamp"), .shot("centerRamp"),
+                           .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),
+                           .shot("boat"), .shot("boat"), .shot("boat"),
+                           .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),   // (FOUND can come early: extra shots)
+                           .shot("reel"), .expect("REEL IN THRASH!"), .wait(3),
+                           .shot("waveRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"),
+                           .shot("centerRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"),
+                           .shot("rightRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"),
+                           .shot("leftLoop"), .expect("SHARK! LIT"), .shot("boat"), .expect("FINAL SHOT"),
+                           .shot("reel"), .expect("HOOKED"), .shot("boat"), .expect("THRASH CAPTURED · BOUNTY 10M"),
+                           .act("check:smackNone"), .expect("CHECK smackNone OK")]
         s["huntHank"] = [.act("huntPick:hank"), .shot("rightRamp"), .expect("RIVAL SHARK LIT"),
                          .shot("rightRamp"), .expect("BOUNTY · HANK HAMMERHEAD"), .act("huntSpins"),
                          .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"),
@@ -4543,6 +4739,7 @@ extension ChompTableScene {
                          .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
                          .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
                          .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN ·"),
+                         .shot("sharkTower0"), .expect("TOURIST AT THE CENTER RAMP"),   // v22: the full beaches' last tourist waits
                          .shot("beachLit"), .expect("BEACH CLOSED ·"),
                          .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN ·"),
                          .wait(21), .expect("MAYOR MELTDOWN OVER"),
@@ -4570,7 +4767,8 @@ extension ChompTableScene {
                      .shot("rightRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"),        // it regains 2 %/s
                      .shot("leftLoop"), .expect("SHARK! LIT"), .shot("boat"), .expect("FINAL SHOT"),
                      .shot("reel"), .expect("HOOKED"), .shot("boat"), .expect("MAKO-MOTO CAPTURED · BOUNTY"),
-                     .expect("CELEBRATION MULTIBALL"), .shot("waveRamp"), .expect("CELEBRATION JACKPOT")]
+                     .expect("CELEBRATION MULTIBALL"), .shot("waveRamp"), .expect("CELEBRATION JACKPOT"),
+                     .act("check:junkLit"), .expect("CHECK junkLit OK")]   // v22: a first-try Mako lights Beach Junk
         s["chumming"] = [.act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .act("keepChumming"),
                          .shot("centerRamp"), .expect("KEEP CHUMMING"),
                          .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
@@ -4654,6 +4852,23 @@ extension ChompTableScene {
         case "knotNext":
             guard let n = knots.nextTarget else { return nil }
             return rulesCannon(n)
+        case "kevinRed", "kevinJackpot":                            // M6 v22: Kevin's lit red / jackpot shot
+            guard let n = kevin.debugShot(name == "kevinRed" ? .red : .jackpot) else { return nil }
+            return rulesCannon(n == .fishPhone ? "fishPhone1" : n.rawValue)
+        case "taxiAny", "taxiWhite":                                // M6 v22: TOURIST TAXI's shark (any) or a white shot
+            guard rescue.active, rescue.phase == .rescue else { return nil }
+            let open = ChompShot.beach.filter { (rescue.waiting[$0] ?? 0) > 0 }
+            let pick = name == "taxiAny" ? (rescue.sharkShot.flatMap { open.contains($0) ? $0 : nil } ?? open.first)
+                                         : open.first { $0 != rescue.sharkShot }
+            return pick.flatMap { rulesCannon($0.rawValue) }
+        case "slingL":                                              // M6 v22: onto the left sling's face
+            return (CGPoint(x: 200, y: 420), CGVector(dx: -500, dy: -450))
+        case "taxiShark":
+            guard let s = rescue.sharkShot, (rescue.waiting[s] ?? 0) > 0 else { return nil }
+            return rulesCannon(s.rawValue)
+        case "cameoNext":                                           // M6 v22: the running cameo's next lit shot
+            guard let n = cameos.debugNextShot else { return nil }
+            return rulesCannon(n == .fishPhone ? "fishPhone1" : n.rawValue)
         case "fin":
             guard let f = fin else { return nil }
             return (CGPoint(x: f.position.x, y: f.position.y - 70), CGVector(dx: 0, dy: 1500))
@@ -4754,7 +4969,10 @@ extension ChompTableScene: RulesLabHost {
         return "wanted \(String(describing: wizard.finWanted)), fin at (\(Int(fp.x)), \(Int(fp.y))), balls \(near.joined(separator: " "))"
     }
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? { rulesCannon(name) }
-    func rulesLabShouldSkipShot(_ name: String) -> Bool { name == "knotNext" && knots.nextTarget == nil }
+    func rulesLabShouldSkipShot(_ name: String) -> Bool {
+        (name == "knotNext" && knots.nextTarget == nil) || (name == "cameoNext" && cameos.debugNextShot == nil)   // M6 v22
+            || (name == "taxiAny" && !(rescue.active && rescue.phase == .rescue))
+    }
     func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
         let ball = balls.first(where: { !isOnPlunger($0) }) ?? balls.first
         if let arm = rulesArmSkill {                                      // M6 v8: arm now — nothing can use it up first
@@ -4762,6 +4980,7 @@ extension ChompTableScene: RulesLabHost {
             launchedAt = gameTime; skillShotLive = true
             if arm == "armSkill1" { skillPeakY = 0 }
             if arm == "armSkill3" { skillTarget = 1 }
+            if rulesSkillPeakHigh { rulesSkillPeakHigh = false; skillPeakY = 900 }   // M6 v22
         }
         rulesPlaceBall(replacing: ball, at: point, velocity: velocity)
         return true
@@ -4778,6 +4997,25 @@ extension ChompTableScene: RulesLabHost {
         case "lockBoost1": return game.lockBoost == 1
         case "boostKept": return (beaches.boost[.waveRamp] ?? 0) > 0
         case "boostCleared": return beaches.boost.isEmpty
+        case "cameoJackpotLit": return cameos.jackpotUntil != nil
+        case "kevinLine1": return kevin.debugLineCount == 1
+        case "kevinLevel2": return kevin.level == 2
+        case "taxiBoat": return rescue.phase == .boat
+        case "bothPlayed": return rescuePlayed && searchPlayed
+        case "twoTourists": return beaches.lit.values.reduce(0, +) == 2
+        case "junkLit": return game.beachJunkLit >= 1
+        case "fishLit": return fish.lit
+        case "quick7": return quick.mult == 7
+        case "knotLit": return knots.lit || knots.running   // (the right ramp's wire can roll the lit inlane at once)
+        case "tubeLit": return kickbackLit
+        case "bonus5M": return game.ballBonus >= 5_000_000
+        case "bonusX1": return game.ballBonusX >= 1
+        case "extraBallEarned": return game.extraBallsEarned >= 1
+        case "saveBonus5": return ballSaveBonus == 5
+        case "tubeWindow05": return abs(innerTubeArmSeconds - 0.5) < 0.001
+        case "smackNone": return game.smackBonus == 0
+        case "frenzyRound1": return frenzy.debugHits == 1
+        case "scars3750K": return cameos.debugScarValue == 3_750_000
         default: return nil
         }
     }
@@ -4817,6 +5055,32 @@ extension ChompTableScene: RulesLabHost {
             let n = String(a.dropFirst(9))
             rulesHuntPick = ChompHunts.Shark.allCases.first { "\($0)" == n }
         case "hankCaptured": hunts.debugCapture(.hank)
+        case "cameoHoldRove": cameos.debugHoldRove = true
+        case "kevinHoldArrows": kevin.debugHoldArrows = true
+        case "kevinLevel2": kevin.debugLevelIdle(2)
+        case "searchToShark": search.debugToShark()
+        // M6 v22: batch 4
+        case "junkKeep": rulesJunkKeep = true
+        case "junkAll": junk.debugFindAll()
+        case _ where a.hasPrefix("junkFlash:"):                     // the piece the next right ramp collects
+            let n = String(a.dropFirst(10))
+            if let p = ChompJunk.Piece.allCases.first(where: { "\($0)" == n }) { junk.debugFlash(p) }
+        case "skillPeakHigh": rulesSkillPeakHigh = true
+        case "smackPerm2": game.smackBonus = 2
+        case "videoEnd":                                   // start and end at once (the Rules Lab waits out a running video)
+            startVideo(); video?.debugEnd(score: 1234, extraBall: true)
+        case "fishAllButNight": fish.debugCollectAllBut(.nightSearch)
+        case "fishPick:buoys": fish.debugPick(.superBuoys)
+        case "fishPick:cast": fish.debugPick(.castCatch)
+        case _ where a.hasPrefix("shackPick:"):
+            let n = String(a.dropFirst(10))
+            shack.debugPick = ChompShack.Award.allCases.first { "\($0)" == n }
+        case "outlaneDeep", "outlaneTrigger":                      // a ball falling down the left outlane
+            if let b = balls.first {
+                rulesPlaceBall(replacing: b, at: CGPoint(x: 40, y: a == "outlaneDeep" ? 150 : 220), velocity: CGVector(dx: 0, dy: -150))
+            }
+        case _ where a.hasPrefix("kevinSwitches:"):                 // The Chase counts every switch: n at once
+            for _ in 0..<(Int(a.dropFirst(14)) ?? 0) { applyKevin(kevin.switchHit()) }
         case "huntStatus": rulesLog("HUNT " + (hunts.statusText() ?? "-"))
         case "hankPick": if hunts.flipperPicksFish { applyFish(fish.flipperPick()) }   // the left flipper's pick (Hank)
         case "mbToOne":                                     // the multiball drains to one ball, no save

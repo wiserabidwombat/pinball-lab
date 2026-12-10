@@ -12,6 +12,11 @@ import SpriteKit
 final class ChompVideo: SKNode {
     struct Result { let videoScore: Int; let award: Int; let extraBall: Bool }
 
+    #if DEBUG
+    /// M6 v22 (Rules Lab): end on the next step with this score (and the extra ball caught or not).
+    func debugEnd(score s: Int, extraBall e: Bool) { score = s; extraBallCaught = e; timeLeft = 0 }
+    #endif
+
     static let seconds: TimeInterval = 30
     static let doubleAfter = 5_000
     static let awardPerPoint = 3_000

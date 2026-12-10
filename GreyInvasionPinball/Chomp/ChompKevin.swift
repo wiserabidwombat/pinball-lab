@@ -160,7 +160,7 @@ final class ChompKevin {
             }
             return []
         }
-        guard stage == .line, now - arrowAt >= Self.arrowStepSeconds else { return [] }
+        guard stage == .line, !debugHoldArrows, now - arrowAt >= Self.arrowStepSeconds else { return [] }
         arrowAt = now
         if level == 2 {
             arrows = arrows.compactMap { $0 + 1 < ChompShot.beach.count ? $0 + 1 : nil }
@@ -331,7 +331,12 @@ final class ChompKevin {
         lineCount = 0; startCount = 0; arrows = []
         stage = .ready
     }
+    /// M6 v22 (Rules Lab): level `l` with nothing played yet; the first shot with this lamp; the line's count.
+    func debugLevelIdle(_ l: Int) { guard stage != .multiball else { return }; level = l; flamingos = 0; stage = .idle; startCount = 0; lineCount = 0 }
+    func debugShot(_ lamp: Lamp) -> ChompShot? { ChompShot.allCases.first { self.lamp($0) == lamp } }
+    var debugLineCount: Int { lineCount }
     #endif
+    var debugHoldArrows = false                                    // M6 v22 (Rules Lab only)
 
     /// The scene: one ball (or none) left in play. The next multiball needs one more flamingo.
     func multiballEnded() -> [Effect] {

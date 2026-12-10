@@ -49,9 +49,12 @@ final class ChompShack {
         guard lit else { return [] }
         lit = false
         visits += 1
-        let a: Award = huntCanLight ? .lightHunt : (free.filter { $0 != .lightHunt }.randomElement() ?? .points5M)
+        var a: Award = huntCanLight ? .lightHunt : (free.filter { $0 != .lightHunt }.randomElement() ?? .points5M)
+        if !huntCanLight, let p = debugPick, free.contains(p) { a = p }   // M6 v22: the Rules Lab's pick
+        debugPick = nil
         return [.score(a == .points5M ? 5_000_000 : 0, "SALTY'S BAIT, TACKLE & THERAPY · \(a.title)"), .award(a)]
     }
 
     func statusText() -> String? { lit ? "SALTY'S SHACK LIT · RIGHT RAMP" : nil }
+    var debugPick: Award?                                           // M6 v22 (Rules Lab only)
 }

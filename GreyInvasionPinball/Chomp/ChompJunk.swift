@@ -186,5 +186,6 @@ final class ChompJunk {
 
     #if DEBUG
     func debugFindAll() { for p in Piece.allCases { found.insert(p) } }
+    func debugFlash(_ p: Piece) { flashing = p }                                // M6 v22
     #endif
 }

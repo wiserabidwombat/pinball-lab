@@ -79,6 +79,24 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         }
     }
 
+    /// 2026-12-10 (`Lab.feedSight`): how often they cradle a feed they see coming down the inlane (on top of the catch
+    /// roll). A feed that isn't cradled is flipped at, as before. Expert 0.3, advanced and intermediate 0 (Aaron,
+    /// 2026-12-10): seeing feeds early and cradling all of them took the stronger robots far past the completion
+    /// bands. Median of five tables, 60 headless games an arm, hook / core / mini-wizard / final wizard:
+    ///   expert    before 100/92/75/64 · 0.3 → 100/95/78/77 · 0.6 → 100/100/91/91 · 1.0 → 100/100/86/86 (band 99+/95+/75–85/40–65)
+    ///   advanced  before 100/85/52/46 · 0 → 100/88/62/54 · 0.3 → 100/95/75/71 · 1.0 → 100/98/82/78 (band 95+/80–90/40–60/15–25)
+    /// The expert's final wizard stays above its band at 0.3 because Grey Invasion (82%) and Cthulhu (98%) are finished
+    /// almost every game by a player who holds the ball — a finding for those tables, not tuned away here.
+    /// `Lab.feedCradleExpert=1` plays a table's feed loops at full strength (Grand Tour's Saturn ↔ Moon).
+    var feedCradleChance: Double {
+        switch style {
+        case .expert: return Double(LabOverrides.cg("Lab.feedCradleExpert", 0.3))
+        case .advanced: return Double(LabOverrides.cg("Lab.feedCradleAdvanced", 0))
+        case .intermediate: return Double(LabOverrides.cg("Lab.feedCradleIntermediate", 0))
+        default: return 1
+        }
+    }
+
     /// Whether they aim at what the table wants (otherwise a random shot from that flipper).
     var aims: Bool { PlayCustom.aims(for: self) ?? (style == .advanced || style == .expert) }
 
@@ -522,6 +540,19 @@ final class PlayRobot {
     }
 
     /// Round 9c: a feed still coming down the inlane toward this flipper (above the pivot on the inlane side).
+    /// 2026-12-10 (`Lab.feedSight`): a ball still out in the inlane that is a feed for this flipper — on the inlane side
+    /// of the pivot, above it, coming down toward the tip, within 130 pt and under 1200 pt/s (the first-sight test
+    /// itself). `tracked`: a feed already chosen for is followed until it reaches the ordinary zone.
+    private func feedInSight(_ b: PlayRobotView.Ball, _ f: PlayRobotFlipper, tracked: Bool) -> Bool {
+        guard b.isUpper == f.upper, !b.isHeld, !b.onPlunger else { return false }
+        let inlaneSide = f.pointsLeft ? b.position.x > f.pivot.x + 4 : b.position.x < f.pivot.x - 4
+        guard inlaneSide, b.position.y > f.pivot.y + 8, b.position.y < f.pivot.y + 140, b.velocity.dy < 0 else { return false }
+        guard hypot(b.position.x - f.pivot.x, b.position.y - f.pivot.y) < 130 else { return false }
+        if tracked { return true }
+        let towardTip = f.pointsLeft ? b.velocity.dx < 0 : b.velocity.dx > 0
+        return towardTip && hypot(b.velocity.dx, b.velocity.dy) < 1200
+    }
+
     private func feedComing(_ b: PlayRobotView.Ball, _ f: PlayRobotFlipper) -> Bool {
         let inlaneSide = f.pointsLeft ? b.position.x > f.pivot.x : b.position.x < f.pivot.x
         return b.isUpper == f.upper && !b.isHeld && inlaneSide && abs(b.position.x - f.pivot.x) < 140
@@ -697,7 +728,16 @@ final class PlayRobot {
         }
         for (i, f) in flippers.enumerated() where isFree(modes[i]) {
             if now < holdUntil[i] { pressed[i] = true; continue }
-            let approaching = free.filter { inZone($0, f, height: 140) && $0.velocity.dy < 80 }
+            // 2026-12-10: the zone starts only a ball and a half outside the pivot, so a ball rolling in along the
+            // inlane was first seen ~40 pt from the pivot (70–86% of feeds on Grand Tour and Grey Invasion) — inside the
+            // 55 pt a raise needs, so most feeds were flipped at blind instead of cradled. The robot now also looks
+            // up the inlane (`feedInSight`), so first sight comes while the feed is still on its way: expert raises on
+            // feeds 13 → 84% on Grand Tour, 8 → 83% on Grey Invasion, ~95% of raises cradled; from Saturn on Grand Tour,
+            // Saturn visited 2 → 24 of 24 games. How often each skill cradles such a feed is `feedCradleChance`.
+            // `-override "Lab.feedSight=0"` is the old view.
+            let farSight = !f.upper && LabOverrides.on("Lab.feedSight")
+            let approaching = free.filter { (inZone($0, f, height: 140) || (farSight && feedInSight($0, f, tracked: inlaneTarget[i] != nil)))
+                                            && $0.velocity.dy < 80 }
             guard let b = approaching.min(by: { $0.position.y < $1.position.y }) else {
                 trigger[i] = nil
                 decidedCatch[i] = nil
@@ -753,7 +793,10 @@ final class PlayRobot {
                 let calm = lowerFree.count == 1 || skill.playsTwoBalls || skill.trapsInMultiball
                 let feedSpeed = hypot(b.velocity.dx, b.velocity.dy)
                 let couldCatch = canStart(i) && skill.catchChance > 0 && calm
+                // A feed seen out in the inlane (Lab.feedSight) is cradled at the skill's own rate.
+                let seenFar = farSight && !inZone(b, f, height: 140)
                 let catchRoll = couldCatch && Double.random(in: 0..<1, using: &rng) < skill.catchChance
+                    && (!seenFar || Double.random(in: 0..<1, using: &rng) < skill.feedCradleChance)
                 let sight = { (branch: Double) -> [Double] in
                     [Double(along), Double(feedSpeed), branch, couldCatch ? 1 : 0, catchRoll ? 1 : 0, Double(i)]
                 }

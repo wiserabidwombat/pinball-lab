@@ -17,7 +17,7 @@ import SwiftUI
 /// The Play Lab robots (PlayLab.swift; updated 2026-12-08 — keep this list in step with the code):
 ///   Switches (1 = on, 0 = off; read with `LabOverrides.on`):
 ///     ON by default:  Lab.nudge (advanced + expert) · Lab.goals (follow the table's goals) · Lab.feeder (expert: shoot
-///                     the shot that returns to the other flipper) · Lab.intentBySkill · Lab.twoBall (expert:
+///                     the shot that returns to the other flipper) · Lab.intentBySkill · Lab.feedSight (see inlane feeds coming) · Lab.twoBall (expert:
 ///                     a second flipper catches and aims in multiball; Lab.twoBallAdvanced=1 adds the advanced robot) · Lab.riskPick (prefer the lit shot
 ///                     that drains least) · Lab.postPass (expert, only where a flipper has a measured passDelay;
 ///                     =1 forces the old guessed ladder)
@@ -27,7 +27,8 @@ import SwiftUI
 ///   Values: Lab.sigmaBeginner 0.100 · Lab.sigmaIntermediate 0.030 · Lab.sigmaAdvanced 0.010 · Lab.sigmaExpert 0.0045
 ///     (flip timing error, seconds) · Lab.intermediateCatch 0.4 · Lab.advancedCatch 0.85 · Lab.intermediateAim 0.3 ·
 ///     Lab.tipLead (per flipper, default 0) · Lab.feedCatchSpeed (per flipper, default 900) · Lab.cradleStill (per
-///     flipper, default 60) · Lab.expertNudgeReach 340 · Lab.expertNudgeCooldown 1.5 (the expert's nudging, now the
+///     flipper, default 60) · Lab.feedCradleExpert 0.3 · Lab.feedCradleAdvanced 0 · Lab.feedCradleIntermediate 0 (share of
+///     inlane feeds seen early that are cradled) · Lab.expertNudgeReach 340 · Lab.expertNudgeCooldown 1.5 (the expert's nudging, now the
 ///     advanced player's rules; the old ones were 460 and 0.6 with Lab.expertNudgeMulti=1)
 /// Table what-ifs: Cth.kickbackStart (1) · Cth.elderSign (10) · Nl.coreInnerGap (110) — and others next to their code.
 /// A name nobody reads is ignored silently, but it still appears in the recorded overrides, so check the spelling.

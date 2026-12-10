@@ -85,6 +85,7 @@ The robots are a measuring instrument, so what each skill does is written down h
 - **Feeders.** When the wanted shot belongs to the other flipper, the expert shoots whichever of its own shots most
   often brings the ball back there. Those return rates are measured from real robot games by
   `tools/playlab_returns.py`, which writes `PlayLabReturns.swift`.
+- **Inlane feeds.** The aiming robots see a ball coming down an inlane while it is still on its way (`Lab.feedSight`); the expert cradles 30% of those and shoots from the cradle, the others flip at them (`Lab.feedCradleExpert` / `Advanced` / `Intermediate`; `=1` plays a table's feed loops at full strength).
 - **Two-ball play.** In multiball a second flipper may catch and aim while the first holds its ball (expert only; measured 2026-12-08, it cost the advanced robot points on Grey Invasion). `Lab.twoBallAdvanced=1` gives it to the advanced robot for a test.
 - **Completion benchmarks** are what the skill tiers are calibrated to: the share of games that reach a table's
   primary hook, core loop, mini-wizard and final wizard (bands in `playlab_report.py`: `DIGITAL_TARGETS`, and each
@@ -99,7 +100,7 @@ Switches and values (pass with `OVERRIDE="…"` / `-override "…"`; `LabOverrid
 
 | On by default | Off by default | Values |
 |---|---|---|
-| `Lab.nudge`, `Lab.goals`, `Lab.feeder`, `Lab.intentBySkill`, `Lab.twoBall`, `Lab.riskPick`, `Lab.postPass` (only where a flipper has a measured pass timing) | `Lab.deadBounce`, `Lab.mbTrap`, `Lab.passExplore`, `Lab.expertNudgeMulti` | `Lab.sigmaBeginner` / `Intermediate` / `Advanced` / `Expert`, `Lab.intermediateCatch`, `Lab.advancedCatch`, `Lab.intermediateAim`, `Lab.tipLead`, `Lab.feedCatchSpeed`, `Lab.cradleStill`, `Lab.expertNudgeReach`, `Lab.expertNudgeCooldown` |
+| `Lab.nudge`, `Lab.goals`, `Lab.feeder`, `Lab.intentBySkill`, `Lab.feedSight`, `Lab.twoBall`, `Lab.riskPick`, `Lab.postPass` (only where a flipper has a measured pass timing) | `Lab.deadBounce`, `Lab.mbTrap`, `Lab.passExplore`, `Lab.expertNudgeMulti` | `Lab.sigmaBeginner` / `Intermediate` / `Advanced` / `Expert`, `Lab.intermediateCatch`, `Lab.advancedCatch`, `Lab.intermediateAim`, `Lab.tipLead`, `Lab.feedCatchSpeed`, `Lab.cradleStill`, `Lab.expertNudgeReach`, `Lab.expertNudgeCooldown`, `Lab.feedCradleExpert` / `Advanced` / `Intermediate` |
 
 A change to any of these moves the baselines: re-run the sweep and re-accept the health references afterwards.
 Robot scores vary a great deal from game to game — an A/B needs about 12–24 games per arm before a difference in

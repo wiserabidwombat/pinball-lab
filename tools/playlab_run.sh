@@ -147,6 +147,15 @@ while kill -0 "$WATCH" 2>/dev/null; do
       echo "▶ STOPPED: the hard cap of $(( BUDGET / 60 )) min — terminating it (finished games are in the report)"
     fi
     STALLED=1
+    # 2026-12-10: before ending a stalled run, record what the app was doing (5 s of call stacks) — a game that stops
+    # advancing leaves no report line and no flight dump, so this is the only evidence. Read the main thread's stack.
+    if [ -n "$IDLE" ]; then
+      APP_PID=$(pgrep -f "$UDID.*GreyInvasionPinball.app/GreyInvasionPinball" | head -1 || true)
+      if [ -n "$APP_PID" ]; then
+        STALL_FILE="ShotLab/stall-$TABLE-$(date -u +%Y-%m-%dT%H-%M-%SZ).txt"
+        sample "$APP_PID" 5 -file "$STALL_FILE" >/dev/null 2>&1 && echo "▶ Stall sample: $STALL_FILE" || true
+      fi
+    fi
     xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
     sleep 5
     kill "$WATCH" 2>/dev/null || true

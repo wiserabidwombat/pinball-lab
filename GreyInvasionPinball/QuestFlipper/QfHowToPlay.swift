@@ -1,0 +1,229 @@
+import SwiftUI
+import UIKit
+
+/// Table 09's How to Play (T9 M4 v1): Grand Tour's How to Play screen with the Haunted Forest's map and rules. Opens
+/// from the menu and the pause card. A numbered map of the table (qf_howto_map.jpg: a Top-Down capture of the game with
+/// `-questPose map`), then the Treant, the Forest Gate, the Lantern Witch, the other monsters, the scoops and your HP.
+/// Each goal picture (qf_goal_<name>.jpg) comes from tools/qf_howto_goals.py over a `-questPose <name>` capture. Every
+/// number here comes from QfTableLayout / QfRunState / QfGameState / QfTableScene; update this screen if a rule changes.
+struct QfHowToPlayView: View {
+    let onClose: () -> Void
+
+    private static let amber = QfTableView.accent                              // lantern light (headings)
+    private static let wisp = Color(red: 0.50, green: 0.89, blue: 1.0)          // map badges, tips
+
+    /// A numbered spot on the map: world position (QfForestLayout points) and what it is.
+    private struct Spot: Identifiable {
+        let id: Int
+        let at: CGPoint
+        let name: String
+        let what: String
+    }
+
+    private static let spots: [Spot] = [
+        Spot(id: 1, at: CGPoint(x: 300, y: 214), name: "Flippers",
+             what: "Touch the left or right half of the screen."),
+        Spot(id: 2, at: CGPoint(x: 602, y: 150), name: "Plunger",
+             what: "Pull down in the bottom-right corner and let go."),
+        Spot(id: 3, at: CGPoint(x: 300, y: 1050), name: "The Treant",
+             what: "Three bark targets guard its trunk (500 each, 1,000 for all three). Break them, then hit the trunk to fell it."),
+        Spot(id: 4, at: CGPoint(x: 432, y: 900), name: "Old Road",
+             what: "The ramp through the forest (3,000). Its wire brings the ball back to the right inlane. Once the Treant falls, it leads out through the Forest Gate."),
+        Spot(id: 5, at: CGPoint(x: 520, y: 1185), name: "Forest Gate",
+             what: "The way out. It blinks when it's open."),
+        Spot(id: 6, at: CGPoint(x: 70, y: 655), name: "Old Well",
+             what: "A scoop on the left wall (2,000). It searches the well, then sends the ball under the table to the left inlane."),
+        Spot(id: 7, at: CGPoint(x: 191, y: 905), name: "Hollow Log",
+             what: "A scoop (2,000) that drops the ball back to your left flipper."),
+        Spot(id: 8, at: CGPoint(x: 46, y: 1000), name: "Graveyard",
+             what: "The left lane and round the top of the table: 100 a spin through the spinner, 3,000 for the orbit."),
+        Spot(id: 9, at: CGPoint(x: 548, y: 712), name: "East Lantern",
+             what: "A target on the right wall (500), facing the left flipper. The Witch hides in it."),
+        Spot(id: 10, at: CGPoint(x: 300, y: 1250), name: "Witch's Glade",
+             what: "Three wisps drift here. The upper flipper on the forest's top shoots up into it."),
+        Spot(id: 11, at: CGPoint(x: 305, y: 738), name: "Ghost haunts",
+             what: "A ghost fades in at one of these two spots between the shots, and can only be hit while it's solid."),
+        Spot(id: 12, at: CGPoint(x: 454, y: 474), name: "Roots",
+             what: "Rise on the right slingshot during the Treant fight."),
+    ]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+                .onTapGesture(perform: onClose)
+            VStack(spacing: 0) {
+                HStack {
+                    Text("How to Play")
+                        .font(.orbitron(24, .black))
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .accessibilityLabel("Close")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 10)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        intro
+                        section("THE TABLE") {
+                            tableMap
+                            ForEach(Self.spots) { spot in
+                                HStack(alignment: .top, spacing: 10) {
+                                    badge(spot.id)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(spot.name).font(.orbitron(14, .bold))
+                                        para(spot.what)
+                                    }
+                                }
+                            }
+                        }
+                        section("THE TREANT") {
+                            step(1, "Break the bark", "Hit all three bark targets in front of the Treant's trunk. If you don't fell it within 20 seconds, the bark grows back.")
+                            picture("qf_goal_bark", "The three bark targets (1) guard the trunk. Shoot up the middle from either flipper.")
+                            step(2, "Fell the Treant", "With the bark broken, hit the trunk. It has 60 HP, and a hard, fast shot deals about 15. Felling it pays 25,000 and 25 gold. While you fight it, roots rise on the right slingshot.")
+                            picture("qf_goal_trunk", "Bark broken: hit the trunk (1). The roots (2) grab a slow ball for a second; hit them hard to knock them back for 8 seconds.")
+                            step(3, "Leave the forest", "The Treant's fall opens the Forest Gate. Make the Old Road and the ball rides out through the gate: the visit ends, and you keep your HP and gold.")
+                            picture("qf_goal_gate", "The gate is open: shoot the Old Road (1), and the ball rides into the Forest Gate (2).")
+                        }
+                        section("THE LANTERN WITCH") {
+                            para("A moment after the Treant falls, the Lantern Witch rises. She's optional: the gate is already open, so you can leave, or stay and fight her for 50 gold.")
+                            step(1, "Find her lantern", "She hides in one of three lanterns: the Old Well, the Treant's stump and the East Lantern. Hit her lantern to hurt her. An empty one tells you where she is. She moves every 8 seconds, and right after every hit.")
+                            step(2, "Sink the gravestone", "A gravestone rises in the middle of the table and blocks the way to the stump. Three hits sink it for 10 seconds.")
+                            step(3, "Banish her", "She has 60 HP. A catch in the Old Well while she's there deals 20. Banishing her pays 50,000 and 50 gold, and a new Treant grows.")
+                            picture("qf_goal_witch", "Here she's on the stump (2). Her other lanterns are the Old Well (1) and the East Lantern (3). Sink the gravestone (4) to open the way to the stump.")
+                        }
+                        section("MORE MONSTERS") {
+                            step(1, "Wisps", "Three wisps drift round the Witch's Glade. One hit each: 500 and 5 gold. They drift back 12 seconds later.")
+                            picture("qf_goal_glade", "While any wisp is alive, a launch (1) drops onto the diverter and rolls to the upper flipper (2). Flip it up into the glade at the wisps (3).")
+                            step(2, "Ghosts", "A ghost fades in at one of its two haunts for 5 seconds (20 HP, 10 gold). Now and then a second ghost drifts across the lower table: the ball passes through it, and a touch while it's solid hurts it half as much again (15 HP, 10 gold).")
+                            picture("qf_goal_ghosts", "The ghost at its haunt (1), solid for a few seconds. The drifting ghost (2) crosses the table; roll the ball through it.")
+                        }
+                        section("SEARCHING THE FOREST") {
+                            picture("qf_goal_scoops", "The Old Well (1) sends the ball to the left inlane; the Hollow Log (2) drops it to your left flipper. The Graveyard (3) is the left lane and the orbit round the top.")
+                            tip("Old Well and Hollow Log", "2,000 each. They hold the ball a second, then let it go.")
+                            tip("Graveyard", "100 a spin through the spinner, 3,000 for the orbit round the top.")
+                        }
+                        section("YOUR HP") {
+                            tip("Drains", "A drained ball costs 5 HP, and you start with 30: six balls. The number turns red when one more drain would end the visit. At 0 HP the forest takes you.")
+                            tip("Damage", "Every hit on a monster deals damage from the ball's speed: hit hard.")
+                            tip("Gold", "Monsters drop gold: 5 a wisp, 10 a ghost, 25 for the Treant and 50 for the Witch.")
+                            tip("Nudge", "Flick a finger up, left or right to nudge the table. Too many and you get a warning, then a tilt: the flippers go dead until the next ball.")
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: 420)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 24)
+        }
+    }
+
+    // MARK: - Pieces
+
+    private var intro: some View {
+        para("A visit to the Haunted Forest. You're a Knight with 30 HP, and every drained ball costs HP. Break the Treant's bark and fell it to open the Forest Gate, then escape up the Old Road with your gold, or stay and fight the Lantern Witch for more.")
+    }
+
+    /// The whole table (qf_howto_map.jpg) with a numbered badge on each part. The picture covers `mapWorld`, in world
+    /// points (tools/qf_howto_goals.py crops it there).
+    static let mapWorld = CGRect(x: -10, y: 20, width: 660, height: 1330)
+
+    private var tableMap: some View {
+        let world = Self.mapWorld
+        return Group {
+            if let art = UIImage(named: "qf_howto_map.jpg") {
+                Image(uiImage: art)
+                    .resizable()
+                    .aspectRatio(world.width / world.height, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geo in
+                            ForEach(Self.spots) { spot in
+                                badge(spot.id)
+                                    .position(x: (spot.at.x - world.minX) / world.width * geo.size.width,
+                                              y: (world.maxY - spot.at.y) / world.height * geo.size.height)
+                            }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// A goal picture (tools/qf_howto_goals.py: the game posed in the Simulator with `-questPose`, the shots drawn on
+    /// in gold) with a caption under it. Skipped if the image is missing.
+    @ViewBuilder
+    private func picture(_ name: String, _ caption: String) -> some View {
+        if let art = UIImage(named: name + ".jpg") {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(uiImage: art)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 460)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Self.amber.opacity(0.5), lineWidth: 1))
+                Text(caption)
+                    .font(.system(.footnote).italic())
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.orbitron(15, .bold))
+                .tracking(2)
+                .foregroundStyle(Self.amber)
+            content()
+        }
+    }
+
+    private func para(_ text: String) -> some View {
+        Text(text)
+            .font(.system(.subheadline))
+            .foregroundStyle(.white.opacity(0.85))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func badge(_ number: Int) -> some View {
+        Text("\(number)")
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .foregroundStyle(.black)
+            .frame(width: 20, height: 20)
+            .background(Self.wisp, in: Circle())
+            .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1))
+    }
+
+    private func step(_ number: Int, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(number)")
+                .font(.orbitron(13, .black))
+                .foregroundStyle(.black)
+                .frame(width: 24, height: 24)
+                .background(Self.amber, in: RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.orbitron(14, .bold))
+                para(text)
+            }
+        }
+    }
+
+    private func tip(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.orbitron(13, .bold)).foregroundStyle(Self.wisp)
+            para(text)
+        }
+    }
+}

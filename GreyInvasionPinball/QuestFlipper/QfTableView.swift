@@ -1,6 +1,6 @@
 // Pinball Lab Table 09 (Quest & Flipper): the table's screen, from Neon Labyrinth's (CHOMP!'s) with the "Qf" prefix.
 // T9 M1 v1: menu, LED strip with the run's HP and the score, the plunger hint, pause (with the camera button) and game
-// over cards, "‹ Tables". How to Play and the labs come later.
+// over cards, "‹ Tables". T9 M4 v1: How to Play (menu and pause card; QfHowToPlay.swift).
 import SwiftUI
 import SpriteKit
 import Foundation
@@ -13,11 +13,19 @@ struct QfTableView: View {
     @State private var scene: QfTableScene
     @State private var screen: Screen = .menu
     @State private var isPaused = false
+    @State private var showHowTo = false         // T9 M4 v1: How to Play (menu and pause)
     @Environment(\.scenePhase) private var scenePhase
 
     /// Lantern amber, the table's accent (lantern light is the forest's only warm colour).
     static let accent = Color(red: 1.0, green: 0.72, blue: 0.30)
     private let onExit: () -> Void
+
+    #if DEBUG
+    /// T9 M4 v1: DEBUG `-questPose <goal>`: no HUD and no build tag, for the How to Play pictures.
+    static let cleanShot = ProcessInfo.processInfo.arguments.contains("-questPose")
+    #else
+    static let cleanShot = false
+    #endif
 
     init(onExit: @escaping () -> Void = {}) {
         self.onExit = onExit
@@ -35,7 +43,7 @@ struct QfTableView: View {
             TableSKView(scene: scene, preferredFramesPerSecond: DisplayRate.max)   // 120 or the screen's 60; SKRenderer on devices (iPad pacing)
                 .ignoresSafeArea()
 
-            if screen == .playing {
+            if screen == .playing, !Self.cleanShot {         // T9 M4 v1: a pose hides the HUD
                 playingOverlay
             }
 
@@ -49,6 +57,10 @@ struct QfTableView: View {
             default:
                 EmptyView()
             }
+
+            if showHowTo {                                  // T9 M4 v1
+                QfHowToPlayView { showHowTo = false }
+            }
         }
         .background(Color.black)
         .statusBarHidden()
@@ -60,6 +72,19 @@ struct QfTableView: View {
             // Game controller: A = Play / Resume / Play Again, Menu = pause (flippers and plunger: the scene)
             LabGamepad.shared.claim("quest", onA: { gamepadA() }, onMenu: { gamepadMenu() })
             #if DEBUG
+            // T9 M4 v1: `-questHowTo` opens How to Play over the menu; `-questPose <goal>` poses the table for its picture.
+            if ProcessInfo.processInfo.arguments.contains("-questHowTo") { showHowTo = true }
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-questPose"), i + 1 < args.count {
+                let pose = args[i + 1]
+                Task { @MainActor in
+                    while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    screen = .playing
+                    setPaused(false)
+                    scene.debugPose(pose)
+                }
+            }
             // DEBUG `-playlab quest -questRampProbe`: fires balls up the Old Road at rising speeds (prints RAMPPROBE).
             // T9 M3 v1: `-shotlab quest` (tools/shotlab_run.sh quest) starts the Shot Lab at once; the app quits when done.
             if PlayLab.launchTable == nil && ShotLab.launchTable == "quest" {
@@ -77,7 +102,8 @@ struct QfTableView: View {
                 }
             }
             // T9 M3 v4: `-playlab quest` (tools/playlab_run.sh quest) starts the Play Lab; the app quits when done.
-            if PlayLab.launchTable == "quest" && !ProcessInfo.processInfo.arguments.contains("-questRampProbe") {
+            if PlayLab.launchTable == "quest" && !ProcessInfo.processInfo.arguments.contains("-questRampProbe")
+                && !Self.cleanShot {                           // T9 M4 v1: `-playlab quest -questPose <goal>` only opens the table
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
@@ -121,6 +147,7 @@ struct QfTableView: View {
     }
 
     private func gamepadA() {
+        guard !showHowTo else { showHowTo = false; return }   // T9 M4 v1: A closes How to Play
         switch screen {
         case .menu:
             startGame()
@@ -130,7 +157,7 @@ struct QfTableView: View {
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver else { return }
+        guard !showHowTo, screen == .playing, !game.isGameOver else { return }
         setPaused(!isPaused)
     }
 
@@ -284,6 +311,7 @@ struct QfTableView: View {
                 Spacer()
 
                 overlayButton("Play", prominent: true, action: startGame)
+                overlayButton("How to Play") { showHowTo = true }       // T9 M4 v1
 
                 Text("Touch left or right to flip · pull down to launch · drains cost HP")
                     .font(.system(.footnote))
@@ -326,6 +354,7 @@ struct QfTableView: View {
             overlayButton("Camera: \(settings.cameraMode.label)") {
                 settings.cameraMode = settings.cameraMode.next
             }
+            overlayButton("How to Play") { showHowTo = true }           // T9 M4 v1
             overlayButton("Restart", action: startGame)
             overlayButton("Menu", action: goToMenu)
         }

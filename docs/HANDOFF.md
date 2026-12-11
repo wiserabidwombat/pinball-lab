@@ -857,3 +857,10 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
   catch on a visit, later window seats score less and eject down the chute to the lower table (per-ball flag cleared
   when the ball leaves the upper layer; windowSeat lamp off for that ball). Then re-run `tools/playlab_run.sh lamplight 1 120`.
 - Watch: cradle bookshelf aims low (0/4, 1/2) vs the Shot Lab's 97%; mail 0/2. Watchdog: 0 incidents.
+
+## Table 09 Quest & Flipper · T9 M4 v1: How to Play (2026-12-11, uncommitted, waiting on Aaron's ⌘R)
+- New QuestFlipper/QfHowToPlay.swift (Grand Tour's screen with the forest's map and rules): numbered map (qf_howto_map.jpg, 12 spots), The Treant (bark, trunk + roots, Forest Gate), The Lantern Witch, More Monsters (wisps/glade, ghosts), Searching the Forest (scoops, Graveyard), Your HP. Every number from QfTableLayout / QfRunState / QfGameState / QfTableScene.
+- QfTableView: "How to Play" on the menu and the pause card; gamepad A closes it. DEBUG `-questHowTo` opens it at launch.
+- QfTableScene: tag "T9 M4 v1"; DEBUG `debugPose(_:)` + `poseTopDown` — `-playlab quest -questPose <map|bark|trunk|gate|witch|glade|ghosts|scoops>` sets up the goal, prints QFPOSE (camera), pauses; the view hides the HUD and skips the Play Lab for poses.
+- Pictures: tools/qf_pose_shots.sh <sim udid> <goals…> (captures in build/qf_poses/), then tools/qf_howto_goals.py build/qf_poses <out> (gold dashed shots, rings, ~300 KB JPEGs, 900 px). Captured on the "iPhone 18 Pro Max · quest" Simulator (0D7123FA…): Top-Down cam (320, 723.06), scale 1.53778, view 440×956.
+- Simulator build passes; How to Play checked rendering in the Simulator. Next: Aaron's ⌘R, then commit Quest files only.

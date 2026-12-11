@@ -270,7 +270,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M3 v7"
+    static let buildTagText = "T9 M4 v1"
+    /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
+    var poseTopDown = false
 
     init(game: QfGameState, settings: GameSettings) {
         self.game = game
@@ -302,7 +304,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     }
 
     /// The table menu is shown Top-Down; play uses the saved camera (Flying, Wide or Top-Down).
-    private var effectiveCameraMode: CameraMode { isAttractMode ? .topDown : settings.cameraMode }
+    private var effectiveCameraMode: CameraMode { isAttractMode || poseTopDown ? .topDown : settings.cameraMode }
 
     func refreshCamera() {
         guard isBuilt else { return }
@@ -2464,6 +2466,59 @@ final class QfTableScene: SKScene, RendererHostedScene {
         default:
             break
         }
+    }
+}
+
+// MARK: - T9 M4 v1: How to Play poses (DEBUG `-questPose <goal>` from QfTableView; tools/qf_pose_shots.sh). The scene
+// sets up one goal's state, lets it settle, prints the Top-Down camera (QFPOSE, for tools/qf_howto_goals.py), then
+// pauses. Goals: map, bark, trunk, gate, witch, glade, ghosts, scoops.
+extension QfTableScene {
+    func debugPose(_ name: String) {
+        #if DEBUG
+        poseTopDown = true
+        newGame()
+        game.isRobot = true                                     // a pose never records a high score
+        buildTag?.isHidden = true
+        buildTagBack?.isHidden = true
+        if name != "glade" { removeAllBalls() }                 // the glade keeps the ball on the plunger
+        ghost.phase = .gone                                     // no ghosts unless the picture wants them
+        ghost.phaseEnds = gameTime + 999
+        drifterStart = gameTime + 999
+        var settle: TimeInterval = 1.5
+        var after: (() -> Void)? = nil
+        switch name {
+        case "trunk":                                           // bark broken: the trunk is open, the roots rise
+            for i in bark.indices { bark[i].hitPending = true }
+        case "gate":                                            // the Treant felled, the Forest Gate lit
+            for i in bark.indices { bark[i].hitPending = true }
+            treantRegrowing = true
+            rootsDownUntil = gameTime + 999
+            setExitLit(true)
+        case "witch":                                           // her fight: lanterns up, the gravestone up
+            for i in bark.indices { bark[i].hitPending = true }
+            setExitLit(true)
+            witchStartAt = gameTime + 0.1
+            settle = 5.0
+            after = { [weak self] in
+                guard let self, self.witch.active else { return }
+                self.witch.lantern = 1                          // on the stump, for the caption
+                self.witch.moveAt = self.gameTime + 999
+                self.placeWitchMarker()
+            }
+        case "ghosts":                                          // the haunt ghost visible, the drifter mid-crossing
+            ghost.phaseEnds = gameTime + 0.1
+            drifterStart = gameTime + settle - 3.0
+        default:
+            break
+        }
+        if let after { run(.sequence([.wait(forDuration: 0.6), .run(after)])) }
+        run(.sequence([.wait(forDuration: settle), .run { [weak self] in
+            guard let self else { return }
+            let c = self.cameraRig.node
+            print("QFPOSE \(name) cam \(c.position.x) \(c.position.y) scale \(c.xScale) view \(self.size.width) \(self.size.height)")
+            self.isGamePaused = true
+        }]))
+        #endif
     }
 }
 

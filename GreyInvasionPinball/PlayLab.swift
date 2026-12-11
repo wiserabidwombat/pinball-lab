@@ -97,6 +97,14 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
         }
     }
 
+    /// 2026-12-11 (`Lab.feedPolicy`): the cradle share for a feed seen coming down this flipper's inlane, where the
+    /// table has a measured feed policy for the flipper (`PlayLabFeeds`). The expert plays the policy as measured;
+    /// the other skills can only cradle less than they already do, never more.
+    func feedCradleChance(policy: PlayLabFeeds.Policy?) -> Double {
+        guard let policy else { return feedCradleChance }
+        return style == .expert ? policy.cradle : min(policy.cradle, feedCradleChance)
+    }
+
     /// Whether they aim at what the table wants (otherwise a random shot from that flipper).
     var aims: Bool { PlayCustom.aims(for: self) ?? (style == .advanced || style == .expert) }
 
@@ -367,6 +375,8 @@ final class PlayRobot {
     /// (PlayLabReturns, measured by tools/playlab_returns.py), what is lit this frame, and whether the shot picked for
     /// the cradle in hand is a feeder.
     private let returns: [String: [String: PlayReturn]]
+    /// 2026-12-11: this table's feed policy per lower flipper (`PlayLabFeeds`), used when `Lab.feedPolicy` is on.
+    private let feedPolicies: [String: PlayLabFeeds.Policy]
     private var lit: Set<String>?
     private var pickedFeeder = false
 
@@ -442,8 +452,10 @@ final class PlayRobot {
     private(set) var lastNudgeAt: TimeInterval = -.infinity
 
     init(skill: PlaySkill, pass: PlayPass, flippers: [PlayRobotFlipper], ballRadius: CGFloat,
-         returns: [String: [String: PlayReturn]] = [:], seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
+         returns: [String: [String: PlayReturn]] = [:], feedPolicies: [String: PlayLabFeeds.Policy] = [:],
+         seed: UInt64 = UInt64.random(in: 1...UInt64.max)) {
         self.returns = returns
+        self.feedPolicies = LabOverrides.on("Lab.feedPolicy") ? feedPolicies : [:]
         self.skill = skill
         self.pass = pass
         self.flippers = flippers
@@ -795,8 +807,10 @@ final class PlayRobot {
                 let couldCatch = canStart(i) && skill.catchChance > 0 && calm
                 // A feed seen out in the inlane (Lab.feedSight) is cradled at the skill's own rate.
                 let seenFar = farSight && !inZone(b, f, height: 140)
+                let policy = feedPolicies[f.name]                  // 2026-12-11: Lab.feedPolicy
                 let catchRoll = couldCatch && Double.random(in: 0..<1, using: &rng) < skill.catchChance
-                    && (!seenFar || Double.random(in: 0..<1, using: &rng) < skill.feedCradleChance)
+                    && (!seenFar || Double.random(in: 0..<1, using: &rng) < skill.feedCradleChance(policy: policy))
+
                 let sight = { (branch: Double) -> [Double] in
                     [Double(along), Double(feedSpeed), branch, couldCatch ? 1 : 0, catchRoll ? 1 : 0, Double(i)]
                 }
@@ -1615,6 +1629,7 @@ final class PlayLab {
         robot = config.recording ? nil
             : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius,
                         returns: PlayLabReturns.tables[host.playLabTableName] ?? [:],
+                        feedPolicies: PlayLabFeeds.tables[host.playLabTableName] ?? [:],
                         seed: LabRNG.gameSeed(base: config.seed, index: index))
         current = PlayGame(skill: config.recording ? "you" : p.skill.rawValue, pass: p.pass.rawValue,
                            physicsStepMs: p.pass.stepMs, variant: label)
@@ -2248,4 +2263,24 @@ enum LabFiles {
         }
     }
 }
+/// 2026-12-11 (`Lab.feedPolicy`, on by default; `=0` turns it off): per table and lower flipper, how much of a feed seen coming down the inlane is
+/// cradled, from measured returns (tools/playlab_feeds.py, docs/LAMPLIGHT-CRADLE-DRAINS.md). It replaces the skill's
+/// cradle share for that flipper (see `PlaySkill.feedCradleChance(policy:)`); a feed that isn't cradled is flipped
+/// as before (a lit goal's inlane window, else mid-face). Tables without an entry play as before.
+nonisolated enum PlayLabFeeds {
+    struct Policy {
+        let cradle: Double
+    }
+    static let tables: [String: [String: Policy]] = [
+        // Expert, 120 Hz: a left feed flipped live reaches the loft 92% (2.5% drain in 5 s), cradled and aimed 49-54%;
+        // a right feed cradled drains 0.2-0.6%, flipped live 14-20%. The inlane Shot Lab (2026-12-11) has no reliable
+        // aimed loft window from the left inlane (ramp at 30-37 pt, 6 of 14 trials; the rest drain or nothing), so the
+        // left feed keeps the robot's mid-face flip, which is what reaches the loft.
+        "The Lamplight": [
+            "left": Policy(cradle: 0),
+            "right": Policy(cradle: 1),
+        ],
+    ]
+}
+
 #endif

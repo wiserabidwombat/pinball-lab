@@ -97,3 +97,48 @@ for the whole skill:
 
 A blind mid-face flip off the left inlane reaching the loft 92% of the time is a very strong, safe loop. That's in
 keeping with a cozy table. If the left inlane → loft path ever feels too easy in real play, this is where to look.
+
+## The fix, 2026-12-11 (Aaron: "Let's fix Lamplight in the Pinball lab now")
+
+**Inlane Shot Lab.** `ShotLab/shotlab-the-lamplight-inlane-2026-12-11T14-58-10Z-p5962.json` has 302 trials, both lower
+flippers, at 120 Hz.
+
+- From the left inlane, the ramp into the loft shows up only at 30–37 pt along the flipper, in 6 of 14 trials. The
+  rest drained or hit nothing.
+- That's no reliable aimed loft window, so I added none to `PlayLabWindows`. The robot's existing mid-face flip is
+  what reaches the loft, and the left feed keeps it.
+
+**Robot.** `PlayLab.swift` has a new `PlayLabFeeds` table: a cradle share per table and lower flipper.
+
+- It is applied by `PlaySkill.feedCradleChance(policy:)` and switched by `Lab.feedPolicy` (on by default, `=0` for
+  the old play).
+- The Lamplight is the only table on the list: left cradle 0, right cradle 1. Other tables take the same code path
+  and random draws as before.
+- The expert plays the policy as measured. The other skills can only cradle less than they already do, so on The
+  Lamplight the advanced, intermediate and beginner robots don't change.
+
+**Measured, switch off → on** (60 games each, 120 Hz, seed 12345, `ShotLab/sweep-ab-lamplight-2026-12-11T18-04-26Z.json`):
+
+| Skill | Drains/min | s/ball | Ball time in loft | Hook / core |
+|---|---|---|---|---|
+| expert | 0.92 → 0.43 | 213 → 417 | 49% → 65% | 95% / 97% → 100% / 100% |
+| advanced | 0.59 → 0.56 (noise) | 308 → 308 | 59% → 59% | 98% / 98% → 100% / 100% |
+
+- The expert's ball is now longer than the advanced robot's again.
+- The expert's left-feed flips reach the loft 91% of the time, with 2.2% drained within 5 s.
+- Its right cradles drain 0.6% of the time.
+- The Lamplight has no mini-wizard or final-wizard milestone, so the cross-table completion medians don't move.
+
+**Recheck with the switch on by default.** This used the 2026-12-10 baseline's seed (20261209), 60 expert games and
+the same caps (`ShotLab/playlab-the-lamplight-2026-12-11T18-04-56Z-p58682.json`).
+
+| Expert | Drains/min | s/ball | Ball time in loft | Hook / core |
+|---|---|---|---|---|
+| 2026-12-10 baseline | 0.92 | 225 | 50% | 100% / 100% |
+| switch on by default | 0.45 | 437 | 62% | 100% / 100% |
+
+No other table is on the policy list, so their rows are unchanged by construction. The calibration medians don't move:
+The Lamplight's expert hook and core were already 100%, and it has no wizard milestones.
+
+Aaron accepted (2026-12-11) that Grey Invasion's and Cthulhu's finales are finished by most advanced and expert robots:
+"They are early tables." See `docs/rules/RULES-AUDIT.md`.

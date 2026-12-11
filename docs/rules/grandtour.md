@@ -32,7 +32,7 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 - **[GT-PRG-01]** *Countdown & Liftoff* — 5 hits on the Blast Door (`rocket`) complete the countdown (`LIFTOFF · MISSION CONTROL OPEN`) and drop the door to expose Mission Control. `covers: liftoff,mercury` `asserted: full`
 - **[GT-PRG-02]** *Samples Open Rover* — Dropping all 3 `sample0`–`sample2` targets completes the bank (`SAMPLES COLLECTED · ROVER OPEN`) and lights the Rover scoop (2,000 / 15,000 home). `covers: samples` `asserted: full`
 - **[GT-PRG-03]** *R-O-C-K-E-T Word* — Spelling all 6 letters (`roc0`–`roc2`, `ketK`, `ketE`, `ketT`) awards 10,000 and advances rocket perks. `covers: rocketWord` `asserted: full`
-- **[GT-MOD-01]** *Mercury Dash* — 30 s: one shot lit on left (`leftOrbit`/`moon`) and one on right (`saturn`/`rightOrbit`); make both to visit Mercury (25,000/shot + 250,000 × tour). `covers: mercury,timeoutMercury` `asserted: full`
+- **[GT-MOD-01]** *Mercury Dash* — 30 s: one shot lit on left (`leftOrbit`/`moon`) and one on right (`saturn`/`rightOrbit`); make both to visit Mercury (the first shot 25,000; the completing shot pays 250,000 × tour instead). `covers: mercury,timeoutMercury` `asserted: full`
 - **[GT-MOD-02]** *Venus Veil* — 40 s: 3 hidden shots; each R-O-C-K-E-T hit reveals one; make all 3 revealed shots to visit Venus. `covers: venus,timeoutVenus` `asserted: full`
 - **[GT-MOD-03]** *Mars Recon* — 45 s: drop all 3 `sample0`–`sample2` targets — each made orbit (`leftOrbit`/`rightOrbit`, both lit) drops the next one (`SAMPLE n/3`) — then shoot the Rover hole to visit Mars. While the Rover is lit the bunker roof's trap door and the top orbit gate are open, so `leftOrbit` loops round into the Rover. `covers: marsOrbits,marsTargets,timeoutMars` `asserted: full`
 - **[GT-MOD-04]** *Jupiter Storm* — 40 s: build 40 spinner spins, then make either `moon` or `saturn` ramp to visit Jupiter. `covers: jupiter,timeoutJupiter` `asserted: full`
@@ -57,6 +57,6 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Bonus, Multipliers & Tilt
 
-- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing top lanes raises playfield multiplier up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt,combos` `asserted: partial`
+- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing O-R-B-T (the inlanes and outlanes) or S-T-A-R (the top lanes) raises the playfield multiplier +1X, up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt,combos` `asserted: partial`
 - **[GT-BON-02]** *End-of-Ball Bonus* — Tallies `25,000 × planets visited + 1,000 × ramp/orbit shots this ball` × multiplier. `covers: bonus` `asserted: full`
 - **[GT-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and forfeits end-of-ball bonus. `covers: tilt` `asserted: full`

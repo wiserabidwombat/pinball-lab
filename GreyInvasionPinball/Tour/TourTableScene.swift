@@ -1805,7 +1805,8 @@ final class TourTableScene: SKScene, RendererHostedScene {
         bigHaptic.impactOccurred()
         kitClip("tour_sfx_lanes")
         starResetAt = now + 0.6
-        showBanner("S-T-A-R")
+        let raised = game.raiseMultiplier()                  // T6 M11 r11 (Aaron): S-T-A-R raises it too, like O-R-B-T
+        showBanner(raised ? "S-T-A-R · \(game.multiplier)X" : "S-T-A-R")
         flashers.giOut(for: 0.5, depth: 0.4)
     }
 
@@ -2499,7 +2500,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r10")
+        let label = SKLabelNode(text: "T6 M11 r11")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)

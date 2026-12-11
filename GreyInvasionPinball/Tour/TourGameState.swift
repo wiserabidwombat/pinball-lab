@@ -74,7 +74,11 @@ final class TourGameState {
     /// M8 v8 (balance round): where the points came from, by the scoring function's name (the Play Lab reports it).
     var bySource: [String: Int] = [:]
 
+    /// T6 M11 r8: a tilted ball scores nothing until the next ball (the scene sets and clears it).
+    var tilted = false
+
     func add(_ points: Int, from source: String = #function) {
+        guard !tilted else { return }
         score += points * multiplier
         bySource[source, default: 0] += points * multiplier
     }
@@ -111,6 +115,7 @@ final class TourGameState {
         ballsLeft = Self.ballsPerGame
         ballOnPlunger = false
         multiplier = 1
+        tilted = false
         banner = nil
         bonusText = nil
         status = nil

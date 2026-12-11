@@ -1421,6 +1421,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         let base = planetsVisitedThisGame * TourPoints.bonusPlanet + ballShots * TourPoints.bonusShot
         let x = game.multiplier
         ballShots = 0
+        guard !nudge.tilted else { labMark("bonusTilted"); return }   // T6 M11 r7: a tilt forfeits the bonus
         guard base > 0 else { return }
         game.addRaw(base * x)
         game.bonusText = x > 1 ? "BONUS \(base.formatted()) × \(x) = \((base * x).formatted())"
@@ -2463,7 +2464,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r6")
+        let label = SKLabelNode(text: "T6 M11 r8")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2544,6 +2545,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         wasOnPlunger = false
         launchedAt = nil
         if nudge.tilted { nudge.newBall(); updateFlippers() } else { nudge.newBall() }   // a tilt ends here
+        game.tilted = false                                  // T6 M11 r8: scoring back on
         let r = TourTableLayout.ballRadius
         let ball = TourBall(at: CGPoint(x: TourTableLayout.laneCenterX, y: TourTableLayout.plungerRestTop + r + 2))
         ball.isPlunge = true                       // M3 v3: the plunge flap is closed for it
@@ -2807,6 +2809,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             cameraRig.jolt(direction.unit, strength: Nudge.joltTilt, duration: 0.35)
             cameraRig.shake(strength: 8, duration: 0.7)
             showBanner("TILT")
+            game.tilted = true                               // T6 M11 r8: nothing scores until the next ball
             updateFlippers()                                 // the flippers drop
         }
     }

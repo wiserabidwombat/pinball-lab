@@ -84,6 +84,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private var lastSpinSound: TimeInterval = -1
     // Milestone 3 v2: the S-T-A-R top lanes (their own lane change and completion blink) and the bumper nest.
     private var starLanes: [TourRollover] = []
+    /// T6 M11 r9: the S-T-A-R lane ringed for the skill shot (blinks fast; nil = none).
+    private var skillLane: Int?
+    private static let skillShotWindow: TimeInterval = 4
     private var starResetAt: TimeInterval?
     private var bumpers: [TourBumper] = []
     /// M3 v3: the plunge flap's drawn blade (solid per ball, for the served ball only).
@@ -1758,6 +1761,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
     }
 
     private func updateLanes(_ now: TimeInterval) {
+        if let skill = skillLane {                            // T6 M11 r9
+            if let t = launchedAt, now - t > Self.skillShotWindow { setSkillLane(nil) }
+            else if starLanes.indices.contains(skill) { starLanes[skill].lamp?.set(.blinkFast) }
+        }
         if let due = lanesResetAt {
             let blinkOn = Int((due - now) * 10) % 2 == 0
             rollovers.forEach { $0.isLit = blinkOn }
@@ -1802,6 +1809,30 @@ final class TourTableScene: SKScene, RendererHostedScene {
     private func rotateLanes(by step: Int) {
         if lanesResetAt == nil { Self.rotate(rollovers, by: step) }
         if starResetAt == nil { Self.rotate(starLanes, by: step) }     // M3 v2: the top lanes change too
+        if let s = skillLane, launchedAt == nil, !starLanes.isEmpty {   // T6 M11 r9: and the skill ring
+            let n = starLanes.count
+            setSkillLane(((s + step) % n + n) % n)
+        }
+    }
+
+    /// T6 M11 r9: the skill shot. Every ball served to the plunger rings one S-T-A-R lane (it blinks fast) and the
+    /// flippers move the ring (lane change). A plunge from ~64% up always drops into R, so: steer the ring onto R,
+    /// then plunge. The first top lane after the launch decides it, hit or miss; 10,000 for the ringed one.
+    private func setSkillLane(_ index: Int?) {
+        if let old = skillLane, starLanes.indices.contains(old) { starLanes[old].lamp?.isOn = starLanes[old].isLit }
+        skillLane = index
+        if let i = index, starLanes.indices.contains(i) { starLanes[i].lamp?.set(.blinkFast) }
+    }
+
+    private func checkSkillShot(_ lane: TourRollover) {
+        guard let skill = skillLane, launchedAt != nil else { return }
+        setSkillLane(nil)
+        guard starLanes.indices.contains(skill), starLanes[skill] === lane else { return }
+        game.add(TourPoints.skillShot)
+        showBanner("SKILL SHOT")
+        labMark("skillShot")
+        bigHaptic.impactOccurred()
+        flashers.flashAll(times: 2)
     }
 
     private static func rotate(_ lanes: [TourRollover], by step: Int) {
@@ -2464,7 +2495,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r8")
+        let label = SKLabelNode(text: "T6 M11 r9")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2546,6 +2577,14 @@ final class TourTableScene: SKScene, RendererHostedScene {
         launchedAt = nil
         if nudge.tilted { nudge.newBall(); updateFlippers() } else { nudge.newBall() }   // a tilt ends here
         game.tilted = false                                  // T6 M11 r8: scoring back on
+        setSkillLane(nil)                                    // T6 M11 r9: a new ring for every served ball
+        if !isAttractMode, starResetAt == nil, !starLanes.isEmpty {
+            var ring = Int.random(in: 0..<starLanes.count)
+            #if DEBUG
+            if rulesLab != nil { ring = starLanes.count - 1 }   // Rules Lab: on R, where a straight plunge lands
+            #endif
+            setSkillLane(ring)
+        }
         let r = TourTableLayout.ballRadius
         let ball = TourBall(at: CGPoint(x: TourTableLayout.laneCenterX, y: TourTableLayout.plungerRestTop + r + 2))
         ball.isPlunge = true                       // M3 v3: the plunge flap is closed for it
@@ -2613,6 +2652,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         lanesResetAt = nil
         rollovers.forEach { $0.isLit = false }
         starResetAt = nil
+        setSkillLane(nil)                                    // T6 M11 r9
         starLanes.forEach { $0.isLit = false }
         sun?.setLevel(0)
         setKickbackLit(true)
@@ -3163,6 +3203,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             if let lane = node as? TourRollover {
                 if starLanes.contains(where: { $0 === lane }) {
                     labEvent("star")
+                    checkSkillShot(lane)                     // T6 M11 r9
                     starOver(lane, at: gameTime)
                 } else {
                     labEvent("lane")

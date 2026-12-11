@@ -29,6 +29,7 @@ enum TourPoints {
     static let starLit = 500
     static let starRepeat = 50
     static let starComplete = 5_000
+    static let skillShot = 10_000         // T6 M11 r9: the plunge into the ringed S-T-A-R lane
     static let bumper = 100
     static let moon = 7_500
     static let saturn = 7_500

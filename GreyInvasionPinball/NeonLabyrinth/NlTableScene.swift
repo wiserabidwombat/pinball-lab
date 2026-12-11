@@ -831,6 +831,28 @@ final class NlTableScene: SKScene, RendererHostedScene {
         sfx(.upKick)
     }
 
+    /// T10 Roof round 3 (for 9 to Alive; Aaron 2026-12-03 "Add it!"): the run starts over at the bottom of the column in
+    /// the same game (score and balls kept): every ball off the table, every room back to its new-game state, the saves
+    /// relit, and a new ball up from below on the bottom cell once the camera gets there. It overrides a drop or a new
+    /// ball already on its way. The new ball waits at least `minDelay` s (for the room's banner). Neon doesn't use it.
+    func restartColumn(minDelay: TimeInterval = 0) {
+        guard !floors.isEmpty, !isAttractMode, !game.isGameOver else { return }
+        removeAllBalls()
+        targetLastHit = [:]
+        for f in floors {
+            f.kickbackLit = true
+            f.saveLit = false
+            f.targetsHitForSave = []
+        }
+        refreshKickLamps()
+        floors.forEach { $0.room.newGame() }
+        newBallCell = 0
+        pendingArrival = (.fromBelow, 0)
+        let delay = activeFloor == 0 ? Self.floorMoveDelay : moveCamera(to: 0, from: activeFloor)
+        nextBallAt = gameTime + max(delay, minDelay)
+        labEvent("restartColumn")
+    }
+
     // MARK: - The maze run (T8 M5)
 
     /// A cell the ball has come into: the Core scores the jackpot (once a game); a dead end says so the first time.

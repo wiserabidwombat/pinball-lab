@@ -9,8 +9,13 @@
 //   THE HELICOPTER flies in (10 s), hovers over the closed top lane and lowers its rope ladder.
 //   THE LADDER swings ±25° every 2.6 s. A ball going up through its bottom rung (within ±34 of its centre) is caught:
 //     it rides the ladder up into the helicopter → "ESCAPE!".
-//     Round 2: the ball is dropped back onto the roof and HELP starts over. Round 3 brings the escape multiball and the
-//     next building.
+// T10 Roof round 3 (Aaron 2026-12-03: "3 balls is good. And yes, faster in each new building." / "Add it!"):
+//   THE ESCAPE MULTIBALL: the caught ball comes back down the ladder and two more come up from below (3 balls); the
+//     helicopter lifts off. All four flares are JACKPOTS (100,000; all four collected relights them at +50,000). The horde
+//     waits, and no drain costs a ball (NtaHorde.isEscaping).
+//   THE NEXT BUILDING: when one ball is left (or none), the multiball is over: NEXT BUILDING bonus (250,000 × the
+//     building number), the run starts over in the Lobby of a fresh building (NlTableScene.restartColumn, the hook in
+//     Neon's engine), and the horde climbs faster there (60 → 50 → 40 … s per floor, NtaHorde.startBuilding).
 // The Roof has no exits: nothing is above it.
 import SpriteKit
 import CoreGraphics
@@ -35,8 +40,18 @@ final class NtaRoofRoom: NlRoom {
     /// Where the helicopter flies in from (off the right of the roof), and where it hovers (over the top lane).
     static let hoverPoint = CGPoint(x: NlCellLayout.centerX, y: 1090)
     static let flyInFrom = CGPoint(x: 820, y: 1160)
+    /// Round 3: the escape multiball. Balls in all (the caught one + extras), the gap between the extras coming up, the
+    /// jackpots, and the next building's bonus (× the building number it takes you to).
+    static let extraBalls = 2
+    static let extraBallGap: CGFloat = 0.7
+    static let jackpotPoints = 100_000
+    static let jackpotStep = 50_000
+    static let buildingBonus = 250_000
+    /// Round 3: the helicopter's lift-off (seconds, and how far up it flies before it's gone).
+    static let liftOffSeconds: CGFloat = 3
+    static let liftOffRise: CGFloat = 520
 
-    private enum Phase { case signal, flying, ladderDown, escaping }
+    private enum Phase { case signal, flying, ladderDown, escaping, multiball }
     private enum Tag {
         static let climb = 0              // up the ladder into the helicopter
     }
@@ -47,6 +62,15 @@ final class NtaRoofRoom: NlRoom {
     private var phaseTime: CGFloat = 0
     private var swingTime: CGFloat = 0
     private var escapes = 0
+    // Round 3: the escape multiball.
+    private var jackpotsLit: Set<String> = []
+    private var jackpotValue = NtaRoofRoom.jackpotPoints
+    private var jackpots = 0
+    private var ballsToAdd = 0
+    private var addTimer: CGFloat = 0
+    /// Round 3: the next building's banner waits until the new ball has come up in the Lobby (its own banner first).
+    private var buildingBanner: String?
+    private var buildingBannerIn: CGFloat = 0
     // Drawn state
     private var flareLamps: [String: SKShapeNode] = [:]
     private var helicopter: SKNode?
@@ -77,12 +101,22 @@ final class NtaRoofRoom: NlRoom {
         phaseTime = 0
         swingTime = 0
         escapes = 0
+        jackpotsLit = []
+        jackpotValue = Self.jackpotPoints
+        jackpots = 0
+        ballsToAdd = 0
+        addTimer = 0
+        buildingBanner = nil
         refreshLook()
     }
 
     func update(_ dt: CGFloat) {
         blink += dt
         phaseTime += dt
+        if let text = buildingBanner {                   // round 3: after the Lobby's arrival banner
+            buildingBannerIn -= dt
+            if buildingBannerIn <= 0 { buildingBanner = nil; cell?.showBanner(text) }
+        }
         rotor?.xScale = phase == .signal ? 1 : abs(sin(blink * 22)) * 0.9 + 0.1     // the rotor spins while it's here
         switch phase {
         case .signal:
@@ -110,7 +144,46 @@ final class NtaRoofRoom: NlRoom {
             ladder?.yScale = phase == .escaping ? 1 : drop
             if drop >= 1 { swingTime += dt }
             ladder?.zRotation = swingAngle
+        case .multiball:
+            // The helicopter lifts off and is gone.
+            let k = min(phaseTime / Self.liftOffSeconds, 1)
+            helicopter?.position = CGPoint(x: Self.hoverPoint.x + 60 * k * k, y: Self.hoverPoint.y + Self.liftOffRise * k * k)
+            if k >= 1, helicopter?.isHidden == false { helicopter?.isHidden = true }
+            for f in Y.flares where jackpotsLit.contains(f.name) {                  // the lit jackpots blink fast
+                flareLamps[f.name]?.alpha = 0.35 + 0.65 * abs(sin(blink * 7))
+            }
+            // No ball left (they all drained at once): the escape is over.
+            if let cell, cell.ballsInPlay == 0 { nextBuilding(cell); return }
+            // The extra balls come up from below one at a time (not inside the ride that ended the climb).
+            if ballsToAdd > 0 {
+                addTimer -= dt
+                if addTimer <= 0 {
+                    ballsToAdd -= 1
+                    addTimer = Self.extraBallGap
+                    cell?.extraBall()
+                }
+                return
+            }
+            // One ball left: the escape is over. On to the next building.
+            if let cell, cell.ballsInPlay <= 1 { nextBuilding(cell) }
         }
+    }
+
+    /// Round 3: the escape multiball is over: the bonus, then the run starts over in a fresh building's Lobby with a
+    /// faster horde.
+    private func nextBuilding(_ cell: NlCellFloor) {
+        phase = .signal                                     // (restartColumn resets it too; this stops a repeat if it can't)
+        let n = (horde?.building ?? 0) + 1                  // the building we're going to (0 = the first)
+        let bonus = Self.buildingBonus * (n + 1)
+        if !cell.isTilted { cell.score(bonus) }
+        cell.labEvent("nextBuilding")
+        cell.sfx(.jackpot)
+        cell.haptic(1)
+        cell.restartColumn(minDelay: 1.5)                   // every room's newGame (this one too: HELP starts over)
+        horde?.startBuilding(n)                             // after the rooms' newGame (each resets the horde)
+        cell.showBanner("ESCAPED! ON TO BUILDING \(n + 1)")
+        buildingBanner = "NEXT BUILDING · BONUS \(bonus.formatted()) · THE HORDE IS FASTER"
+        buildingBannerIn = 2.1                              // after the Lobby's arrival banner (1.5 s)
     }
 
     /// The ladder's swing now (radians; 0 = straight down).
@@ -145,6 +218,7 @@ final class NtaRoofRoom: NlRoom {
 
     func targetHit(_ name: String) -> String {
         guard Y.flares.contains(where: { $0.name == name }), let cell else { return name }
+        if phase == .multiball { return jackpotHit(name, cell) }
         guard phase == .signal else { return "HELP IS ON ITS WAY" }
         // A flare's first hit lights it and stalls the horde (a lit flare again does nothing, so it can't hold the horde).
         guard !cell.isTilted, lit.insert(name).inserted else { return letters }   // a tilted table lights nothing
@@ -163,6 +237,27 @@ final class NtaRoofRoom: NlRoom {
         return "H · E · L · P!  THE HELICOPTER IS COMING"
     }
 
+    /// Round 3: a flare hit in the escape multiball. A lit one is a jackpot; all four collected relight them, worth more.
+    private func jackpotHit(_ name: String, _ cell: NlCellFloor) -> String {
+        guard !cell.isTilted, jackpotsLit.remove(name) != nil else {
+            return "JACKPOTS LIT: \(Y.flares.filter { jackpotsLit.contains($0.name) }.map(\.name).joined(separator: " "))"
+        }
+        let paid = jackpotValue
+        cell.score(paid)
+        jackpots += 1
+        cell.sfx(.jackpot)
+        cell.haptic(1)
+        cell.labEvent("jackpot")
+        var banner = "JACKPOT \(paid.formatted())"
+        if jackpotsLit.isEmpty {
+            jackpotValue += Self.jackpotStep
+            jackpotsLit = Set(Y.flares.map(\.name))
+            banner += " · JACKPOTS RELIT AT \(jackpotValue.formatted())"
+        }
+        refreshLook()
+        return banner
+    }
+
     /// The flares' letters, lit or "_".
     private var letters: String { Y.flares.map { lit.contains($0.name) ? $0.name : "_" }.joined(separator: " · ") }
 
@@ -174,15 +269,22 @@ final class NtaRoofRoom: NlRoom {
             if phase == .escaping {
                 escapes += 1
                 if !cell.isTilted { cell.score(Self.escapePoints) }
-                cell.showBanner("ESCAPE!")
+                cell.showBanner("ESCAPE! \(Self.extraBalls + 1)-BALL MULTIBALL · SHOOT THE FLARES FOR JACKPOTS")
                 cell.sfx(.jackpot)
                 cell.haptic(1)
                 cell.labEvent("escape")
-                phase = .signal                    // round 2: the helicopter leaves and HELP starts over
-                lit = []
+                cell.labEvent("multiball")
+                // Round 3: the escape multiball (the helicopter lifts off; the horde waits).
+                phase = .multiball
+                phaseTime = 0
+                jackpotsLit = Set(Y.flares.map(\.name))
+                jackpotValue = Self.jackpotPoints
+                ballsToAdd = Self.extraBalls
+                addTimer = 0.3                     // the first extra ball a moment after the drop starts
+                horde?.escapeStarted()
                 refreshLook()
             }
-            // Round 2: the ball is dropped back onto the roof (round 3: the escape multiball).
+            // The caught ball comes back down the ladder onto the roof.
             cell.ride(ball, path: [ball.position, Self.dropPoint], speed: Self.climbSpeed, height: NlTableLayout.wireHeight,
                       heightEnd: 0, release: CGVector(dx: 0, dy: -150))
         default: break
@@ -192,7 +294,7 @@ final class NtaRoofRoom: NlRoom {
     func ballLeft(by exit: NlExit) {}
 
     var tagText: String {
-        "T10 R2 v1 · \(horde?.tagText ?? "no horde") · \(letters) · \(phase)\(escapes > 0 ? " · escapes \(escapes)" : "")"
+        "T10 R3 v1 · \(horde?.tagText ?? "no horde") · \(letters) · \(phase)\(escapes > 0 ? " · escapes \(escapes)" : "")\(jackpots > 0 ? " · jackpots \(jackpots)" : "")"
     }
 
     var status: String? {
@@ -201,6 +303,8 @@ final class NtaRoofRoom: NlRoom {
         case .flying: return "THE HELICOPTER IS COMING · \(max(0, Int((Self.flightSeconds - phaseTime).rounded(.up))))s"
         case .ladderDown: return "CATCH THE LADDER ▲"
         case .escaping: return "ESCAPE!"
+        case .multiball:
+            return "ESCAPE MULTIBALL · JACKPOTS \(Y.flares.filter { jackpotsLit.contains($0.name) }.map(\.name).joined(separator: " "))"
         }
     }
 
@@ -299,12 +403,12 @@ final class NtaRoofRoom: NlRoom {
     private func refreshLook() {
         let red = SKColor(red: 1.0, green: 0.30, blue: 0.25, alpha: 1)
         for f in Y.flares {
-            let on = lit.contains(f.name) || phase != .signal
+            let on = phase == .multiball ? jackpotsLit.contains(f.name) : lit.contains(f.name) || phase != .signal
             flareLamps[f.name]?.fillColor = on ? red : SKColor(white: 0.06, alpha: 1)
             flareLamps[f.name]?.strokeColor = on ? .white : red.withAlphaComponent(0.6)
             flareLamps[f.name]?.alpha = 1
         }
-        helicopter?.isHidden = phase == .signal
+        helicopter?.isHidden = phase == .signal || (phase == .multiball && phaseTime >= Self.liftOffSeconds)
         ladder?.isHidden = !(phase == .ladderDown || phase == .escaping)
         if phase != .ladderDown && phase != .escaping {
             ladder?.yScale = 0.01
@@ -346,10 +450,14 @@ final class NtaRoofRoom: NlRoom {
          PlayObjective(name: "help", text: "H · E · L · P: call the helicopter"),
          PlayObjective(name: "ladderDown", text: "The ladder comes down"),
          PlayObjective(name: "ladderCatch", text: "Catch the ladder"),
-         PlayObjective(name: "escape", text: "Escape!")]
+         PlayObjective(name: "escape", text: "Escape!"),
+         PlayObjective(name: "jackpot", text: "Escape multiball: collect a flare jackpot"),
+         PlayObjective(name: "nextBuilding", text: "Reach the next building")]
     }
 
-    var playLabShotObjectives: Set<String> { ["flareH", "flareE", "flareL", "flareP", "help", "ladderCatch", "escape"] }
+    var playLabShotObjectives: Set<String> {
+        ["flareH", "flareE", "flareL", "flareP", "help", "ladderCatch", "escape", "jackpot", "nextBuilding"]
+    }
 
     // Roof round 2: the Roof's Shot Lab (`-nlShotCell 7`, 120 Hz, FAST=8, cradle): shotlab-alive-2026-12-04T00-46-00Z,
     // 402 trials. Windows: left ladder zone 0.284–0.641 (90), L 0.643–0.663 (6), P 0.687–0.747 (16); right ladder zone
@@ -359,19 +467,29 @@ final class NtaRoofRoom: NlRoom {
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
     let rightInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []
 
+    /// The shots the Roof wants now: the unlit flares, the ladder, or (round 3) the lit jackpots.
+    private var robotBase: [String] {
+        switch phase {
+        case .signal: return Y.flares.filter { !lit.contains($0.name) }.map { "flare" + $0.name }
+        case .multiball: return Y.flares.filter { jackpotsLit.contains($0.name) }.map { "flare" + $0.name }
+        default: return ["ladderZone"]
+        }
+    }
+
     /// The flares still unlit, then the ladder.
     func robotWanted(saveNeeds: [String]) -> [String] {
-        var out: [String] = phase == .signal ? Y.flares.filter { !lit.contains($0.name) }.map { "flare" + $0.name } : ["ladderZone"]
+        var out: [String] = robotBase
         for s in saveNeeds + ["ladderZone"] where !out.contains(s) { out.append(s) }
         return out
     }
     func robotLit(saveNeeds: [String]) -> Set<String> {
-        let base = phase == .signal ? Y.flares.filter { !lit.contains($0.name) }.map { "flare" + $0.name } : ["ladderZone"]
-        return Set(base + saveNeeds)
+        Set(robotBase + saveNeeds)
     }
     func robotGoals(saveNeeds: [String]) -> [PlayGoal] {
         var g: [PlayGoal] = []
-        if phase == .signal {
+        if phase == .multiball {
+            g.append(PlayGoal(name: "jackpots", shots: robotBase))
+        } else if phase == .signal {
             let unlit = Y.flares.filter { !lit.contains($0.name) }.map { "flare" + $0.name }
             if !unlit.isEmpty { g.append(PlayGoal(name: "signalHelp", shots: unlit)) }
         } else {

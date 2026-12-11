@@ -14,8 +14,12 @@ import Observation
 @Observable
 final class NtaHorde {
     // MARK: Tuning (T10 M3 v1; the Play Lab will tell)
-    /// Seconds per floor at the start of a stay on a floor.
+    /// Seconds per floor at the start of a stay on a floor (the first building).
     static let floorSeconds: Double = 60
+    /// T10 Roof round 3 (Aaron 2026-12-03 "faster in each new building"): each building after the first takes this many
+    /// seconds off a floor (60 → 50 → 40 …), down to `fastestFloorSeconds`.
+    static let buildingSpeedUp: Double = 10
+    static let fastestFloorSeconds: Double = 30
     /// The climb's speed goes up by its starting speed every this many seconds on the same floor (2× after 60 s,
     /// 3× after 120 s). From a fresh start the horde takes ~44 s to climb a floor.
     static let rampSeconds: Double = 60
@@ -40,6 +44,15 @@ final class NtaHorde {
     var isStalled: Bool { stallLeft > 0 }
     /// A banner for the scene to show on the next frame.
     private var pendingBanner: String?
+    /// T10 Roof round 3: the building the run is in (0 = the first). Each one's horde climbs faster.
+    private(set) var building = 0
+    /// T10 Roof round 3: the escape multiball is on: the horde waits, and a drain never costs a ball.
+    private(set) var isEscaping = false
+
+    /// This building's seconds per floor at the start of a stay.
+    var floorSecondsNow: Double {
+        max(Self.fastestFloorSeconds, Self.floorSeconds - Self.buildingSpeedUp * Double(building))
+    }
 
     init(floorCount: Int) {
         self.floorCount = floorCount
@@ -56,6 +69,19 @@ final class NtaHorde {
         secondsOnFloor = 0
         stallLeft = 0
         pendingBanner = nil
+        building = 0
+        isEscaping = false
+    }
+
+    /// T10 Roof round 3: the escape multiball started (the horde waits until the next building).
+    func escapeStarted() {
+        isEscaping = true
+    }
+
+    /// T10 Roof round 3: the run goes on in building `n` (0 = the first): the horde back in the basement, faster.
+    func startBuilding(_ n: Int) {
+        reset()
+        building = max(0, n)
     }
 
     /// T10 M3 v4: a barricade was built. Returns its banner.
@@ -75,7 +101,8 @@ final class NtaHorde {
 
     /// Whether a drain on `floor` costs a ball: on the Lobby, or into a floor the horde holds.
     func drainCostsBall(_ floor: Int) -> Bool {
-        floor == 0 || floor - 1 <= level
+        if isEscaping && floor > 0 { return false }        // T10 Roof round 3: the escape multiball's last drains
+        return floor == 0 || floor - 1 <= level
     }
 
     /// A drain on `floor` cost a ball: the horde is knocked back one floor, and the next ball comes up on the same floor.
@@ -95,6 +122,11 @@ final class NtaHorde {
         if floor > ballFloor { secondsOnFloor = 0 }        // a new floor up: the pace starts over
         ballFloor = floor
         if level >= ballFloor { level = ballFloor - 1; progress = 1 }   // never on the ball's floor (a ball served lower)
+        if isEscaping {                                     // T10 Roof round 3: the horde waits out the escape
+            let banner = pendingBanner
+            pendingBanner = nil
+            return banner
+        }
         if stallLeft > 0 {                                  // T10 M3 v4: boarded up: no climb, and the pace clock waits
             stallLeft = max(0, stallLeft - Double(dt))
             if stallLeft == 0 { pendingBanner = "THE HORDE BROKE THROUGH THE BARRICADE!" }
@@ -103,7 +135,7 @@ final class NtaHorde {
             return banner
         }
         secondsOnFloor += Double(dt)
-        let speed = (1 + secondsOnFloor / Self.rampSeconds) / Self.floorSeconds
+        let speed = (1 + secondsOnFloor / Self.rampSeconds) / floorSecondsNow
         var banner = pendingBanner
         pendingBanner = nil
         progress += speed * Double(dt)
@@ -126,6 +158,6 @@ final class NtaHorde {
 
     /// For the debug build tag.
     var tagText: String {
-        "horde \(level < 0 ? "B" : name(level)) \(Int(progress * 100))% · \(Int(secondsOnFloor))s\(isStalled ? " · stall \(Int(stallLeft.rounded(.up)))s" : "")"
+        "horde \(level < 0 ? "B" : name(level)) \(Int(progress * 100))% · \(Int(secondsOnFloor))s\(isStalled ? " · stall \(Int(stallLeft.rounded(.up)))s" : "")\(building > 0 ? " · bldg \(building + 1) \(Int(floorSecondsNow))s" : "")\(isEscaping ? " · escaping" : "")"
     }
 }

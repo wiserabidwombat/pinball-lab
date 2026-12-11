@@ -200,6 +200,8 @@ final class NlCellFloor: SKNode {
     /// T8 M6 v1: the balls in play (all cells), and a second ball for this cell (up from below, as a new ball).
     var ballsInPlay: Int { column?.ballsInPlayCount ?? 0 }
     func extraBall() { column?.extraBall(on: self) }
+    /// T10 Roof round 3 (9 to Alive's next building): the run starts over at the bottom cell (NlTableScene.restartColumn).
+    func restartColumn(minDelay: TimeInterval = 0) { column?.restartColumn(minDelay: minDelay) }
 
     /// Puts a ball on this floor on a ride along `path` (this floor's coordinates).
     func ride(_ ball: NlBall, path: [CGPoint], speed: CGFloat, height: CGFloat, heightEnd: CGFloat? = nil,

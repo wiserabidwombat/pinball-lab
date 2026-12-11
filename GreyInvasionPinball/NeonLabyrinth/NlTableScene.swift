@@ -117,7 +117,7 @@ struct NlColumn {
         }
         column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
                                                             width: neonGridSize, height: neonGridSize)) }
-        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlCoreRoom()] }
         return column
     }
 
@@ -130,6 +130,7 @@ struct NlColumn {
                 switch kind {
                 case .vault: return NlVaultRoom()
                 case .switchyard: return NlSwitchyardRoom()
+                case .well: return NlGravityWellRoom()
                 case .core: return NlCoreRoom()
                 }
             }
@@ -143,7 +144,7 @@ struct NlColumn {
         column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
         column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
                                                             width: neonGridSize, height: neonGridSize)) }
-        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlCoreRoom()] }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlCoreRoom()] }
         return column
     }
 
@@ -382,7 +383,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M7 v4"
+    static let buildTagText = "T8 M8 v1"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -818,6 +819,8 @@ final class NlTableScene: SKScene, RendererHostedScene {
 
     /// T8 M6 v1: the balls in play (for a room's multiball).
     var ballsInPlayCount: Int { balls.count }
+    /// T8 M8 v1: for the rooms (the Gravity Well's robot release).
+    var isRobotGame: Bool { game.isRobot }
 
     /// T8 M6 v1: a second ball on the ball's cell (the Core's multiball): up from below, as a new ball comes in.
     func extraBall(on f: NlCellFloor) {

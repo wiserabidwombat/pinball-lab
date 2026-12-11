@@ -190,6 +190,8 @@ final class NlCellFloor: SKNode {
     // MARK: - Services for the room (forwarded to the column)
 
     var isTilted: Bool { column?.isTilted ?? false }
+    /// T8 M8 v1: a Play Lab robot's game (the Gravity Well lets go for the robot, which can't time a press).
+    var isRobotGame: Bool { column?.isRobotGame ?? false }
     func score(_ points: Int) { column?.score(points) }
     func haptic(_ intensity: CGFloat) { column?.haptic(intensity) }
     func showBanner(_ text: String) { column?.showBanner(text) }

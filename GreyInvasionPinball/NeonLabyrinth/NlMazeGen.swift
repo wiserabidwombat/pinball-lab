@@ -10,7 +10,7 @@
 //  4. Rooms. A Data Vault's uplink takes its first open exit in the order top, right, left, skipping the side the ball
 //     came in by, so a Vault only goes where that rule sends the ball the right way from every way in (on the route:
 //     the route's exit; off it: a cell with at most one exit). Where one fits, a Vault 60 % of the time; everywhere
-//     else a Switchyard (the player picks the heading). The Core at the finish.
+//     else a Switchyard or (T8 M8 v1, half the time) a Gravity Well: both let the player pick the heading. The Core at the finish.
 import Foundation
 
 /// SplitMix64: small, fast, and the same numbers in Swift and Python.
@@ -29,7 +29,7 @@ struct NlSplitMix64 {
 }
 
 struct NlMaze {
-    enum Room { case vault, switchyard, core }
+    enum Room { case vault, switchyard, well, core }
     let seed: UInt64
     let width: Int
     let height: Int
@@ -42,6 +42,8 @@ struct NlMaze {
     let route: [Int]
 
     static let vaultChancePercent = 60
+    /// T8 M8 v1: where no Vault goes, a Gravity Well (the other Junction) this often, else a Switchyard.
+    static let wellChancePercent = 50
 
     /// The cell's open exits (left / top / right) in this maze.
     func opens(_ c: Int) -> Set<NlExit> {
@@ -142,7 +144,7 @@ struct NlMaze {
                     fits = o.count <= 1
                 }
                 let vault = fits && rng.below(100) < vaultChancePercent
-                rooms.append(vault ? .vault : .switchyard)
+                rooms.append(vault ? .vault : rng.below(100) < wellChancePercent ? .well : .switchyard)
             }
             return NlMaze(seed: seed, width: width, height: height, horizontal: horizontal, vertical: vertical,
                           finish: finish, rooms: rooms, route: route)

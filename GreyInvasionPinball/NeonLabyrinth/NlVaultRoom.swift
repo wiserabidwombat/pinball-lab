@@ -129,6 +129,14 @@ final class NlVaultRoom: NlRoom {
     func update(_ dt: CGFloat) {}
 
     func ballMoved(_ ball: NlBall) {
+        // T8 M8 v1: a ball that comes to rest on top of the bank (behind it, on the blocks' backs since M7 v4) is
+        // rolled off the nearer end (Play Lab 12-11 found balls resting on the Gravity Well's flat-backed coils).
+        if ball.isOnFloor, let v = ball.physicsBody?.velocity, hypot(v.dx, v.dy) < 30,
+           ball.position.y > Self.blockFaceY + Self.blockDepth, ball.position.y < Self.blockFaceY + Self.blockDepth + 30,
+           let i = Self.blockXs.indices.first(where: { abs(ball.position.x - Self.blockXs[$0]) < Self.blockHalf + 8 }),
+           !down.contains(i) {
+            ball.physicsBody?.velocity = CGVector(dx: ball.position.x < 300 ? -240 : 240, dy: 0)
+        }
         if carrying, ball.isOnFloor,                       // let go (no way on): free again once it's clear
            hypot(ball.position.x - Self.uplink.x, ball.position.y - Self.uplink.y) > Self.uplinkCatch + 20 {
             carrying = false

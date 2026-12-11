@@ -1103,6 +1103,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
         planetWindow?.stopEffect()                           // M9 r3
         labMark(drained ? "stopDrained" : "stopTimedOut")
         if !drained { showBanner("\(s.planet.uppercased()) LOST · TIME"); kitClip("tour_sfx_lost") }   // S5
+        if !drained, s.planet == "sun", blastDoor.isDown, countdownResetAt == nil {   // T6 M11 r10: the Super
+            blastDoor.raise()                                // Jackpot goes dark; the balls play on as a plain multiball
+        }
         if s.planet == TourModes.pluto.planet { planetWindow?.show(planet: "earth") }   // M8 v9: gone till next tour
         endModeLamps()
     }
@@ -1128,9 +1131,10 @@ final class TourTableScene: SKScene, RendererHostedScene {
     }
 
     /// M8 v3: the stop clock waits while no ball is in play — every ball in Mission Control, a crater hold or on the
-    /// plunger (or none on the table between balls).
+    /// plunger (or none on the table between balls). T6 M11 r10: Moonshot's multiball pauses it, but the Sun Slingshot
+    /// IS a multiball, so its 60 s runs through it (the rules audit: it used to end only by draining to one ball).
     private var stopClockPaused: Bool {
-        anyMultiball || launchedAt == nil || balls.allSatisfy { $0.heldIn != nil || $0.moonReleaseAt != nil }
+        moonMultiball || launchedAt == nil || balls.allSatisfy { $0.heldIn != nil || $0.moonReleaseAt != nil }
     }
 
     /// The HUD's status line: the running stop and its clock, or where Mission Control goes next.
@@ -2495,7 +2499,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r9")
+        let label = SKLabelNode(text: "T6 M11 r10")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)

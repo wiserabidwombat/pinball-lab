@@ -90,7 +90,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M1 v1"
+    static let buildTagText = "T13 M2 v1"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -145,7 +145,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         }
 
         for s in [F.slingLeft, F.slingRight] {
-            let sling = KcSlingshot(top: s[0], corner: s[1], tip: s[2], artBaked: false,
+            let sling = KcSlingshot(top: s[0], corner: s[1], tip: s[2], artBaked: hasLowerArt,
                                     kickFrom: KcTableLayout.slingKickFrom, kickTo: KcTableLayout.slingKickTo)
             addChild(sling)
             slingshots.append(sling)
@@ -171,7 +171,28 @@ final class KcTableScene: SKScene, RendererHostedScene {
         floor.strokeColor = .clear
         floor.zPosition = -20
         addChild(floor)
+        addLowerArt()
     }
+
+    /// T13 M2 v1 (look development): the lower table's Blender bake (tools/kc_floor_lower.py → tools/kc_bake_lower.py):
+    /// the harbour-city floor painting under its clear coat, the cabinet, gunmetal side walls and knees, chrome wire lane
+    /// guides, rubber-ringed posts, sling bands under smoked plastics, the aprons. It covers world (−40, −75)–(640, 800)
+    /// at 3 px/pt, at z −19.4: over the grey wall lines (−19.5) it replaces, under the balls, flippers and plunger. Its top
+    /// 40 pt fade into the grey upper table (M3). The posts and slings then draw only what moves (the slings' kick flash).
+    private func addLowerArt() {
+        guard UIImage(named: "kc_lower") != nil else { return }
+        let texture = SKTexture(imageNamed: "kc_lower")
+        texture.preload { }                       // to the GPU now, not on first sight mid-play (Grand Tour M6 v2)
+        let art = SKSpriteNode(texture: texture)
+        let rect = Self.lowerArtRect
+        art.size = rect.size
+        art.position = CGPoint(x: rect.midX, y: rect.midY)
+        art.zPosition = -19.4
+        addChild(art)
+    }
+    static let lowerArtRect = CGRect(x: -40, y: -75, width: 680, height: 875)
+    /// The lower hardware is in the bake (checked before the table is built).
+    private lazy var hasLowerArt = UIImage(named: "kc_lower") != nil
 
     private func addWall(points: [CGPoint],
                          friction: CGFloat = KcTableLayout.wallFriction,
@@ -206,8 +227,10 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private func addPost(at p: CGPoint, radius r: CGFloat) {
         let post = SKShapeNode(circleOfRadius: r)
         post.position = p
-        post.fillColor = SKColor(white: 0.85, alpha: 1)
-        post.strokeColor = Self.wallColor
+        // Posts under the baked art (y < 760) are drawn in the bake; only their physics is built here.
+        let baked = hasLowerArt && p.y < Self.lowerArtRect.maxY - 40
+        post.fillColor = baked ? .clear : SKColor(white: 0.85, alpha: 1)
+        post.strokeColor = baked ? .clear : Self.wallColor
         post.lineWidth = 1.5
         post.zPosition = -19
         let body = SKPhysicsBody(circleOfRadius: r)

@@ -4,6 +4,7 @@
 // T9 M1 v2: the ramp layer (CHOMP!'s: rampUp / rampDown on a KcRamp) plus a scripted ride (scoop holds, the Old Well's
 // subway, the Forest Gate).
 import SpriteKit
+import UIKit
 import CoreGraphics
 import Foundation
 
@@ -78,7 +79,8 @@ final class KcBall: SKNode {
 
     init(at point: CGPoint) {
         let r = KcTableLayout.ballRadius
-        visual = SKSpriteNode(imageNamed: "ball")
+        // T13 M2 v1: the table's own Blender-rendered chrome ball (tools/kc_bake_ball.py), else the shared grey-box ball.
+        visual = SKSpriteNode(imageNamed: UIImage(named: "kc_ball") != nil ? "kc_ball" : "ball")
         visual.size = CGSize(width: r * 2 * KcBall.lookScale, height: r * 2 * KcBall.lookScale)
         shadow = SKSpriteNode(imageNamed: "ballshadow")
         shadow.size = CGSize(width: r * 2.7 * KcBall.lookScale, height: r * 2.7 * KcBall.lookScale)

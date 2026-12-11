@@ -146,3 +146,33 @@ whole table every frame; share one SKShader per effect and vary it per node with
   slings and the angled inlane feeds feel like the Naturalist's (a held flipper traps inlane feeds); both outlanes
   and the knees; nudge / tilt; three balls → game over.
 - Next: M2 look development on the lower table (Blender bake of the floor + chrome ball first).
+
+### M1 v1 committed (2026-12-10 15:01) — 7c308ed
+- Aaron: "Good start. Next." → **7c308ed** (KaijuCut/, tools/kc_layout.py / kc_checks.py / kc_gen_swift_layout.py,
+  this doc, LabHome / LabStory's table-13 lines). Not pushed — Aaron pushes.
+
+### M2 v1 (tag "T13 M2 v1") — look development: the lower table baked in Blender + the chrome ball; uncommitted
+- **Floor painting** (`tools/kc_floor_lower.py out.png Orbitron.ttf`, 3 px/pt over world (−40, −75)–(640, 800)):
+  a harbour city at night from above. The bay under the flippers, slings and inlanes (shore ~y 452 with a lit seawall,
+  piers down both outlanes), the city grid above at 12° (roofs with parapets, rooftop lights, aircraft-warning reds,
+  sodium street lights every 11 pt, traffic streaks on the avenues, dark parks), city lights' reflections streaking the
+  water, and a monster's dark shape under the bay with seven glowing cyan back plates breaking the surface (original
+  design). Black-enamel aprons: "KAIJU PROTOCOL" (amber), "CLAUDE CUT / TABLE 13 - CITY DEFENSE". Shooter lane plain.
+- **Bake** (`tools/kc_bake_lower.py -- floor.png out.png 1.0 48`, bpy 5.3.1 Cycles CPU, ~4 min on the 2-CPU shell):
+  Grand Tour's tour_bake_lower.py materials and helpers on our geometry (kc_layout.py): clear-coated floor, black
+  metal-flake cabinet with chrome rails, gunmetal side walls + both knees with chrome caps, the shooter lane's walls,
+  chrome wire lane guides (angled feeds) and post rails, rubber-ringed chrome posts, sling bands under smoked-amber
+  plastics with chrome screws, aprons with chrome lips. Moonlit cool key from the upper left, a warm sodium fill from
+  the right. Found on the way: in bpy 5.3 a Principled BSDF's Alpha rendered opaque here, so `principled(alpha < 1)`
+  now mixes a Transparent BSDF explicitly; a miter limit stops the sling plastic spiking past its top post.
+  Game copy: the top 40 pt fade to transparent into the grey upper table (M3).
+- **Ball** (`tools/kc_bake_ball.py`): Grand Tour's proven dark chrome ball (CC2-style), 192 px.
+- **Swift:** KcTableScene `addLowerArt()` (kc_lower at z −19.4, preloaded), slings `artBaked` (kick flash only),
+  posts under the art drawn clear (physics only); KcBall uses kc_ball when present. Tag "T13 M2 v1".
+- Pixels checked on the Mac after transfer (PNG bytes re-encode; decoded sums match). Simulator build OK, no warnings
+  in KaijuCut/; screenshot build/kc_m2v1/menu.png. Backups ~/bak_t13m2v1.
+- **To check (⌘R "T13 M2 v1"):** the look of the lower table on the phone (brightness, readability of the ball on
+  the dark water and city, the rails and posts against the art), and fps · low in the debug tag (one 2040 × 2625
+  texture added). The flippers are still grey-box (rendered flippers next).
+- Next options: rendered flippers + plunger; then the plan's effects 1–5 one per round (ball rim tint shader,
+  clear-coat reflection, insert bloom, flasher light pools, GI moods).

@@ -4090,7 +4090,7 @@ extension TourTableScene: RulesLabHost {
             "sunTimer": [.act("skipToSun")] + liftoff(5) + [
                          .shot("rocket"), .expect("SUN SLINGSHOT"), .wait(4.5), .act("park"),
                          .wait(5.0), .assertValue("stopSeconds", 50...56), .assertValue("stopClockRunning", 1...1),
-                         .forbid("LOST", 46), .expect("SUN LOST · TIME")],
+                         .forbid("LOST", 49), .expect("SUN LOST · TIME")],   // the clock waits ~2 s while the balls leave MC
             // GT-WIZ-02: Pluto lit by a real tour; Saturn first doesn't count; both orbits then Saturn: 2,500,000 once
             // (not × the tour), not on the ring; then the next stop is tour 2's Mercury, worth 250,000 × 2.
             "pluto": sunRun + liftoff(6) + mc("PLUTO · BOTH ORBITS, THEN SATURN") + [
@@ -4173,8 +4173,22 @@ extension TourTableScene: RulesLabHost {
                        .assertScoreRange(7_500...(7_500 + s))],
             // GT-SKL-01: a plunge into a top (S-T-A-R) lane (0.75 power drops off the arch into the lanes): the lane
             // lights (advances the bank) and a skill shot is awarded.
-            "skillShot": [.wait(0.4), .plunge(0.75), .expect("event:star"), .assertValue("starLit", 1...1),
-                          .expect("SKILL")],
+            // The Rules Lab serves the ring on R, where a 0.75 plunge drops: ringed lane = 10,000 + the lane's 500.
+            "skillShot": [.wait(0.4), .assertValue("skillLane", 3...3), .markScore, .plunge(0.75), .expect("event:star"),
+                          .assertValue("starLit", 1...1), .expect("SKILL SHOT"), .assertScoreRange(10_500...(10_500 + s))],
+            // A lane change (one flipper press) before the plunge moves the ring off R: the plunge into R is no skill shot.
+            "skillMiss": [.wait(0.4), .act("laneChangeLeft"), .assertValue("skillLane", 0...2), .markScore,
+                          .plunge(0.75), .expect("event:star"), .forbid("SKILL", 2.0),
+                          .assertScoreRange(500...(500 + s)), .assertFlag("skillRing", false)],
+            // GT-BON-01 (Aaron 2026-12-11): S-T-A-R completion raises the multiplier too (500 + 5,000 complete), and it
+            // stacks with O-R-B-T.
+            "starMultiplier": [.wait(0.4), .assertMultiplier(1),
+                               .shot("star0"), .expect("event:star"), .shot("star1"), .expect("event:star"),
+                               .shot("star2"), .expect("event:star"),
+                               .markScore, .shot("star3"), .expect("S-T-A-R · 2X"), .assertMultiplier(2),
+                               .assertScoreRange(5_500...(5_500 + s)),
+                               .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                               .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("3X"), .assertMultiplier(3)],
             // GT-SAV-01: the ball save (10 s, once a ball): saved, then the next drain is lost; a drain after 10 s is lost.
             "ballSave": [.wait(0.4), .shot("leftOrbit"), .expect("event:leftOrbit"), .drain, .expect("BALL SAVED"),
                          .assertValue("ballsLeft", 3...3), .wait(1.5),
@@ -4196,7 +4210,7 @@ extension TourTableScene: RulesLabHost {
                      .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(2.0), .assertValue("ballShots", 2...2),
                      .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false),
                      .nudge(.up), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
-                     .markScore, .drain, .forbid("BALL SAVED", 1.0), .assertScoreRange(0...s),   // slings only: no bonus
+                     .markScore, .drain, .forbid("BALL SAVED", 1.0), .assertScoreRange(0...0),   // a tilted ball scores nothing
                      .assertValue("ballsLeft", 2...2),
                      .wait(2.5), .assertFlag("tilted", false), .assertFlag("flippersUp", true)],
             // GT-SAV-02: the lit kickback fires once and goes dark (a save doesn't relight it); a lost ball relights it.
@@ -4252,6 +4266,7 @@ extension TourTableScene: RulesLabHost {
         }
         if modes.plutoLit { f.insert("plutoLit") }
         if nudge.tilted { f.insert("tilted") }
+        if skillLane != nil { f.insert("skillRing") }
         if game.isGameOver { f.insert("gameOver") }
         // Rules audit (2026-12-10)
         if roverLit { f.insert("roverLit") }
@@ -4293,6 +4308,7 @@ extension TourTableScene: RulesLabHost {
         case "rocketLit": return rocketStandups.filter { $0.isLit }.count
         case "lanesLit": return rollovers.filter { $0.isLit }.count
         case "starLit": return starLanes.filter { $0.isLit }.count
+        case "skillLane": return skillLane ?? -1
         default: return nil
         }
     }
@@ -4435,6 +4451,7 @@ extension TourTableScene: RulesLabHost {
         // Rules audit (2026-12-10), setup only: park the balls now (on the held flippers); drop every ball but one
         // below the drain line (the real drain code ends the multiball).
         case "park": rulesLabParkBalls()
+        case "laneChangeLeft": rotateLanes(by: -1)          // what one left-flipper press does to the lanes
         case "drainExtras":
             let keep = balls.first(where: { $0.heldIn == nil && $0.moonReleaseAt == nil }) ?? balls.first
             for b in balls where b !== keep {

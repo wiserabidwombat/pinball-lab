@@ -233,3 +233,17 @@ over), not hit exactly.
   (no banner) before `finishTome(1)`.
 - Build tags: GI `Lab v9`, Cthulhu `T3 M11 v5`, Monsoon `T4 M11 v8`, Lamplight `T5 M9 v45`.
 - Health (rules): Grey Invasion 248/0, Cthulhu 329/0, Monsoon 283/0, Lamplight 182/0 — all four tables 100% Full✓.
+
+## Grand Tour follow-up, 2026-12-11
+
+Grand Tour committed its fixes (84b498a tilt, 27c437d skill shot, 67cf516 Sun clock); S-T-A-R raising the multiplier
+(r11) was still uncommitted in the working tree at this run. Aaron decided: S-T-A-R raises the multiplier like O-R-B-T;
+Mercury's completing shot pays the 250,000 visit only. Scripts (Rules Lab section only): `sunTimer` forbid 46 → 49 s;
+`skillShot` asserts the ring on R and exactly 10,500; new `skillMiss` (a lane change moves the ring: no skill shot, 500);
+new `starMultiplier` (S-T-A-R → 2X, then O-R-B-T → 3X); `tilt` now asserts a tilted drain scores 0. GT-BON-01 is
+`asserted: full`. Rules Lab: 770 pass, 0 fail, 38 scripts; Grand Tour 20/20 Full✓.
+
+## Decision, 2026-12-11 (Aaron)
+
+Grey Invasion's and Cthulhu Rising's finales are finished by most advanced and expert Play Lab robots. Accepted as is:
+"They are early tables." This is a decision, not a finding to fix; no tuning change is planned for either finale.

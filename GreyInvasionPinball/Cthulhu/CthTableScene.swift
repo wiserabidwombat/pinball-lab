@@ -2641,6 +2641,12 @@ extension CthTableScene: RulesLabHost {
                       + net("rightRamp", "CAPTAIN'S LOG READ", 75_000 + 50_000)
                       + [.expect("RITUAL LIT!"), .assertFlag("ritualLit", true), .assertValue("tomesDone", 3...3)],
 
+            // CTH-MOD-01..03: a finished tome also pays a random mystery award, exactly one of: the kickback lit,
+            // +1X, or 50,000 × cycle. Fresh table (1X, kickback dark): Tome I pays 25,000, then the mystery.
+            "tomeMystery": [.act("noSkill"), .act("skipTome"), .act("kickbackOff"), .assertFlag("kickbackLit", false), .assertMultiplier(1),
+                            .act("mark:none"), .markScore, .act("skipTome"), .expect("NECRONOMICON READ · "),
+                            .assertScoreRange(25_000...75_000), .assertValue("mysteryKinds", 1...1)],
+
             // CTH-MOD-02: the finishing glyph's points (5,000 glyph + 50,000 tome; + the forced 50,000 mystery)
             "tome2Finish": [.act("noSkill"), .act("skipTome"), .act("skipTome"), .assertValue("tomesDone", 1...1),
                             .wait(1)] + lightLibrary
@@ -2805,6 +2811,10 @@ extension CthTableScene: RulesLabHost {
         switch key {
         case "ballsLeft": return game.ballsLeft
         case "multiplier": return game.multiplier
+        case "mysteryKinds":                                    // which mystery awards paid since the mark (want 1)
+            let d = game.score - Self.rulesMark.score
+            guard d == 25_000 || d == 75_000 else { return -1 }
+            return (kickbackLit ? 1 : 0) + (game.multiplier - Self.rulesMark.multiplier) + (d == 75_000 ? 1 : 0)
         case "clues": return campaign.clues
         case "tomesDone": return campaign.tomesDone
         case "cycle": return campaign.cycle
@@ -2987,6 +2997,7 @@ extension CthTableScene: RulesLabHost {
         case "expireTome": handle(campaign.tick(55, active: true))
         case "endMultiball": handle(campaign.multiballEnded())
         // Setup / measuring only (the rules under test still run on real shots, drains and clocks):
+        case "kickbackOff": kickbackLit = false              // the tome mystery can then light it
         case "noSkill": setSkillLane(nil)                       // no skill-shot ring on the served ball
         case "maxMultiplier":                                   // 5X + kickback lit: the tome mystery is always points
             while game.raiseMultiplier() {}

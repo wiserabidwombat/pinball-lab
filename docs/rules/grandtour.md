@@ -25,7 +25,7 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Skill Shots
 
-- **[GT-SKL-01]** *ORBT / STAR Top Lane Skill Shot* — Plunging into the lit top lane awards the skill shot and advances the lane bank. `covers: skillShot` `asserted: full`
+- **[GT-SKL-01]** *ORBT / STAR Top Lane Skill Shot* — Each served ball rings one S-T-A-R top lane (it blinks fast); steer the blinking lane onto R with the flippers, then plunge: the first top lane after launch decides it, and the ringed lane awards 10,000 (plus its normal 500). `covers: skillShot,skillMiss` `asserted: full`
 
 ## Core Progression & Modes
 
@@ -57,6 +57,6 @@ A 3-ball solar-system tour table. Drop the 5-hit Blast Door countdown to open Mi
 
 ## Bonus, Multipliers & Tilt
 
-- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing O-R-B-T (the inlanes and outlanes) or S-T-A-R (the top lanes) raises the playfield multiplier +1X, up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt,combos` `asserted: partial`
+- **[GT-BON-01]** *ORBT / STAR Multiplier (1X–6X) & Combos* — Completing O-R-B-T (the inlanes and outlanes) or S-T-A-R (the top lanes) raises the playfield multiplier +1X, up to 6X; chaining shots awards 10,000–50,000 combos. `covers: orbt,combos,starMultiplier` `asserted: full`
 - **[GT-BON-02]** *End-of-Ball Bonus* — Tallies `25,000 × planets visited + 1,000 × ramp/orbit shots this ball` × multiplier. `covers: bonus` `asserted: full`
-- **[GT-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers and forfeits end-of-ball bonus. `covers: tilt` `asserted: full`
+- **[GT-NEG-01]** *Tilt Wipes Bonus & Flippers* — Tilting disables flippers, forfeits the end-of-ball bonus, and a tilted ball scores nothing until the next ball. `covers: tilt` `asserted: full`

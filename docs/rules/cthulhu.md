@@ -31,7 +31,7 @@ A 3-ball cosmic-horror story table in three acts: **Act 1 (Research)** earns clu
 ## Core Progression & Modes
 
 - **[CTH-PRG-01]** *Earn Clues to Light Library* — Making 2 major shots, completing `lane0`–`lane2`, or clearing `sigil0`–`sigil3` during Research lights the Library for the next Tome. `covers: tomes,lanesAndSigils` `asserted: full`
-- **[CTH-MOD-01]** *Tome I: Necronomicon* — 50 s timer: turn 40 pages (1 per spinner spin at 500 pts, 10 per `rightRamp`) to finish Tome I (+25,000 × cycle). `covers: tomes,tomeRetries` `asserted: full`
+- **[CTH-MOD-01]** *Tome I: Necronomicon* — 50 s timer: turn 40 pages (1 per spinner spin at 500 pts, 10 per `rightRamp`) to finish Tome I (+25,000 × cycle). Every finished tome (I, II or III) also pays one random mystery award: the kickback lit, +1X, or 50,000 × cycle (always the points once the kickback is lit and the multiplier is at 5X). `covers: tomes,tomeRetries,tomeMystery` `asserted: full`
 - **[CTH-MOD-02]** *Tome II: Pnakotic Manuscripts* — 30 s timer: hit 2 random lit glyph shots (5,000 each) to finish Tome II (+50,000 × cycle). `covers: tomes,tomeRetries,tome2Finish` `asserted: full`
 - **[CTH-MOD-03]** *Tome III: Sea Captain's Log* — Untimed: break all 4 `sigil0`–`sigil3` seals (+5,000), then shoot `rightRamp` to finish Tome III (+75,000 × cycle) and light the Ritual. `covers: tomes` `asserted: full`
 - **[CTH-MOD-04]** *Tome Timeout Preserves Progress* — Running out of time on Tome I or II returns to `libraryLit` and keeps pages/glyphs already earned for the retry. `covers: tomeRetries` `asserted: full`

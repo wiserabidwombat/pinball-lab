@@ -3127,6 +3127,9 @@ extension LmpTableScene: RulesLabHost {
                              .assertValue("catNapping", 0...0)],
             // LMP-SAV-01: the clock's 8 s save — a drain inside it comes back (ballsLeft kept), once per ball; a drain
             // after it has run out (real time) costs the ball.
+            // Without the clock (and outside the Rush/Festival) there is no ball save at all: an early drain costs the ball.
+            "noSave": [.plunge(0.6), .wait(1.0), .assertFlag("ballSave", false),
+                       .drain, .forbid("BALL SAVED", 1.5), .assertValue("ballsLeft", 2...2)],
             "saves": [.act("equipClock"),
                       .plunge(0.6), .wait(1.0), .assertFlag("ballSave", true),
                       .drain, .expect("GRANDFATHER CLOCK · BALL SAVED"), .assertValue("ballsLeft", 3...3),

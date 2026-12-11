@@ -35,7 +35,7 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 - **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: requests` `asserted: full`
 - **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: requests` `asserted: full`
 - **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: requests,plungeAndCat` `asserted: full`
-- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk and awards a Cat Gift. `covers: plungeAndCat` `asserted: full`
+- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk; waking her from a nap pays 500 plus a book, or (30% chance, 60% with the cat bed) a Cat Gift for the collection instead. `covers: plungeAndCat` `asserted: full`
 - **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft` `asserted: full`
 
 ## Multiballs
@@ -48,7 +48,7 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 
 ## Saves, Extras & Specials
 
-- **[LMP-SAV-01]** *Ball Save* — Early drains return the ball without decrementing `ballsLeft`. `covers: saves,rushAndFestival` `asserted: full`
+- **[LMP-SAV-01]** *Ball Save* — There is no ball save by default. The Grandfather Clock gives each ball an 8 s save (once per ball), and the Rush and Festival Night start with 10 s and 15 s of save; a saved drain returns the ball without decrementing `ballsLeft`. `covers: saves,noSave,rushAndFestival` `asserted: full`
 - **[LMP-SAV-02]** *Cozy Spots (Armchair Bonus Hold)* — When the Armchair cozy spot is active, `bonusX` is retained across ball drains instead of resetting to 1X. `covers: armchair` `asserted: full`
 
 ## Bonus, Multipliers & Tilt

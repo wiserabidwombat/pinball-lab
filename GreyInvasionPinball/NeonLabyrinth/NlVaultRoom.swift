@@ -34,6 +34,8 @@ final class NlVaultRoom: NlRoom {
     private var down: Set<Int> = []
     private var breached: Bool { down.count == Self.blockXs.count }
     private var blockNodes: [SKNode] = []
+    /// T8 M7 v4: each block's drawn box, which carries its back-and-sides wall body.
+    private var boxNodes: [SKNode] = []
     private var lamps: [SKShapeNode] = []
     private var uplinkNode: SKShapeNode?
     private var railNodes: [NlExit: [SKShapeNode]] = [:]
@@ -66,7 +68,21 @@ final class NlVaultRoom: NlRoom {
             box.lineWidth = 2
             if cell.neon { box.blendMode = .add }
             box.zPosition = 0.1
+            // T8 M7 v4: the block's back and sides are a plain wall on the box, so a ball behind the bank bounces off the
+            // back instead of reaching the (two-sided) face from behind and knocking the block down. Only the front counts.
+            let back = CGMutablePath()
+            back.addLines(between: [CGPoint(x: x - Self.blockHalf, y: Self.blockFaceY + 1),
+                                    CGPoint(x: x - Self.blockHalf, y: Self.blockFaceY + Self.blockDepth),
+                                    CGPoint(x: x + Self.blockHalf, y: Self.blockFaceY + Self.blockDepth),
+                                    CGPoint(x: x + Self.blockHalf, y: Self.blockFaceY + 1)])
+            let backBody = SKPhysicsBody(edgeChainFrom: back)
+            backBody.restitution = NlTableLayout.wallRestitution
+            backBody.friction = NlTableLayout.wallFriction
+            backBody.categoryBitMask = NlPhysicsCategory.wall
+            backBody.collisionBitMask = NlPhysicsCategory.ball
+            box.physicsBody = backBody
             node.addChild(box)
+            boxNodes.append(box)
             blockNodes.append(node)
         }
         // The uplink saucer (orange while locked, magenta once breached).
@@ -203,6 +219,10 @@ final class NlVaultRoom: NlRoom {
         if labels.indices.contains(i) { labels[i].isHidden = !up }
         node.physicsBody?.categoryBitMask = up ? NlPhysicsCategory.target : 0
         node.physicsBody?.collisionBitMask = up ? NlPhysicsCategory.ball : 0
+        if boxNodes.indices.contains(i) {
+            boxNodes[i].physicsBody?.categoryBitMask = up ? NlPhysicsCategory.wall : 0
+            boxNodes[i].physicsBody?.collisionBitMask = up ? NlPhysicsCategory.ball : 0
+        }
     }
 
     private func refreshLamps() {

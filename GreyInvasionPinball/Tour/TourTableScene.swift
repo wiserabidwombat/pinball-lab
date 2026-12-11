@@ -3812,103 +3812,376 @@ extension TourTableScene: RulesLabHost {
             ("leftOrbit", "leftOrbit"), ("rightOrbit", "rightOrbit"),
             ("bumper", "bumper")
         ]
+        // Rules audit (2026-12-10): every rule of docs/rules/grandtour.md asserted by value. Score windows are the
+        // rule's value plus the shot's own base points; the slack is only what a cannon ball can really pick up:
+        //   door / standup / drop / ramp shots: a sling or two on the way back (10 each) → +40;
+        //   orbits: the spinner keeps turning (20 a half-turn, ≤ ~60 half-turns from a cannon orbit) → +orbitSpin.
+        // A .wait(4.2) before a value check keeps the 4 s combo window shut (combos are asserted in `combos`).
+        let s = 40, orbitSpin = 1_200
+        // Each door hit is parked at once (its rebound would otherwise drain and cost a ball).
+        func hits(_ n: Int) -> [RulesStep] { (0..<n).flatMap { _ in [RulesStep.shot("rocket"), .expect("event:rocket")] } }
+        func liftoff(_ n: Int) -> [RulesStep] { hits(n) + [.expect("LIFTOFF · MISSION CONTROL OPEN")] }
+        // Into Mission Control; the ball is kicked out 1 s after the catch, then parked on the held flippers.
+        func mc(_ title: String) -> [RulesStep] { [.shot("rocket"), .expect(title), .wait(1.4), .act("park")] }
+        func reach(_ skip: String?, _ title: String, hits n: Int = 5) -> [RulesStep] {
+            (skip.map { [RulesStep.act($0)] } ?? []) + liftoff(n) + mc(title)
+        }
+        let rampDone: [RulesStep] = [.wait(0.9), .act("park")]       // the ball sits 0.8 s in its crater, then goes
+        let gap: RulesStep = .wait(4.2)                                // > the 4 s combo window
+        // GT-MOD-08 + each stop's clock, in real time: it waits while the ball is held in Mission Control, then runs
+        // with the ball cradled on a held flipper; at 0 the stop is lost (unvisited) and the same stop comes back.
+        func timeout(_ skip: String?, _ title: String, _ planet: String, _ n: Int, index: Int) -> [RulesStep] {
+            (skip.map { [RulesStep.act($0)] } ?? []) + liftoff(5) + [
+                .shot("rocket"), .expect(title),
+                .wait(0.6), .assertValue("stopTenths", (n * 10 - 1)...(n * 10)),     // held in Mission Control: no tick
+                .wait(0.8), .act("park"),
+                .wait(5.0), .assertValue("stopSeconds", (n - 6)...(n - 4)),          // ~5.4 s run since the kick-out
+                .assertValue("stopClockRunning", 1...1),
+                .forbid("LOST", TimeInterval(n - 7)),
+                .expect("\(planet.uppercased()) LOST · TIME"),
+                .assertFlag("modeActive", false), .assertValue("nextStop", index...index),
+                .assertValue("tour", 1...1),
+            ] + liftoff(6) + [.shot("rocket"), .expect(title), .assertFlag("stop:\(planet)", true)]
+        }
+        // Sun Slingshot by real shots (skip to it), through the super jackpot; leaves 3 balls and Pluto lit.
+        let sunRun: [RulesStep] = [.act("skipToSun")] + liftoff(5) + [
+            .shot("rocket"), .expect("SUN SLINGSHOT · 3-BALL MULTIBALL"), .wait(4.5), .act("park"),
+            .shot("leftOrbit"), .expect("SUN JACKPOT"), gap, .shot("moon"), .expect("SUN JACKPOT"),
+            .wait(0.9), .act("park"), gap, .shot("saturn"), .expect("SUN JACKPOT"), .wait(0.9), .act("park"), gap, .shot("rightOrbit"), .expect("SUPER JACKPOT LIT"), gap,
+            .shot("rocket"), .expect("SUPER JACKPOT · TOUR 2 BEGINS"), .assertFlag("plutoLit", true),
+            .wait(1.4), .act("drainExtras"), .wait(0.6), .assertFlag("multiball", false), .act("park"),
+        ]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "liftoff": [.markScore, .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                        .expect("LIFTOFF · MISSION CONTROL OPEN"), .assertScoreDelta(1)],
-            "samples": [.markScore, .shot("sample0"), .shot("sample1"), .shot("sample2"),
-                        .expect("SAMPLES COLLECTED · ROVER OPEN"), .assertScoreDelta(1)],
-            "rocketWord": [.markScore, .shot("roc0"), .shot("roc1"), .shot("roc2"),
-                           .shot("ketK"), .shot("ketE"), .shot("ketT"),
-                           .expect("R-O-C-K-E-T"), .assertScoreDelta(10_000)],
-            "mercury": [.markScore,
-                        .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                        .expect("LIFTOFF · MISSION CONTROL OPEN"),
-                        .shot("rocket"), .expect("MERCURY DASH"), .assertFlag("stop:mercury", true),
-                        .shot("tourLit"), .shot("tourLit"), .expect("MERCURY VISITED"),
-                        .assertScoreDelta(250_000)],
-            "moonshot": [.markScore, .act("skipToMoon"),
-                         .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                         .expect("LIFTOFF · MISSION CONTROL OPEN"),
-                         .shot("rocket"), .expect("MOONSHOT"), .assertFlag("stop:moon", true),
-                         .shot("moon"), .expect("BALL LOCKED"), .wait(1.0),
-                         .shot("moon"), .expect("MOONSHOT MULTIBALL"),
-                         .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
-                         .shot("saturn"), .expect("JACKPOT · MOON VISITED"),
-                         .assertScoreDelta(150_000)],
-            "orbt": [.markScore, .assertMultiplier(1),
-                     .shot("orbt0"), .shot("orbt1"), .shot("orbt2"), .shot("orbt3"),
-                     .expect("ORBT"), .assertMultiplier(2), .assertScoreDelta(5000)],
-            // M11 r2: Mars Recon by its orbits — each orbit drops a sample, then the left orbit loops through the
-            // bunker's trap door into the rover.
-            "marsOrbits": [.markScore, .act("skipToMars"),
-                           .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                           .expect("LIFTOFF"), .shot("rocket"), .expect("MARS RECON"), .assertFlag("stop:mars", true),
-                           .shot("leftOrbit"), .expect("SAMPLE 1/3"), .shot("rightOrbit"), .expect("SAMPLE 2/3"),
-                           .shot("leftOrbit"), .expect("SAMPLES COLLECTED"),
-                           .shot("leftOrbit"), .expect("MARS VISITED"), .assertScoreDelta(250_000)],
-            "venusAndMars": [.markScore, .act("skipToVenus"),
-                             .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                             .expect("LIFTOFF"), .shot("rocket"), .expect("VENUS VEIL"), .assertFlag("stop:venus", true),
-                             .shot("roc0"), .expect("SHOT REVEALED"), .shot("tourLit"),
-                             .shot("roc1"), .expect("SHOT REVEALED"), .shot("tourLit"),
-                             .shot("roc2"), .expect("SHOT REVEALED"), .shot("tourLit"),
-                             .expect("VENUS VISITED"),
-                             .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                             .expect("LIFTOFF"), .shot("rocket"), .expect("MARS RECON"), .assertFlag("stop:mars", true),
-                             .shot("sample0"), .shot("sample1"), .shot("sample2"), .expect("SAMPLES COLLECTED"),
-                             .shot("rover"), .expect("MARS VISITED"), .assertScoreDelta(500_000)],
-            // M11 r4: the Moon renews Ring Runner's 8 s chain without counting as a Saturn.
-            "ringMoon": [.markScore, .act("skipToSaturn"),
-                         .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                         .expect("LIFTOFF"), .shot("rocket"), .expect("RING RUNNER"), .assertFlag("stop:saturn", true),
-                         .shot("moon"), .shot("saturn"), .expect("SATURN 1/3"),
-                         .shot("moon"), .expect("RING SPINNING · SATURN 1/3"),
-                         .shot("saturn"), .expect("SATURN 2/3"), .shot("moon"), .expect("RING SPINNING · SATURN 2/3"),
-                         .shot("saturn"), .expect("SATURN VISITED"), .assertScoreDelta(250_000)],
-            "saturnAndUranus": [.markScore, .act("skipToSaturn"),
-                                .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                                .expect("LIFTOFF"), .shot("rocket"), .expect("RING RUNNER"), .assertFlag("stop:saturn", true),
-                                .shot("saturn"), .shot("saturn"), .shot("saturn"), .expect("SATURN VISITED"),
-                                .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                                .expect("LIFTOFF"), .shot("rocket"), .expect("URANUS ROLL"), .assertFlag("stop:uranus", true),
-                                .shot("tourLit"), .shot("tourLit"), .shot("tourLit"), .shot("tourLit"), .shot("tourLit"),
-                                .expect("URANUS VISITED"), .assertScoreDelta(500_000)],
-            "sun": [.markScore, .act("skipToSun"),
-                    .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                    .expect("LIFTOFF"), .shot("rocket"), .expect("SUN SLINGSHOT"),
-                    .wait(2.0), .assertBalls(2...4), .assertFlag("wizardActive", true),
-                    .shot("leftOrbit"), .shot("moon"), .shot("saturn"), .shot("rightOrbit"),
-                    .expect("SUPER JACKPOT LIT"),
-                    .shot("rocket"), .expect("SUPER JACKPOT · TOUR 2 BEGINS"), .assertFlag("plutoLit", true),
-                    .assertScoreDelta(1_000_000)],
-            "pluto": [.markScore,
-                      .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                      .expect("LIFTOFF"), .act("lightPluto"),
-                      .shot("rocket"), .expect("PLUTO · BOTH ORBITS"),
-                      .shot("leftOrbit"), .shot("rightOrbit"), .shot("saturn"),
-                      .expect("PLUTO STILL COUNTS"), .assertScoreDelta(2_500_000)],
-            "jupiterAndNeptune": [.markScore, .act("skipToJupiter"),
-                                  .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                                  .expect("LIFTOFF"), .shot("rocket"), .expect("JUPITER STORM"),
-                                  .act("addSpins"), .shot("moon"), .expect("JUPITER VISITED"),
-                                  .act("skipToNeptune"),
-                                  .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                                  .expect("LIFTOFF"), .shot("rocket"), .expect("NEPTUNE DEEP"),
-                                  .act("addSpins"), .act("addBumpers"), .expect("NEPTUNE VISITED"),
-                                  .assertScoreDelta(500_000)],
-            "kickbackAndBonus": [.markScore, .assertFlag("kickbackLit", true),
-                                 .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
-                                 .shot("moon"), .expect("event:moon"),
-                                 .act("expireBallSave"), .drain, .wait(2.5), .assertScoreDelta(8_500)],
-            "stopRetry": [.shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"), .shot("rocket"),
-                          .expect("LIFTOFF"), .shot("rocket"), .expect("MERCURY DASH"),
-                          .assertFlag("modeActive", true),
-                          .wait(1.3), .act("expireBallSave"), .drain, .wait(1.5), .assertFlag("modeActive", false)],
-            "savesAndTilt": [.wait(0.4), .shot("leftOrbit"), .drain, .expect("BALL SAVED"),
-                             .wait(1.2), .shot("leftOrbit"),
-                             .nudge(.left), .nudge(.right), .nudge(.up),
-                             .expect("TILT"), .assertFlag("tilted", true)],
+            // GT-PRG-01: 5 door hits (500 each, T-MINUS 4…1), the 5th lifts off (5,000) and drops the door; Mission
+            // Control (10,000) is open behind it. 4 hits must not lift off.
+            "liftoff": [.assertValue("countdown", 5...5), .assertFlag("missionOpen", false),
+                        .markScore, .shot("rocket"), .expect("T-MINUS 4"), .assertScoreRange(500...(500 + s)),
+                        .shot("rocket"), .expect("T-MINUS 3"), .shot("rocket"), .expect("T-MINUS 2"),
+                        .shot("rocket"), .expect("T-MINUS 1"), .forbid("LIFTOFF", 1.0),
+                        .assertFlag("missionOpen", false), .assertValue("countdown", 1...1),
+                        .markScore, .shot("rocket"), .expect("LIFTOFF · MISSION CONTROL OPEN"),
+                        .assertScoreRange(5_000...(5_000 + s)), .assertFlag("missionOpen", true),
+                        .assertValue("countdown", 0...0),
+                        .markScore, .shot("rocket"), .expect("MISSION CONTROL"), .expect("MERCURY DASH"),
+                        .assertScoreRange(10_000...(10_000 + s)),
+                        .wait(2.2), .assertFlag("missionOpen", false), .assertValue("countdown", 6...6)],
+            // GT-PRG-02: 750 a drop, the bank 3,000 and the rover lit; rover lit 15,000 (then unlit), unlit 2,000.
+            "samples": [.markScore, .shot("sample0"), .expect("event:sample"), .assertScoreRange(750...(750 + s)),
+                        .assertValue("samplesDown", 1...1), .assertFlag("roverLit", false),
+                        .shot("sample1"), .expect("event:sample"), .wait(1.0),
+                        .markScore, .shot("sample2"), .expect("SAMPLES COLLECTED · ROVER OPEN"),
+                        .assertScoreRange(3_750...(3_750 + s)), .assertFlag("roverLit", true),
+                        .assertFlag("bunkerDoorOpen", true),
+                        .wait(1.6), .markScore, .shot("rover"), .expect("ROVER HOME · SAMPLES SAFE"),
+                        .assertScoreRange(15_000...(15_000 + s)), .assertFlag("roverLit", false),
+                        .wait(2.5), .assertValue("samplesDown", 0...0), .assertFlag("bunkerDoorOpen", false)],
+            // GT-PRG-03: 250 a letter, 50 a repeat, the word 10,000 and the perk (extra ball lit, once a game).
+            "rocketWord": [.markScore, .shot("roc0"), .expect("event:roc"), .assertScoreRange(250...(250 + s)),
+                           .wait(0.5), .markScore, .shot("roc0"), .expect("event:roc"), .assertScoreRange(50...(50 + s)),
+                           .shot("roc1"), .shot("roc2"), .shot("ketK"), .shot("ketE"), .expect("event:ketE"),
+                           .assertValue("rocketLit", 5...5), .wait(0.5),
+                           .markScore, .shot("ketT"), .expect("R-O-C-K-E-T"), .assertScoreRange(10_250...(10_250 + s)),
+                           .expect("EXTRA BALL LIT"), .assertFlag("extraBallLit", true),
+                           .wait(1.0), .assertValue("rocketLit", 0...0),
+                           .shot("roc0"), .shot("roc1"), .shot("roc2"), .shot("ketK"), .shot("ketE"), .shot("ketT"),
+                           .expect("R-O-C-K-E-T"), .forbid("EXTRA BALL LIT", 2.0)],
+            // GT-MOD-01: one lit shot a side; unlit shots don't count; 25,000 a lit shot; both → 250,000 × tour.
+            "mercury": reach(nil, "MERCURY DASH · HIT BOTH LIT SHOTS") + [
+                        .assertFlag("stop:mercury", true), .assertValue("stopSeconds", 29...30),
+                        .assertValue("litLeft", 1...1), .assertValue("litRight", 1...1),
+                        .shot("tourUnlit"), .forbid("MERCURY DASH ·", 1.5), .assertValue("stopMade", 0...0),
+                        gap, .markScore, .shot("tourLit"), .expect("MERCURY DASH · 1/2"),
+                        .assertScoreRange(30_000...(32_500 + orbitSpin)), .assertValue("stopMade", 1...1),
+                        .assertValue("litCount", 1...1),
+                        ] + rampDone + [
+                        gap, .markScore, .shot("tourLit"), .expect("MERCURY VISITED"),
+                        .assertScoreRange(255_000...(257_500 + orbitSpin)),
+                        .assertFlag("modeActive", false), .assertValue("visited", 1...1),
+                        .assertValue("nextStop", 1...1)],
+            // GT-MOD-02: three hidden shots; an unrevealed shot doesn't count; each R-O-C-K-E-T hit reveals one.
+            "venus": reach("skipToVenus", "VENUS VEIL · HIT R-O-C-K-E-T TO SEE") + [
+                      .assertFlag("stop:venus", true), .assertValue("stopSeconds", 39...40),
+                      .assertValue("litCount", 0...0), .assertValue("hiddenCount", 3...3),
+                      .shot("leftOrbit"), .expect("event:leftOrbit"), .forbid("VENUS VEIL · 1/3", 1.0),
+                      .assertValue("stopMade", 0...0),
+                      .shot("roc0"), .expect("SHOT REVEALED"), .assertValue("litCount", 1...1),
+                      .assertValue("hiddenCount", 2...2),
+                      gap, .markScore, .shot("tourLit"), .expect("VENUS VEIL · 1/3"),
+                      .assertScoreRange(25_050...(32_500 + orbitSpin)),     // + the shot: door 50 … ramp 7,500
+                      ] + rampDone + [
+                      .shot("roc1"), .expect("SHOT REVEALED"), gap, .shot("tourLit"), .expect("VENUS VEIL · 2/3"),
+                      ] + rampDone + [
+                      .shot("roc2"), .expect("SHOT REVEALED"), .assertValue("hiddenCount", 0...0), gap,
+                      .markScore, .shot("tourLit"), .expect("VENUS VISITED"),
+                      .assertScoreRange(250_050...(257_500 + orbitSpin)), .assertValue("nextStop", 2...2)],
+            // GT-MOD-03: each made orbit (both lit) drops the next sample (5,000 + 750); the 3rd completes the bank
+            // (3,000 + 25,000) and lights the rover with the bunker's trap door open; the left orbit loops into it
+            // (5,000 + 15,000 + 250,000).
+            "marsOrbits": reach("skipToMars", "MARS RECON · ORBITS DROP THE SAMPLES") + [
+                           .assertFlag("stop:mars", true), .assertValue("stopSeconds", 44...45),
+                           .assertValue("litCount", 2...2), .assertFlag("bunkerDoorOpen", false),
+                           gap, .markScore, .shot("leftOrbit"), .expect("SAMPLE 1/3"), .expect("event:sample"),
+                           .assertScoreRange(5_750...(5_750 + orbitSpin)),
+                           gap, .markScore, .shot("rightOrbit"), .expect("SAMPLE 2/3"), .expect("event:sample"),
+                           .assertScoreRange(5_750...(5_750 + orbitSpin)),
+                           gap, .markScore, .shot("leftOrbit"), .expect("SAMPLES COLLECTED"),
+                           .expect("MARS RECON · ROVER · LEFT ORBIT"),
+                           .assertScoreRange(33_750...(33_750 + orbitSpin)),
+                           .assertFlag("roverLit", true), .assertFlag("bunkerDoorOpen", true),
+                           .assertValue("litCount", 1...1),
+                           gap, .markScore, .shot("leftOrbit"), .expect("MARS VISITED"),
+                           .assertScoreRange(270_000...(270_000 + orbitSpin)),
+                           .wait(0.5), .assertFlag("roverLit", false), .assertFlag("bunkerDoorOpen", false)],
+            // GT-MOD-03 by the sample targets themselves, then the rover hole.
+            "marsTargets": reach("skipToMars", "MARS RECON") + [
+                            .shot("sample0"), .shot("sample1"), .shot("sample2"), .expect("SAMPLES COLLECTED"),
+                            .assertValue("stopMade", 1...1), .wait(1.0),
+                            .markScore, .shot("rover"), .expect("MARS VISITED"),
+                            .assertScoreRange(265_000...(265_000 + s))],
+            // GT-MB-01: Saturn doesn't lock; 2 Moon locks (25,000 + 7,500 each), the 2nd starts a 2-ball multiball
+            // whose clock stands still; the first jackpot (150,000 + the 250,000 visit + 7,500) on either ramp, the
+            // next one 50,000 more.
+            "moonshot": reach("skipToMoon", "MOONSHOT · SHOOT THE MOON TO LOCK") + [
+                         .assertFlag("stop:moon", true), .assertValue("stopSeconds", 44...45),
+                         .assertValue("stopClockRunning", 1...1),
+                         .shot("saturn"), .expect("event:saturn"), .forbid("BALL LOCKED", 1.2),
+                         .assertValue("stopMade", 0...0), .wait(0.6),
+                         gap, .markScore, .shot("moon"), .expect("BALL LOCKED · LOCK 2"),
+                         .assertScoreRange(32_500...(32_500 + s)), .wait(1.0), .assertBalls(1...1),
+                         gap, .markScore, .shot("moon"), .expect("MOONSHOT MULTIBALL"),
+                         .assertScoreRange(32_500...(32_500 + s)),
+                         .wait(2.6), .assertBalls(2...2), .assertFlag("multiball", true),
+                         .assertValue("stopClockRunning", 0...0), .act("park"),
+                         gap, .act("park"), .markScore, .shot("saturn"), .expect("JACKPOT 150,000"),
+                         .expect("JACKPOT · MOON VISITED"), .assertScoreRange(407_500...(407_500 + s)),
+                         .assertFlag("modeActive", false), .assertValue("jackpot", 200_000...200_000),
+                         ] + rampDone + [
+                         gap, .act("park"), .markScore, .shot("moon"), .expect("JACKPOT 200,000"),
+                         .assertScoreRange(207_500...(207_500 + s)),
+                         ] + rampDone + [
+                         .act("expireBallSave"), .act("drainExtras"), .wait(0.5), .assertFlag("multiball", false),
+                         .assertBalls(1...1)],
+            // GT-MOD-04: 40 real spins (orbits); a ramp before the storm does nothing; then a ramp visits Jupiter.
+            "jupiter": reach("skipToJupiter", "JUPITER STORM · SPIN THE ORBITS") + [
+                        .assertFlag("stop:jupiter", true), .assertValue("stopSeconds", 39...40),
+                        .shot("moon"), .expect("event:moon"), .forbid("JUPITER", 1.0), .assertValue("stopMade", 0...0),
+                        ] + rampDone + [
+                        .shot("leftOrbitSoft"), .expect("event:spinner"), .wait(2.5),
+                        .assertValue("stopCount", 1...39), .assertValue("stopMade", 0...0),
+                        .shot("leftOrbit"), .expect("event:leftOrbit"), .expect("JUPITER STORM · SHOOT A RAMP"),
+                        .wait(2.5), .assertValue("stopMade", 1...1), .assertValue("stopCount", 0...0),
+                        gap, .markScore, .shot("saturn"), .expect("JUPITER VISITED"),
+                        .assertScoreRange(257_500...(257_500 + s))],
+            // GT-MOD-07: bumpers before the dive don't count; 60 real spins, then 10 real bumper hits.
+            "neptune": reach("skipToNeptune", "NEPTUNE DEEP · SPIN TO DIVE") + [
+                        .assertFlag("stop:neptune", true), .assertValue("stopSeconds", 49...50),
+                        .shot("bumper"), .expect("event:bumper"), .wait(1.0), .assertValue("stopCount", 0...0),
+                        .shot("leftOrbitSoft"), .expect("event:spinner"), .wait(2.5),
+                        .assertValue("stopCount", 1...59), .assertValue("stopMade", 0...0),
+                        .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(2.5),
+                        .shot("rightOrbit"), .expect("event:rightOrbit"), .wait(2.5),
+                        .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(2.5),
+                        .shot("rightOrbit"), .expect("event:rightOrbit"), .wait(2.5),
+                        .assertValue("stopMade", 1...1), .assertValue("stopCount", 0...0),
+                        ] + (1...9).flatMap { n in [RulesStep.shot("bumper"), .expect("event:bumper"),
+                                                    .assertValue("stopCount", n...n)] } + [
+                        .assertFlag("modeActive", true),
+                        .markScore, .shot("bumper"), .expect("NEPTUNE VISITED"),          // the 10th: 100 + 250,000
+                        .assertScoreRange(250_100...(250_100 + s)),
+                        .assertValue("visited", 8...8), .assertFlag("modeActive", false)],
+            // GT-MOD-05: a Moon before the chain does nothing; Saturn 1/3 (25,000 + 7,500) starts an 8 s chain that
+            // lapses to 0; a Moon renews it (RING SPINNING) without counting; 3 chained Saturns visit.
+            "ringMoon": reach("skipToSaturn", "RING RUNNER · 3 SATURNS · MOON KEEPS THE RING") + [
+                         .assertFlag("stop:saturn", true), .assertValue("stopSeconds", 44...45),
+                         .shot("moon"), .expect("event:moon"), .forbid("RING SPINNING", 1.0),
+                         .assertValue("stopMade", 0...0), .wait(0.2),
+                         gap, .markScore, .shot("saturn"), .expect("RING RUNNER · SATURN 1/3"),
+                         .assertScoreRange(32_500...(32_500 + s)), .assertValue("chainTenths", 70...80),
+                         ] + rampDone + [
+                         .wait(8.6), .assertValue("stopMade", 0...0),                  // the chain lapsed
+                         .shot("saturn"), .expect("RING RUNNER · SATURN 1/3"),         // starts again at 1
+                         ] + rampDone + [
+                         .wait(4.5), .shot("moon"), .expect("RING SPINNING · SATURN 1/3"),
+                         .assertValue("stopMade", 1...1), .assertValue("chainTenths", 70...80),
+                         ] + rampDone + [
+                         .wait(4.5), .shot("saturn"), .expect("RING RUNNER · SATURN 2/3"),   // ~10 s after the 1st
+                         ] + rampDone + [
+                         .markScore, .shot("saturn"), .expect("SATURN VISITED"),
+                         .assertScoreRange(257_500...(257_500 + s))],
+            // GT-MOD-06: 5 lit shots; the same side again (unlit) doesn't count; the lit side swaps after each make.
+            "uranus": reach("skipToUranus", "URANUS ROLL · LEFT, RIGHT, LEFT…") + [
+                       .assertFlag("stop:uranus", true), .assertValue("stopSeconds", 39...40),
+                       .assertValue("litCount", 2...2),
+                       .shot("tourUnlit"), .forbid("URANUS ROLL ·", 1.2), .assertValue("stopMade", 0...0),
+                       gap, .markScore, .shot("tourLit"), .expect("URANUS ROLL · 1/5"),
+                       .assertScoreRange(30_000...(32_500 + orbitSpin)),
+                       ] + rampDone + [
+                       .shot("tourUnlit"), .forbid("URANUS ROLL · 2/5", 1.2), .assertValue("stopMade", 1...1),
+                       ] + rampDone + [
+                       .shot("tourLit"), .expect("URANUS ROLL · 2/5")] + rampDone + [
+                       .shot("tourLit"), .expect("URANUS ROLL · 3/5")] + rampDone + [
+                       .shot("tourLit"), .expect("URANUS ROLL · 4/5")] + rampDone + [gap,
+                       .markScore, .shot("tourLit"), .expect("URANUS VISITED"),
+                       .assertScoreRange(255_000...(257_500 + orbitSpin))],
+            // GT-WIZ-01: 3 balls; 4 floor jackpots (250,000 × tour + 25,000 + the shot) drop the door; the super at
+            // Mission Control (1,000,000 × tour + the 250,000 visit + 10,000) finishes tour 1.
+            "sun": [.act("skipToSun")] + liftoff(5) + [
+                    .shot("rocket"), .expect("SUN SLINGSHOT · 3-BALL MULTIBALL"), .assertFlag("wizardActive", true),
+                    .assertValue("stopSeconds", 59...60), .wait(4.5), .assertBalls(3...3), .act("park"),
+                    .markScore, .shot("leftOrbit"), .expect("SUN JACKPOT 250,000"),
+                    .assertScoreRange(280_000...(280_000 + orbitSpin)), .assertFlag("missionOpen", false),
+                    gap, .markScore, .shot("moon"), .expect("SUN JACKPOT 250,000"),
+                    .assertScoreRange(282_500...(282_500 + s))] + rampDone + [
+                    gap, .markScore, .shot("saturn"), .expect("SUN JACKPOT 250,000"),
+                    .assertScoreRange(282_500...(282_500 + s))] + rampDone + [
+                    gap, .markScore, .shot("rightOrbit"), .expect("SUPER JACKPOT LIT · MISSION CONTROL"),
+                    .assertScoreRange(280_000...(280_000 + orbitSpin)), .assertFlag("missionOpen", true),
+                    gap, .markScore, .shot("rocket"), .expect("SUPER JACKPOT · TOUR 2 BEGINS"),
+                    .assertScoreRange(1_260_000...(1_260_000 + s)), .assertValue("tour", 2...2),
+                    .assertValue("visited", 0...0), .assertFlag("plutoLit", true), .assertFlag("modeActive", false)],
+            // GT-SUN timer: the 60 s clock should run (and run out) like every other stop's.
+            "sunTimer": [.act("skipToSun")] + liftoff(5) + [
+                         .shot("rocket"), .expect("SUN SLINGSHOT"), .wait(4.5), .act("park"),
+                         .wait(5.0), .assertValue("stopSeconds", 50...56), .assertValue("stopClockRunning", 1...1),
+                         .forbid("LOST", 46), .expect("SUN LOST · TIME")],
+            // GT-WIZ-02: Pluto lit by a real tour; Saturn first doesn't count; both orbits then Saturn: 2,500,000 once
+            // (not × the tour), not on the ring; then the next stop is tour 2's Mercury, worth 250,000 × 2.
+            "pluto": sunRun + liftoff(6) + mc("PLUTO · BOTH ORBITS, THEN SATURN") + [
+                      .assertFlag("stop:pluto", true), .assertFlag("plutoLit", false),
+                      .assertValue("stopSeconds", 29...30),
+                      .shot("saturn"), .expect("event:saturn"), .forbid("PLUTO ·", 1.0), .assertValue("stopMade", 0...0),
+                      ] + rampDone + [
+                      gap, .shot("leftOrbit"), .expect("PLUTO · ORBITS 1/2"),
+                      gap, .shot("rightOrbit"), .expect("PLUTO · SATURN"),
+                      gap, .markScore, .shot("saturn"), .expect("PLUTO STILL COUNTS · 2,500,000"),
+                      .assertScoreRange(2_507_500...(2_507_500 + s)), .assertValue("tour", 2...2),
+                      .assertValue("visited", 0...0), .assertFlag("plutoLit", false),
+                      ] + rampDone + liftoff(7) + mc("MERCURY DASH") + [
+                      gap, .shot("tourLit"), .expect("MERCURY DASH · 1/2")] + rampDone + [
+                      gap, .markScore, .shot("tourLit"), .expect("MERCURY VISITED"),
+                      .assertScoreRange(505_000...(507_500 + orbitSpin))],
+            // GT-WIZ-02: lost on drain if unplayed — the next Mission Control is tour 2's first ring stop.
+            "plutoDrain": sunRun + [
+                           .act("expireBallSave"), .drain, .wait(3.0), .assertFlag("plutoLit", false),
+                           .assertValue("ballsLeft", 2...2),
+                           ] + liftoff(6) + [.shot("rocket"), .expect("MERCURY DASH"), .assertFlag("stop:mercury", true),
+                           .assertValue("tour", 2...2)],
+            // GT-WIZ-02: Pluto's 30 s (setup: Pluto lit by the debug action; its clock runs for real), then gone.
+            "plutoTimer": liftoff(5) + [.act("lightPluto")] + mc("PLUTO · BOTH ORBITS") + [
+                           .assertValue("stopSeconds", 29...30), .wait(5.0), .assertValue("stopSeconds", 23...26),
+                           .forbid("LOST", 22), .expect("PLUTO LOST · TIME"), .assertFlag("plutoLit", false),
+                           ] + liftoff(6) + [.shot("rocket"), .expect("MERCURY DASH")],
+            "timeoutMercury": timeout(nil, "MERCURY DASH", "mercury", 30, index: 0),
+            "timeoutVenus": timeout("skipToVenus", "VENUS VEIL", "venus", 40, index: 1),
+            "timeoutMars": timeout("skipToMars", "MARS RECON", "mars", 45, index: 2),
+            "timeoutMoon": timeout("skipToMoon", "MOONSHOT", "moon", 45, index: 3),
+            "timeoutJupiter": timeout("skipToJupiter", "JUPITER STORM", "jupiter", 40, index: 4),
+            "timeoutSaturn": timeout("skipToSaturn", "RING RUNNER", "saturn", 45, index: 5),
+            "timeoutUranus": timeout("skipToUranus", "URANUS ROLL", "uranus", 40, index: 6),
+            "timeoutNeptune": timeout("skipToNeptune", "NEPTUNE DEEP", "neptune", 50, index: 7),
+            // GT-MOD-08: a drain ends the stop unvisited (no ball save left); the same stop is next.
+            "stopRetry": reach(nil, "MERCURY DASH") + [
+                          .assertFlag("modeActive", true), .act("expireBallSave"), .drain, .wait(1.5),
+                          .assertFlag("modeActive", false), .assertValue("ballsLeft", 2...2),
+                          .assertValue("visited", 0...0), .assertValue("nextStop", 0...0), .wait(1.0),
+                          ] + liftoff(6) + [.shot("rocket"), .expect("MERCURY DASH"), .assertFlag("stop:mercury", true)],
+            // GT-BON-01: O-R-B-T 500 a lane (× the multiplier); all four 5,000 and +1X up to 6X (capped); a drain
+            // resets it to 1X.
+            "orbt": [.assertMultiplier(1),
+                     .markScore, .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .assertScoreRange(1_500...(1_500 + s)),
+                     .markScore, .shot("orbt3"), .expect("ORBT · ROCKET POST UP · 2X"),
+                     .assertScoreRange(5_500...(5_500 + s)), .assertMultiplier(2),
+                     .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("ORBT · 3X"), .assertMultiplier(3),
+                     .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("ORBT · 4X"), .assertMultiplier(4),
+                     .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("ORBT · 5X"), .assertMultiplier(5),
+                     .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("ORBT · 6X"), .assertMultiplier(6),
+                     .wait(0.8), .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                     .shot("orbt2"), .expect("event:lane"), .markScore, .shot("orbt3"), .expect("ORBT"),
+                     .forbid("7X", 0.5), .assertMultiplier(6),
+                     .assertScoreRange(33_000...(33_000 + 6 * s)),                   // (500 + 5,000) × 6
+                     .act("expireBallSave"), .drain, .wait(1.5), .assertMultiplier(1)],
+            // GT-BON-01: a different shot within 4 s links a combo: 10,000, 20,000, 30,000, then 50,000 a link; the
+            // same shot twice or a shot after 4 s doesn't.
+            "combos": [.wait(0.4), .markScore, .shot("moon"), .expect("event:moon"), .assertScoreRange(7_500...(7_500 + s)),
+                       ] + rampDone + [
+                       .markScore, .shot("saturn"), .expect("2-WAY COMBO 10,000"),
+                       .assertScoreRange(17_500...(17_500 + s)),
+                       ] + rampDone + [
+                       .markScore, .shot("leftOrbit"), .expect("3-WAY COMBO 20,000"),
+                       .assertScoreRange(25_000...(25_000 + orbitSpin)),
+                       .shot("rightOrbit"), .expect("4-WAY COMBO 30,000"),
+                       .shot("moon"), .expect("5-WAY COMBO 50,000"), ] + rampDone + [
+                       .markScore, .shot("saturn"), .expect("6-WAY COMBO 50,000"),
+                       .assertScoreRange(57_500...(57_500 + s)),
+                       ] + rampDone + [
+                       .markScore, .shot("saturn"), .expect("event:saturn"), .forbid("COMBO", 1.0),   // same shot
+                       .assertScoreRange(7_500...(7_500 + s)),
+                       ] + rampDone + [
+                       .wait(4.5), .markScore, .shot("moon"), .expect("event:moon"), .forbid("COMBO", 1.0),   // too late
+                       .assertScoreRange(7_500...(7_500 + s))],
+            // GT-SKL-01: a plunge into a top (S-T-A-R) lane (0.75 power drops off the arch into the lanes): the lane
+            // lights (advances the bank) and a skill shot is awarded.
+            "skillShot": [.wait(0.4), .plunge(0.75), .expect("event:star"), .assertValue("starLit", 1...1),
+                          .expect("SKILL")],
+            // GT-SAV-01: the ball save (10 s, once a ball): saved, then the next drain is lost; a drain after 10 s is lost.
+            "ballSave": [.wait(0.4), .shot("leftOrbit"), .expect("event:leftOrbit"), .drain, .expect("BALL SAVED"),
+                         .assertValue("ballsLeft", 3...3), .wait(1.5),
+                         .shot("leftOrbit"), .expect("event:leftOrbit"), .drain, .forbid("BALL SAVED", 1.0),
+                         .assertValue("ballsLeft", 2...2), .wait(2.5),
+                         .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(10.5),
+                         .drain, .forbid("BALL SAVED", 1.0), .assertValue("ballsLeft", 1...1)],
+            // GT-SAV-01: the rocket post (lit by O-R-B-T) catches a centre drain once (+1,000 × 2X), then drops.
+            "rocketPost": [.assertFlag("rocketPostUp", false),
+                           .shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                           .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("ROCKET POST UP"),
+                           .wait(0.5), .assertFlag("rocketPostUp", true),
+                           .markScore, .shot("centerDrain"), .expect("ROCKET POST SAVE"),
+                           .assertScoreRange(2_000...(2_000 + 2 * s)),
+                           .wait(1.0), .assertFlag("rocketPostUp", false),
+                           .shot("centerDrain"), .forbid("ROCKET POST SAVE", 1.5)],
+            // GT-NEG-01: three nudges tilt: dead flippers, no ball save, no end-of-ball bonus; the next ball is clean.
+            "tilt": [.wait(0.4), .shot("moon"), .expect("event:moon")] + rampDone + [
+                     .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(2.0), .assertValue("ballShots", 2...2),
+                     .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false),
+                     .nudge(.up), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
+                     .markScore, .drain, .forbid("BALL SAVED", 1.0), .assertScoreRange(0...s),   // slings only: no bonus
+                     .assertValue("ballsLeft", 2...2),
+                     .wait(2.5), .assertFlag("tilted", false), .assertFlag("flippersUp", true)],
+            // GT-SAV-02: the lit kickback fires once and goes dark (a save doesn't relight it); a lost ball relights it.
+            "kickback": [.assertFlag("kickbackLit", true),
+                         .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+                         .wait(1.0), .shot("leftOutlane"), .expect("BALL SAVED"), .forbid("KICKBACK", 0.5),
+                         .assertFlag("kickbackLit", false), .assertValue("ballsLeft", 3...3), .wait(1.5),
+                         .shot("leftOutlane"), .forbid("BALL SAVED", 1.5), .assertValue("ballsLeft", 2...2),
+                         .assertFlag("kickbackLit", true)],
+            // GT-SAV-02: R-O-C-K-E-T lights the extra ball at the rover: ballsLeft + 1 (once a game).
+            "extraBall": [.shot("roc0"), .shot("roc1"), .shot("roc2"), .shot("ketK"), .shot("ketE"), .shot("ketT"),
+                          .expect("EXTRA BALL LIT"), .assertFlag("bunkerDoorOpen", true), .assertValue("ballsLeft", 3...3),
+                          // the rover (unlit: 2,000) by the left orbit (5,000) through the open trap door
+                          .wait(0.5), .markScore, .shot("leftOrbit"), .expect("EXTRA BALL"), .expect("ROVER"),
+                          .forbid("ROVER HOME", 0.3), .assertValue("ballsLeft", 4...4),
+                          .assertFlag("extraBallLit", false), .assertScoreRange(7_000...(7_000 + orbitSpin)),
+                          .wait(1.5), .assertFlag("bunkerDoorOpen", false)],
+            // GT-BON-02: (25,000 × planets this game + 1,000 × ramps/orbits this ball) × the multiplier; the shots
+            // and the multiplier reset with the ball, the planets don't.
+            "bonus": [.shot("orbt0"), .expect("event:lane"), .shot("orbt1"), .expect("event:lane"),
+                      .shot("orbt2"), .expect("event:lane"), .shot("orbt3"), .expect("2X"), .assertMultiplier(2),
+                      ] + reach(nil, "MERCURY DASH") + [
+                      .shot("tourLit"), .expect("MERCURY DASH · 1/2")] + rampDone + [
+                      .shot("tourLit"), .expect("MERCURY VISITED")] + rampDone + [
+                      .wait(2.0), .assertValue("planets", 1...1), .assertValue("ballShots", 2...2),
+                      .act("expireBallSave"), .markScore, .drain, .wait(0.5),
+                      .assertScoreRange(54_000...(54_000 + 2 * s)),                   // (25,000 + 2 × 1,000) × 2 (+ slings × 2X)
+                      .wait(2.5), .assertMultiplier(1), .assertValue("ballShots", 0...0),
+                      .shot("moon"), .expect("event:moon")] + rampDone + [
+                      .act("expireBallSave"), .markScore, .drain, .wait(0.5),
+                      .assertScoreRange(26_000...(26_000 + s))],                      // 25,000 + 1 × 1,000
         ]
     }()
 
@@ -3934,7 +4207,48 @@ extension TourTableScene: RulesLabHost {
         if modes.plutoLit { f.insert("plutoLit") }
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
+        // Rules audit (2026-12-10)
+        if roverLit { f.insert("roverLit") }
+        if extraBallLit { f.insert("extraBallLit") }
+        if blastDoor.isDown { f.insert("missionOpen") }
+        if rocketPostUp { f.insert("rocketPostUp") }
+        if bunkerDoorOpen { f.insert("bunkerDoorOpen") }
+        if leftFlipper.isPressed && rightFlipper.isPressed { f.insert("flippersUp") }
         return f
+    }
+    /// Rules audit (2026-12-10): the table state the scripts check with `.assertValue`.
+    func rulesLabValue(_ key: String) -> Int? {
+        let order = TourModes.tour.map(\.planet) + [TourModes.pluto.planet]
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "multiplier": return game.multiplier
+        case "tour": return modes.tourNumber
+        case "visited": return modes.visited.count
+        case "nextStop": return order.firstIndex(of: modes.nextStop.planet)
+        case "stopIndex": return modes.active.flatMap { a in order.firstIndex(of: a.planet) } ?? -1
+        case "stopSeconds": return modes.active == nil ? -1 : modes.secondsLeft
+        case "stopTenths": return modes.active == nil ? -1 : Int(modes.timeLeft * 10)
+        case "stopMade": return modes.made
+        case "stopCount": return modes.count
+        case "chainTenths": return Int(modes.chainLeft * 10)
+        case "stopClockRunning": return modes.active != nil && !stopClockPaused ? 1 : 0
+        case "litCount": return modes.lit.count
+        case "litLeft": return modes.lit.intersection(TourModes.leftShots).count
+        case "litRight": return modes.lit.intersection(TourModes.rightShots).count
+        case "hiddenCount":                                  // Venus: the shots not yet revealed
+            guard case .venus? = modes.active?.kind, let s = modes.active else { return 0 }
+            return s.need - modes.made - modes.lit.count
+        case "countdown": return countdownLeft
+        case "ballShots": return ballShots
+        case "planets": return planetsVisitedThisGame
+        case "comboLinks": return comboLinks
+        case "jackpot": return jackpotValue
+        case "samplesDown": return sampleBank.filter { $0.isDown }.count
+        case "rocketLit": return rocketStandups.filter { $0.isLit }.count
+        case "lanesLit": return rollovers.filter { $0.isLit }.count
+        case "starLit": return starLanes.filter { $0.isLit }.count
+        default: return nil
+        }
     }
     var rulesLabBalls: [PlayRobotView.Ball] {
         balls.map {
@@ -3988,6 +4302,8 @@ extension TourTableScene: RulesLabHost {
             let m = TourTableLayout.saturnMouth, h: CGFloat = 72 * .pi / 180
             return (CGPoint(x: m.x - 25 * cos(h), y: m.y - 25 * sin(h)),
                     CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
+        case "leftOrbitSoft":                                // rules audit: a weak left orbit (fewer spins)
+            return (CGPoint(x: 40, y: 920), CGVector(dx: 0, dy: 1100))
         case "leftOrbit":
             return (CGPoint(x: 40, y: 920), CGVector(dx: 0, dy: 2200))
         case "rightOrbit":
@@ -4008,6 +4324,16 @@ extension TourTableScene: RulesLabHost {
         case "tourLit":
             guard let shot = modes.lit.sorted().first else { return nil }
             return rulesLabCannon(shot)
+        case "tourUnlit":                                    // rules audit: a floor shot that isn't lit
+            guard let shot = TourModes.floorShots.subtracting(modes.lit).sorted().first else { return nil }
+            return rulesLabCannon(shot)
+        case "star0", "star1", "star2", "star3":             // rules audit: a ball dropped into an S-T-A-R lane
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: TourTableLayout.starLaneXs[i], y: TourTableLayout.starRolloverY + 40),
+                    CGVector(dx: 0, dy: -600))
+        case "centerDrain":                                  // rules audit: straight down the middle onto the post
+            let c = TourTableLayout.rocketPost
+            return (CGPoint(x: c.x, y: c.y + 90), CGVector(dx: 0, dy: -500))
         default: return nil
         }
     }
@@ -4060,6 +4386,18 @@ extension TourTableScene: RulesLabHost {
         case "addSpins": modeEvent("spin", amount: 65)
         case "addBumpers": modeEvent("bumper", amount: 10)
         case "expireBallSave": ballSaveUsed = true; launchedAt = gameTime - 30; stopSaveUntil = -1
+        // Rules audit (2026-12-10), setup only: park the balls now (on the held flippers); drop every ball but one
+        // below the drain line (the real drain code ends the multiball).
+        case "park": rulesLabParkBalls()
+        case "drainExtras":
+            let keep = balls.first(where: { $0.heldIn == nil && $0.moonReleaseAt == nil }) ?? balls.first
+            for b in balls where b !== keep {
+                b.heldIn = nil; b.moonReleaseAt = nil
+                b.physicsBody?.isDynamic = true
+                b.physicsBody?.affectedByGravity = true
+                b.position = CGPoint(x: 280, y: -TourTableLayout.ballRadius * 4)
+                b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+            }
         default: print("RULES unknown act \(action)")
         }
     }

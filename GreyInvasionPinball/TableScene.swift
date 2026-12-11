@@ -55,6 +55,7 @@ final class TableScene: SKScene, RendererHostedScene {
     private var robotRight = false
     private var rulesLab: RulesLab?
     private var rulesHold = false
+    private var rulesMarkedBalls = 0             // ballsLeft at the last .act("markBalls")
     #endif
     private var lastStep: CGFloat = 0
     /// Every ball in play (milestone 5). Per-ball state lives on `Ball`.
@@ -534,6 +535,7 @@ final class TableScene: SKScene, RendererHostedScene {
 
     private func startBonus(at now: TimeInterval) {
         bonusBase = shipsThisBall * TableLayout.bonusPerShip + rampsThisBall * TableLayout.bonusPerRamp
+        if nudge.tilted { bonusBase = 0 }            // 2026-12-11 rules audit (GI-NEG-01): a tilt forfeits the bonus
         bonusMultiplier = game.multiplier
         bonusStart = now
         setSkillLane(nil)
@@ -1001,7 +1003,7 @@ final class TableScene: SKScene, RendererHostedScene {
         let mb = multiballActive ? " · MULTIBALL" : " · locks \(lockedBalls)"
         // Two lines: the frame rate on top, the build tag underneath.
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        var text = "\(fps)Lab v8 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
+        var text = "\(fps)Lab v9 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -2196,53 +2198,181 @@ extension TableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
-        var mship: [RulesStep] = [.markScore, .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+        // 2026-12-10 rules audit: every rule in docs/rules/greyinvasion.md is asserted here with exact values from
+        // Campaign / Points / TableLayout. Score checks .markScore right before the scoring shot; the cannon ball is
+        // parked by the .expect that sees the award, so the only extra points are the shot's own switch. A .wait(3.2)
+        // before a ramp/orbit check keeps it out of the 3 s combo window (a combo doubles the ramp's 2,500).
+        let noCombo: RulesStep = .wait(3.2)
+        let rampsToLight: [RulesStep] = [.shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT")]
+        let fighters: [RulesStep] = [.shot("fighter0"), .shot("fighter1"), .shot("fighter2"), .shot("fighter3")]
+        let lanes: [RulesStep] = [.shot("lane0"), .shot("lane1"), .shot("lane2")]
+        // Knock the shields down to the last generator hit with Hangar shots (skipped once 1 hit is left, since a
+        // stray bumper hit also counts), then the last one opens the core: 25,000 core open + 1,000 Hangar.
+        func shieldsToCore(_ inv: Int) -> [RulesStep] {
+            var s: [RulesStep] = []
+            for _ in 0..<9 { s += [.shot("shieldHangar"), .expect("event:hangar")] }
+            s += [.assertValue("shieldsLeft", 1...1), .assertFlag("coreOpen", false),
+                  .markScore, .shot("hangar"), .expect("CORE OPEN! SHOOT A RAMP"),
+                  .assertScoreRange((25_000 * inv + 1_000)...(25_000 * inv + 1_300)),
+                  .assertFlag("coreOpen", true), noCombo]
+            return s
+        }
+        // GI-SAV-03 "once per game": clear Wave 2 (and collect its Extra Ball) in Invasion 1 first.
+        var mship: [RulesStep] = [.act("clearSkill")] + rampsToLight
+            + [.shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"), .act("skipWave"), .expect("DEBUG: HANGAR LIT"),
+               .shot("hangar"), .expect("WAVE 2: FIGHTER SQUADRON")] + fighters
+            + [.expect("SHOOT THE DEFENSE CANNON"), .shot("leftRamp"), .expect("WAVE 2 CLEARED"),
+               .assertFlag("extraBallLit", true), .shot("hangar"), .expect("EXTRA BALL"), .assertFlag("extraBallLit", false)]
+        mship += [.act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
                                   .assertFlag("wizardLit", true),
                                   .shot("hangar"), .expect("MOTHERSHIP!"),
-                                  .wait(1.5), .assertBalls(2...4), .assertFlag("wizardActive", true)]
-        for _ in 0..<7 { mship.append(.shot("orbit")) }
-        mship += [.assertFlag("coreOpen", true),
-                  .shot("rightRamp"), .expect("CORE HIT! 2 TO GO"), .assertScoreDelta(250_000)]
+                                  .wait(1.5), .assertBalls(2...2), .assertFlag("wizardActive", true),
+                                  .assertValue("shieldsLeft", 9...9),            // 3 generators × 3 hits
+                                  // GI-WIZ-02: a saucer bumper knocks a generator down too (and pays 100 + 1,000).
+                                  .shot("bumper"), .expect("event:bumper"), .assertValue("shieldsLeft", 0...8),
+                                  // A shield shot (orbit) hits the strongest generator.
+                                  noCombo, .shot("orbit"), .expect("event:orbit"), .assertValue("shieldsLeft", 0...7)]
+        mship += shieldsToCore(1)
+        // GI-WIZ-03: core hit = 250,000 + the ramp's 2,500, and the shields come back up.
+        mship += [.markScore, .shot("rightRamp"), .expect("CORE HIT! 2 TO GO"), .assertScoreRange(252_500...252_800),
+                  .assertValue("coreHits", 1...1), .assertValue("shieldsLeft", 9...9), .assertFlag("coreOpen", false),
+                  .shot("leftRamp"), .forbid("CORE HIT", 1.5)]               // a ramp with the shields up is no core hit
+        mship += shieldsToCore(1)
+        mship += [.markScore, .shot("leftRamp"), .expect("CORE HIT! 1 TO GO"), .assertScoreRange(252_500...252_800),
+                  .assertValue("shieldsLeft", 9...9)]
+        mship += shieldsToCore(1)
+        // Third core hit: 250,000 + 1,000,000 destroy + 2,500 ramp; Invasion 2 starts back at Wave 1.
+        mship += [.markScore, .shot("rightRamp"), .expect("MOTHERSHIP DESTROYED! INVASION 2"),
+                  .assertScoreRange(1_252_500...1_252_800),
+                  .assertValue("invasion", 2...2), .assertValue("wave", 1...1), .assertFlag("wizardActive", false),
+                  // Invasion 2: campaign awards × 2. End the Mothership multiball (one ball drains), then take
+                  // Wave 2 again: (10,000 cannon + 2 × 25,000 clear) × 2 + 2,500 ramp. The Extra Ball is once a game.
+                  .act("drainOne"), .wait(1.0), .assertBalls(1...1), .act("clearSkill")]
+        mship += rampsToLight + [.shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
+                  .act("skipWave"), .expect("DEBUG: HANGAR LIT"), .assertValue("wave", 2...2),
+                  .shot("hangar"), .expect("WAVE 2: FIGHTER SQUADRON")]
+        mship += fighters + [.expect("SHOOT THE DEFENSE CANNON"), noCombo,
+                  .markScore, .shot("leftRamp"), .expect("WAVE 2 CLEARED"), .assertScoreRange(122_500...122_800),
+                  .assertFlag("extraBallLit", false)]
+
+        var waves: [RulesStep] = [.act("clearSkill")]
+        // GI-MOD-01 Wave 1: 2 random lit shots, 30 s; each hit 5,000 + 250 × whole seconds left (+ the shot's own
+        // 1,000–2,500); the second also pays the 25,000 clear bonus.
+        waves += rampsToLight + [.shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
+                  .assertValue("litShots", 2...2), .assertValue("waveSeconds", 29...30),
+                  noCombo, .assertValue("scoutValue", 11_000...11_750),   // 26–28 s left after the waits
+                  .markScore, .shot("waveLit"), .expect("SCOUT DOWN"), .assertScoreRange(11_500...14_250),
+                  .assertValue("litShots", 1...1),
+                  noCombo, .markScore, .shot("waveLit"), .expect("WAVE 1 CLEARED"),
+                  // scout 5,000 + 250 × (20…26 s) + 25,000 clear + shot 1,000…2,500
+                  .assertScoreRange(36_000...39_000), .assertFlag("hangarLit", false)]
+        // GI-MOD-03 Wave 2 (untimed): the Defense Cannon isn't lit until the whole fighter bank is down.
+        waves += rampsToLight + [.shot("hangar"), .expect("WAVE 2: FIGHTER SQUADRON"),
+                  .shot("fighter0"), .shot("fighter1"), .shot("fighter2"),
+                  .shot("leftRamp"), .forbid("WAVE 2 CLEARED", 1.5),
+                  .forbid("ESCAPED", 32),                                   // no clock on Wave 2
+                  // GI-SAV-02 on the way: the last fighter pays 250 + 5,000 bank and lights the kickback.
+                  .markScore, .shot("fighter3"), .expect("SHOOT THE DEFENSE CANNON"), .expect("KICKBACK LIT"),
+                  .assertScoreRange(5_250...5_400), .assertFlag("kickbackLit", true),
+                  noCombo, .markScore, .shot("leftRamp"), .expect("WAVE 2 CLEARED"),
+                  .assertScoreRange(62_500...62_800),                       // 10,000 + 2 × 25,000 + 2,500 ramp
+                  .assertFlag("extraBallLit", true)]
+        // GI-SAV-03: with the Hangar lit for Wave 3, the Hangar collects the Extra Ball first.
+        waves += rampsToLight + [.act("markBalls"), .shot("hangar"), .expect("EXTRA BALL"), .forbid("WAVE 3", 1.0),
+                  .assertFlag("extraBallLit", false), .assertValue("ballsGained", 1...1), .assertFlag("hangarLit", true),
+                  .shot("hangar"), .expect("WAVE 3: ABDUCTORS")]
+        // GI-MOD-04 Wave 3: the scoop saves a cow (7,500 + 1,500 scoop) and never locks; 20 s per cow.
+        waves += [.markScore, .shot("abduction"), .forbid("BALL LOCKED", 2.0), .expect("COW SAVED"),
+                  .assertScoreRange(9_000...9_300), .assertValue("locks", 0...0), .assertValue("cowsSaved", 1...1),
+                  .forbid("COW ABDUCTED", 17.0), .expect("COW ABDUCTED"),     // the next abductor's 20 s run out
+                  .assertValue("cowsSaved", 1...1),
+                  noCombo, .markScore, .shot("rightRamp"), .expect("COW SAVED"), .assertScoreRange(10_000...10_300),
+                  noCombo, .markScore, .shot("rightRamp"), .expect("WAVE 3 CLEARED"),
+                  .assertScoreRange(85_000...85_300),                       // 7,500 + 3 × 25,000 + 2,500 ramp
+                  .assertValue("wave", 4...4)]
+
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "lanes": [.markScore, .assertMultiplier(1),
-                      .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("2X"), .assertMultiplier(2),
-                      .shot("fighter0"), .shot("fighter1"), .shot("fighter2"), .shot("fighter3"),
-                      .expect("KICKBACK LIT"), .assertFlag("kickbackLit", true), .assertScoreDelta(1000)],
-            "waves": [.markScore,
-                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
-                      .shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
-                      .shot("waveLit"), .shot("waveLit"), .expect("WAVE 1 CLEARED"),
-                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
-                      .shot("hangar"), .expect("WAVE 2: FIGHTER SQUADRON"),
-                      .shot("fighter0"), .shot("fighter1"), .shot("fighter2"), .shot("fighter3"),
-                      .expect("SHOOT THE DEFENSE CANNON"),
-                      .shot("leftRamp"), .expect("WAVE 2 CLEARED"), .assertFlag("extraBallLit", true),
-                      .shot("hangar"), .expect("EXTRA BALL"), .assertFlag("extraBallLit", false),
-                      .shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
-                      .shot("hangar"), .expect("WAVE 3: ABDUCTORS"),
-                      .shot("rightRamp"), .expect("COW SAVED"),
-                      .shot("rightRamp"), .expect("COW SAVED"),
-                      .shot("rightRamp"), .expect("WAVE 3 CLEARED"), .assertScoreDelta(50_000)],
+            // GI-PRG-01: 3 ramps light the Hangar, 2 don't.
+            "hangarRamps": [.act("clearSkill"), .shot("leftRamp"), .shot("rightRamp"), .forbid("HANGAR LIT", 1.5),
+                            .assertFlag("hangarLit", false), .shot("leftRamp"), .expect("HANGAR LIT"),
+                            .assertFlag("hangarLit", true)],
+            // GI-PRG-02: the three U-F-O lanes light the Hangar at once (and raise the multiplier).
+            "hangarLanes": [.act("clearSkill"), .shot("lane0"), .shot("lane1"), .forbid("HANGAR LIT", 1.5),
+                            .assertFlag("hangarLit", false), .shot("lane2"), .expect("HANGAR LIT"), .expect("2X"),
+                            .assertFlag("hangarLit", true), .assertMultiplier(2)],
+            // GI-BON-01: +1X per completed U-F-O lanes set, capped at 5X, back to 1X when the ball is lost.
+            // GI-SAV-02: the fighter bank pays 4 × 250 + 5,000 and lights the kickback.
+            "lanes": [.act("clearSkill"), .assertMultiplier(1),
+                      .markScore, .shot("lane0"), .expect("event:lane"), .assertScoreRange(500...600)]
+                     + [.shot("lane1"), .shot("lane2"), .expect("2X"), .assertMultiplier(2)]
+                     + lanes + [.expect("3X"), .assertMultiplier(3)]
+                     + lanes + [.expect("4X"), .assertMultiplier(4)]
+                     + lanes + [.expect("5X"), .assertMultiplier(5)]
+                     + lanes + [.forbid("6X", 1.5), .assertMultiplier(5)]
+                     + [.markScore, .shot("lane0"), .expect("event:lane"), .assertScoreRange(2_500...3_000)]  // 500 × 5
+                     + [.act("multiplier1")]
+                     + (0..<3).flatMap { i -> [RulesStep] in
+                         [.markScore, .shot("fighter\(i)"), .expect("event:fighter"), .assertScoreRange(250...300)] }
+                     + [.markScore, .shot("fighter3"), .expect("KICKBACK LIT"), .assertFlag("kickbackLit", true),
+                        .assertScoreRange(5_250...5_300)]                   // 250 + 5,000 bank
+                     + [.act("multiplier5"), .act("expireSave"), .act("markBalls"), .drain, .wait(3.0),
+                        .assertMultiplier(1), .assertValue("ballsGained", -1...(-1))],
+            "waves": waves,
+            // GI-MOD-02: the real 30 s Wave 1 clock runs out: the scouts escape, the Hangar stays lit, and the
+            // Hangar restarts Wave 1.
+            "waveTimeout": [.act("clearSkill")] + rampsToLight
+                           + [.shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
+                              .forbid("SCOUTS ESCAPED", 27.5), .expect("SCOUTS ESCAPED"),
+                              .assertFlag("hangarLit", true), .assertValue("wave", 1...1), .assertValue("litShots", 0...0),
+                              .shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"), .assertValue("litShots", 2...2)],
             "mothership": mship,
-            "multiball": [.markScore, .shot("abduction"), .expect("BALL LOCKED"),
-                          .wait(1.0), .shot("abduction"), .expect("BALL LOCKED"),
-                          .wait(1.0), .shot("abduction"), .expect("MULTIBALL"),
-                          .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
-                          .shot("rightRamp"), .expect("JACKPOT"), .assertScoreDelta(50_000)],
-            "skillAndBonus": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
-                              .shot("leftRamp"), .expect("event:leftRamp"),
-                              .act("expireSave"), .drain, .wait(2.5), .assertScoreDelta(13_000)],
-            "waveAndEscape": [.shot("leftRamp"), .shot("rightRamp"), .shot("leftRamp"), .expect("HANGAR LIT"),
-                              .shot("hangar"), .expect("WAVE 1: SCOUT SAUCERS"),
-                              .act("expireWave"), .assertFlag("hangarLit", true),
-                              .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
-                              .shot("hangar"), .expect("MOTHERSHIP!"),
-                              .act("escapeMothership"), .assertFlag("wizardLit", true)],
-            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
-                             .wait(1.2), .shot("orbit"),
-                             .nudge(.left), .nudge(.right), .nudge(.up),
-                             .expect("TILT"), .assertFlag("tilted", true)],
+            // GI-WIZ-04: one ball draining (after the 15 s Mothership ball save) ends it: it escapes, the Hangar
+            // relights for the Mothership, and the core hits made so far are kept.
+            "mothershipEscape": [.act("clearSkill"), .act("mothership"), .expect("DEBUG: MOTHERSHIP LIT"),
+                                 .shot("hangar"), .expect("MOTHERSHIP!"), .wait(1.5), .assertBalls(2...2)]
+                                + shieldsToCore(1)
+                                + [.shot("rightRamp"), .expect("CORE HIT! 2 TO GO"), .assertValue("coreHits", 1...1),
+                                   .wait(14), .act("drainOne"), .forbid("BALL SAVED", 1.0), .expect("MOTHERSHIP ESCAPED"),
+                                   .assertFlag("wizardActive", false), .assertFlag("wizardLit", true),
+                                   .assertFlag("hangarLit", true), .assertValue("coreHits", 1...1),
+                                   .shot("hangar"), .expect("MOTHERSHIP!"), .assertValue("coreHits", 1...1)],
+            // GI-MB-01 / GI-MB-02: 3 locks (5,000 + 1,500 scoop each; the third starts multiball, 10,000 + 1,500),
+            // the Tractor Beam is the 50,000 jackpot only during Abduction Multiball.
+            "multiball": [.act("clearSkill"), .shot("rightRamp"), .forbid("JACKPOT", 1.5), noCombo,
+                          .markScore, .shot("abduction"), .expect("BALL LOCKED"), .assertScoreRange(6_500...6_700),
+                          .assertValue("locks", 1...1),
+                          .wait(1.0), .markScore, .shot("abduction"), .expect("BALL LOCKED"),
+                          .assertScoreRange(6_500...6_700), .assertValue("locks", 2...2),
+                          .wait(1.0), .markScore, .shot("abduction"), .expect("MULTIBALL"),
+                          .assertScoreRange(11_500...11_700),
+                          .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true), .assertValue("locks", 0...0),
+                          .markScore, .shot("rightRamp"), .expect("JACKPOT"),
+                          .assertScoreRange(52_500...52_800)],               // 50,000 + 2,500 ramp
+            // GI-SKL-01: the ringed lane right after launch is 10,000 (+ the 500 lane); any other lane is no skill shot.
+            "skillShot": [.act("armSkill"), .markScore, .shot("lane0"), .expect("SKILL SHOT"),
+                          .assertScoreRange(10_500...10_700),
+                          .act("armSkill"), .shot("lane1"), .forbid("SKILL SHOT", 1.5)],
+            // GI-BON-02: bonus = ships × 1,000 + ramps × 500, × the multiplier, then the ball is lost.
+            "bonus": [.act("clearSkill"), .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("2X"),
+                      .shot("leftRamp"), noCombo, .shot("rightRamp"), .expect("event:rightRamp"),
+                      .act("expireSave"), .act("markBalls"), .markScore, .drain, .wait(3.0),
+                      .assertScoreRange(2_000...2_000),                     // 2 ramps × 500 × 2X
+                      .assertValue("ballsGained", -1...(-1)), .assertMultiplier(1)],
+            // GI-SAV-01: Shields Up saves a drain in the first 10 s after launch (ballsLeft and multiplier kept);
+            // after 10 s the ball is lost.
+            "saves": [.act("clearSkill"), .shot("orbit"), .wait(11), .act("markBalls"), .drain,
+                      .forbid("BALL SAVED", 2.0), .wait(1.5), .assertValue("ballsGained", -1...(-1)),
+                      .shot("orbit"), .expect("event:orbit"), .act("multiplier3"),   // a lit multiplier to keep
+                      .act("markBalls"), .drain, .expect("BALL SAVED"), .wait(1.5),
+                      .assertValue("ballsGained", 0...0), .assertMultiplier(3)],
+            // GI-NEG-01: 3 nudges tilt; the flippers go dead and the drain pays no bonus (and isn't saved).
+            "tilt": [.act("clearSkill"), .shot("leftRamp"), noCombo, .shot("rightRamp"), .expect("event:rightRamp"),
+                     .assertValue("flippersUp", 2...2),
+                     .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"), .assertFlag("tilted", true),
+                     .assertValue("flippersUp", 0...0),
+                     .act("markBalls"), .markScore, .drain, .forbid("BALL SAVED", 1.5), .wait(2.5),
+                     .assertScoreRange(0...0), .assertValue("ballsGained", -1...(-1))],
         ]
     }()
 
@@ -2267,6 +2397,28 @@ extension TableScene: RulesLabHost {
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
         return f
+    }
+    func rulesLabValue(_ key: String) -> Int? {
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "ballsGained": return game.ballsLeft - rulesMarkedBalls   // since .act("markBalls")
+        case "locks": return lockedBalls
+        case "wave": return campaign.wave
+        case "invasion": return campaign.invasion
+        case "litShots": return campaign.litShots.count
+        case "waveSeconds": return Int(campaign.timeLeft.rounded(.up))
+        case "scoutValue":
+            return Campaign.scoutBasePoints + Int(campaign.timeLeft.rounded(.down)) * Campaign.scoutPointsPerSecond
+        case "cowsSaved": return campaign.cowsSaved
+        case "shieldsLeft": return campaign.shieldHits.reduce(0, +)
+        case "coreHits": return campaign.coreHits
+        case "flippersUp": return (leftFlipper.isPressed ? 1 : 0) + (rightFlipper.isPressed ? 1 : 0)
+        default: return nil
+        }
+    }
+    func rulesLabShouldSkipShot(_ name: String) -> Bool {
+        // Shield shots stop one hit short of opening the core, so the script can measure the core-open award.
+        name == "shieldHangar" && campaign.shieldHits.reduce(0, +) <= 1
     }
     var rulesLabBalls: [PlayRobotView.Ball] {
         balls.map {
@@ -2321,6 +2473,8 @@ extension TableScene: RulesLabHost {
         case "bumper":
             let c = TableLayout.bumperCenters[0]
             return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
+        case "shieldHangar":
+            return rulesLabCannon("hangar")
         case "waveLit":
             guard let shot = campaign.litShots.first else { return nil }
             return rulesLabCannon(shot.rawValue)
@@ -2370,6 +2524,17 @@ extension TableScene: RulesLabHost {
         case "expireSave": shieldsUsed = true; outlaneSaveLit = false
         case "expireWave": handle(campaign.tick(35, active: true))
         case "escapeMothership": handle(campaign.mothershipEscaped())
+        case "clearSkill": setSkillLane(nil)                 // no random skill lane under the first cannon shot
+        case "multiplier1": game.multiplier = 1
+        case "multiplier3": game.multiplier = 3
+        case "multiplier5": game.multiplier = 5
+        case "markBalls": rulesMarkedBalls = game.ballsLeft
+        case "drainOne":                                     // one ball falls past the flippers (a real drain)
+            if let b = balls.first(where: { !isOnPlunger($0) }) {
+                b.physicsBody?.isDynamic = true
+                b.position = CGPoint(x: 280, y: -TableLayout.ballRadius * 4)
+                b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+            }
         default: print("RULES unknown act \(action)")
         }
     }

@@ -494,6 +494,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     private func startBonus(at now: TimeInterval) {
         bonusBase = shotsThisBall * CthTableLayout.bonusPerShot + spinsThisBall * CthTableLayout.bonusPerSpin
+        if nudge.tilted { bonusBase = 0 }            // 2026-12-11 rules audit (CTH-NEG-02): a tilt forfeits the bonus
         bonusMultiplier = game.multiplier
         bonusStart = now
     }
@@ -1377,7 +1378,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T3 M11 v1")
+        let label = SKLabelNode(text: "T3 M11 v5")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1429,7 +1430,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         case .rampUp: layer = "ramp up"
         case .rampDown: layer = "wire"
         }
-        var text = "\(fps)T3 M11 v4 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
+        var text = "\(fps)T3 M11 v5 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -2548,6 +2549,13 @@ extension CthTableScene: PlayLabHost {
 }
 
 extension CthTableScene: RulesLabHost {
+    /// Rules Lab scripts (docs/rules/cthulhu.md). Score checks: `.markScore` … `.assertScoreRange` where the shot is
+    /// deterministic, or `.act("mark:<shot>")` … `.assertValue("net", …)` where it isn't: `net` = score since the mark
+    /// ÷ the playfield multiplier, less the spinner's points for every spin since the mark (the orbit's spinner keeps
+    /// turning after the ball is parked, a variable count) and less the marked shot's own base points — i.e. exactly
+    /// the rule's award. A met `.expect` parks the balls on the held flippers at once, so a cannon ball picks up
+    /// nothing after its scoring switch. Tome finishes add a random mystery award (kickback / +1X / 50,000 × cycle);
+    /// `.act("maxMultiplier")` (5X, kickback lit) makes it always the 50,000 × cycle, so those checks are exact too.
     static let rulesScripts: [String: [RulesStep]] = {
         let cal: [(String, String)] = [
             ("library", "library"), ("rightRamp", "rightRamp"),
@@ -2556,58 +2564,283 @@ extension CthTableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
+        func lane(_ i: Int) -> [RulesStep] { [.shot("lane\(i)"), .expect("event:lane")] }
+        let lanes: [RulesStep] = lane(0) + lane(1) + lane(2)
+        func sigil(_ i: Int) -> [RulesStep] { [.shot("sigil\(i)"), .expect("event:sigil")] }
+        /// Research: two major shots light the Library (then let the spinner stop before the next score check).
+        let lightLibrary: [RulesStep] = [.shot("orbit"), .expect("CLUE 1 OF 2"), .shot("rightRamp"),
+                                         .expect("LIBRARY LIT"), .wait(3)]
+        func ramp(_ banner: String) -> [RulesStep] { [.shot("rightRamp"), .expect(banner)] }
+        func net(_ shot: String, _ banner: String, _ value: Int, settle: TimeInterval = 0) -> [RulesStep] {
+            [.act("mark:" + shot), .shot(shot), .expect(banner)] + (settle > 0 ? [.wait(settle)] : [])
+                + [.assertValue("net", value...value)]
+        }
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "lanesAndSigils": [.markScore, .assertMultiplier(1),
-                               .shot("sigil0"), .forbid("CLUE", 0.5),
-                               .shot("sigil1"), .shot("sigil2"), .shot("sigil3"),
-                               .expect("SIGILS BROKEN"), .assertFlag("kickbackLit", true),
-                               .shot("lane0"), .shot("lane1"), .shot("lane2"),
-                               .expect("2X"), .assertMultiplier(2),
-                               .assertFlag("libraryLit", true), .assertScoreDelta(5000)],
-            "tomes": [.markScore,
-                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
-                      .shot("library"), .expect("TOME I: NECRONOMICON"),
-                      .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"),
-                      .expect("NECRONOMICON READ"),
-                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
-                      .shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"),
-                      .shot("tomeLit"), .shot("tomeLit"), .expect("PNAKOTIC READ"),
-                      .shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
-                      .shot("library"), .expect("TOME III: SEA CAPTAIN'S LOG"),
-                      .shot("sigil0"), .shot("sigil1"), .shot("sigil2"), .shot("sigil3"),
-                      .expect("SEALS BROKEN"),
-                      .shot("rightRamp"), .expect("CAPTAIN'S LOG READ"),
-                      .assertFlag("ritualLit", true), .assertScoreDelta(100_000)],
-            "ritual": [.markScore, .act("lightRitual"), .expect("RITUAL LIT!"), .assertFlag("ritualLit", true),
-                       .shot("library"), .expect("THE RITUAL BEGINS"),
-                       .wait(1.5), .assertBalls(2...4), .assertFlag("ritualActive", true),
-                       .shot("orbit"), .shot("rightRamp"), .shot("library"), .shot("lagoon"), .shot("sigil0"),
-                       .expect("THE SUMMONING!"), .assertFlag("wizardActive", true), .assertScoreDelta(100_000)],
-            "awakening": [.markScore, .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
-                          .wait(2.5), .assertBalls(2...4), .assertFlag("wizardActive", true),
-                          .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"), .shot("rightRamp"),
-                          .expect("THE EYE OPENS"), .assertFlag("eyeOpen", true),
-                          .shot("cthulhu"), .expect("EYE STRUCK 1 OF 3"),
-                          .shot("cthulhu"), .expect("EYE STRUCK 2 OF 3"),
-                          .shot("cthulhu"), .expect("CTHULHU BANISHED! · CYCLE 2"),
-                          .assertScoreDelta(1_000_000)],
-            "skillShot": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
-                          .assertScoreDelta(10_000)],
-            "retriesAndEscapes": [.shot("orbit"), .shot("rightRamp"), .expect("LIBRARY LIT"),
-                                  .shot("library"), .expect("TOME I: NECRONOMICON"),
-                                  .shot("rightRamp"), .act("expireTome"), .assertFlag("libraryLit", true),
-                                  .act("lightRitual"), .expect("RITUAL LIT!"),
-                                  .shot("library"), .expect("THE RITUAL BEGINS"),
-                                  .shot("orbit"), .act("endMultiball"), .assertFlag("ritualLit", true),
-                                  .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
-                                  .act("endMultiball"), .assertFlag("ritualLit", true)],
-            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
-                             .wait(1.2), .shot("orbit"),
-                             .nudge(.left), .nudge(.right), .nudge(.up),
-                             .expect("TILT"), .assertFlag("tilted", true)],
+
+            // CTH-SKL-01: the lit skill lane = 10,000 (+500 for lighting the lane); any other first lane = no skill shot.
+            "skillShot": [.markScore, .shot("skillLane"), .expect("SKILL SHOT"), .assertScoreRange(10_500...10_500),
+                          .drain, .expect("ELDER SIGN · BALL SAVED"), .wait(1.5), .assertValue("skillLane", 0...2),
+                          .markScore, .shot("skillMiss"), .expect("event:lane"), .forbid("SKILL SHOT", 1.0),
+                          .assertScoreRange(500...500), .assertValue("skillLane", -1 ... -1)],
+
+            // CTH-NEG-01, CTH-PRG-01 (bank + lanes), CTH-BON-01, CTH-SAV-02 (the bank lights the kickback: see kickback)
+            "lanesAndSigils": [.act("noSkill"), .assertMultiplier(1), .assertValue("clues", 0...0),
+                               .markScore] + sigil(0) + [.forbid("CLUE", 1.0), .assertScoreRange(250...250),
+                               .assertValue("clues", 0...0)] + sigil(1) + sigil(2)
+                               + [.forbid("CLUE", 1.0), .assertValue("clues", 0...0),
+                               .markScore, .shot("sigil3"), .expect("SIGILS BROKEN"), .expect("CLUE 1 OF 2"),
+                               .assertScoreRange(5_250...5_250), .assertValue("clues", 1...1),
+                               .markScore] + lane(0) + [.assertScoreRange(500...500)] + lane(1) + lane(2)
+                               + [.expect("2X"), .expect("LIBRARY LIT"), .assertScoreRange(1_500...1_500),
+                               .assertMultiplier(2), .assertFlag("libraryLit", true),
+                               // lit lane 500, the same lane again 50 (× 2X)
+                               .markScore] + lane(0) + lane(0) + [.assertScoreRange(1_100...1_100)]
+                               + lane(1) + lane(2) + [.expect("3X"), .assertMultiplier(3)]
+                               + lanes + [.expect("4X"), .assertMultiplier(4)]
+                               + lanes + [.expect("5X"), .assertMultiplier(5)]
+                               + lanes + [.expect("CANDLES LIT"), .forbid("6X", 0.5), .assertMultiplier(5),
+                               // the Elder Sign is long over: the drain loses the ball and the multiplier
+                               .drain, .wait(4), .assertValue("ballsLeft", 2...2), .assertMultiplier(1)],
+
+            // CTH-PRG-01 (two major shots), CTH-MOD-01, CTH-MOD-02, CTH-MOD-03
+            "tomes": [.act("noSkill"),
+                      .shot("orbit"), .expect("CLUE 1 OF 2"), .assertFlag("libraryLit", false), .assertValue("clues", 1...1),
+                      .shot("rightRamp"), .expect("LIBRARY LIT"), .assertValue("clues", 2...2),
+                      .shot("lagoon"), .expect("event:lagoon"), .forbid("CLUE", 1.0),       // no clues once it's lit
+                      .act("maxMultiplier"), .assertMultiplier(5), .wait(2),
+                      // Tome I: 50 s, 40 pages; a spin = 1 page at 500, a ramp = 10 pages; +25,000
+                      .shot("library"), .expect("TOME I: NECRONOMICON"), .assertValue("tomeTenths", 480...500),
+                      .assertValue("pages", 0...0)]
+                      // (a gentle orbit: the 2,200 cannon spins it 60+ times, which alone reads the tome; 1,100 ≈ 28)
+                      + net("orbit@1100", "event:orbit", 0, settle: 4)
+                      + [.assertValue("spinsSinceMark", 1...29), .assertValue("pagesLessSpins", 0...0),
+                         .assertFlag("libraryLit", false), .assertValue("phase", 2...2)]
+                      + net("rightRamp", "+10 PAGES", 0) + [.assertValue("pagesSinceMark", 10...10)]
+                      + net("rightRamp", "NECRONOMICON READ", 25_000 + 50_000)
+                      + [.assertValue("tomesDone", 1...1), .assertValue("phase", 0...0), .assertValue("clues", 0...0)]
+                      // Tome II: 30 s, two random lit glyph shots, 5,000 each; +50,000
+                      + lightLibrary
+                      + [.shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"), .assertValue("tomeTenths", 280...300),
+                         .assertValue("glyphsLeft", 2...2),
+                         .shot("tomeUnlit"), .expect("event:"), .forbid("GLYPH", 1.0), .forbid("READ", 0.1),
+                         .assertValue("glyphsLeft", 2...2), .wait(1)]
+                      + net("tomeLit", "GLYPH DECIPHERED", 5_000, settle: 3) + [.assertValue("glyphsLeft", 1...1)]
+                      + [.shot("tomeLit"), .expect("PNAKOTIC READ"), .assertValue("tomesDone", 2...2),
+                         .wait(3)]                         // (its points: tome2Finish)
+                      // Tome III: untimed; four seals (+5,000), then the ramp; +75,000 and the Ritual is lit
+                      // (the lagoon is the first clue this time: every major shot counts)
+                      + [.shot("lagoon"), .expect("CLUE 1 OF 2"), .assertValue("clues", 1...1),
+                         .shot("rightRamp"), .expect("LIBRARY LIT"), .wait(3)]
+                      + [.shot("library"), .expect("TOME III: SEA CAPTAIN'S LOG"), .assertValue("tomeTenths", 0...0),
+                         .shot("rightRamp"), .expect("event:rightRamp"), .forbid("READ", 1.0),    // seals first
+                         .forbid("PAGES CLOSE", 55), .assertValue("phase", 4...4),               // no clock
+                         .markScore] + sigil(0) + sigil(1) + sigil(2) + [.forbid("SEALS", 0.5),
+                         .shot("sigil3"), .expect("SEALS BROKEN · SHOOT THE RAMP"),
+                         .assertScoreRange(55_000...55_000)]                 // (4 × 250 + 5,000 bank + 5,000 seals) × 5X
+                      + net("rightRamp", "CAPTAIN'S LOG READ", 75_000 + 50_000)
+                      + [.expect("RITUAL LIT!"), .assertFlag("ritualLit", true), .assertValue("tomesDone", 3...3)],
+
+            // CTH-MOD-02: the finishing glyph's points (5,000 glyph + 50,000 tome; + the forced 50,000 mystery)
+            "tome2Finish": [.act("noSkill"), .act("skipTome"), .act("skipTome"), .assertValue("tomesDone", 1...1),
+                            .wait(1)] + lightLibrary
+                            + [.act("maxMultiplier"), .assertMultiplier(5),
+                               .shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"), .wait(1)]
+                            + net("tomeLit", "GLYPH DECIPHERED", 5_000, settle: 3)
+                            + net("tomeLit", "PNAKOTIC READ", 5_000 + 50_000 + 50_000, settle: 3),
+
+            // CTH-MOD-04 (and the tome clocks of CTH-MOD-01/02 in real time)
+            "tomeRetries": [.act("noSkill")] + lightLibrary
+                      + [.shot("library"), .expect("TOME I: NECRONOMICON"),
+                         .shot("rightRamp"), .expect("+10 PAGES"), .assertValue("pages", 10...10),
+                         // the clock runs while the ball sits on a held flipper…
+                         .act("markTimer"), .wait(5), .assertValue("timerDropTenths", 48...52),
+                         // …and stops from the drain (bonus) until the next ball is launched
+                         .drain, .wait(1), .assertValue("ballsLeft", 2...3), .act("markTimer"), .wait(5),
+                         .assertValue("timerDropTenths", 0...0), .assertValue("ballsLeft", 2...2),
+                         .shot("lagoon"), .expect("event:lagoon"), .act("markTimer"), .wait(5),
+                         .assertValue("timerDropTenths", 48...52),
+                         .assertValue("tomeTenths", 340...390), .forbid("PAGES CLOSE", 33),
+                         .assertValue("tomeTenths", 1...39), .expect("THE PAGES CLOSE"),
+                         .assertFlag("libraryLit", true), .assertValue("pages", 10...10), .assertValue("tomesDone", 0...0),
+                         .shot("library"), .expect("TOME I: NECRONOMICON"), .assertValue("tomeTenths", 480...500),
+                         .assertValue("pages", 10...10)]
+                      + ramp("+10 PAGES") + ramp("+10 PAGES") + ramp("NECRONOMICON READ")
+                      + lightLibrary
+                      + [.shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"),
+                         .shot("tomeLit"), .expect("GLYPH DECIPHERED"), .assertValue("glyphsLeft", 1...1),
+                         .assertValue("tomeTenths", 250...295), .forbid("PAGES CLOSE", 25),
+                         .assertValue("tomeTenths", 1...39), .expect("THE PAGES CLOSE"),
+                         .assertFlag("libraryLit", true), .assertValue("glyphsLeft", 1...1),
+                         .shot("library"), .expect("TOME II: PNAKOTIC MANUSCRIPTS"), .assertValue("tomeTenths", 280...300),
+                         .assertValue("glyphsLeft", 1...1),
+                         .shot("tomeLit"), .expect("PNAKOTIC READ"), .assertValue("tomesDone", 2...2)],
+
+            // CTH-MB-01, CTH-MB-02, CTH-WIZ-01 (five candles)
+            "ritual": [.act("noSkill"),
+                       .shot("library"), .expect("event:library"), .forbid("RITUAL", 1.0),     // not lit: no Ritual
+                       .assertFlag("ritualActive", false),
+                       .act("lightRitual"), .expect("RITUAL LIT!"), .assertFlag("ritualLit", true),
+                       .shot("library"), .expect("THE RITUAL BEGINS"), .assertFlag("ritualActive", true),
+                       .wait(2), .assertBalls(2...2)]
+                       + net("orbit", "CANDLE 1 OF 5", 10_000, settle: 3)
+                       + [.shot("orbit"), .expect("event:orbit"), .forbid("CANDLE", 1.0), .assertValue("candles", 1...1),
+                          .wait(2)]
+                       + net("rightRamp", "CANDLE 2 OF 5", 10_000)
+                       + net("library", "CANDLE 3 OF 5", 10_000)
+                       + net("lagoon", "CANDLE 4 OF 5", 10_000)
+                       + [.act("mark:sigil"), .shot("sigil"), .expect("CANDLE 5 OF 5"), .expect("THE SUMMONING! · 100,000"),
+                          .expect("THE AWAKENING! CTHULHU RISES"), .assertValue("net", 110_000...110_000),
+                          .assertFlag("wizardActive", true), .wait(3), .assertBalls(3...3)],
+
+            // CTH-WIZ-02, CTH-WIZ-03 (and Cycle 2: awards × cycle)
+            "awakening": [.act("noSkill"), .act("awaken"), .expect("THE AWAKENING! CTHULHU RISES"),
+                          .wait(3), .assertBalls(3...3), .assertFlag("wizardActive", true),
+                          .assertValue("tentaclesLeft", 4...4),
+                          .shot("library"), .expect("event:library"), .forbid("TENTACLE", 1.0),
+                          .shot("sigil"), .expect("event:sigil"), .forbid("TENTACLE", 1.0),
+                          .assertValue("tentaclesLeft", 4...4)]
+                          + net("rightRamp", "TENTACLE CUT · 3 LEFT", 30_000)
+                          + net("orbit", "TENTACLE CUT · 2 LEFT", 30_000, settle: 3)
+                          + net("cthulhu", "TENTACLE CUT · 1 LEFT", 30_000)
+                          + [.assertFlag("eyeOpen", false)]
+                          + net("rightRamp", "TENTACLE CUT · 0 LEFT", 30_000)
+                          + [.expect("THE EYE OPENS"), .assertFlag("eyeOpen", true),
+                             .shot("rightRamp"), .expect("event:rightRamp"), .forbid("EYE STRUCK", 1.0),
+                             .assertValue("eyeHits", 0...0)]
+                          + net("cthulhu", "EYE STRUCK 1 OF 3", 250_000)
+                          + net("cthulhu", "EYE STRUCK 2 OF 3", 250_000)
+                          + net("cthulhu", "CTHULHU BANISHED! · CYCLE 2", 250_000 + 1_000_000)
+                          + [.assertValue("cycle", 2...2), .assertValue("phase", 0...0), .assertValue("eyeHits", 0...0),
+                             .assertValue("candles", 0...0), .assertValue("tentaclesLeft", 4...4),
+                             .wait(2), .shot("rightRamp"), .expect("CLUE 1 OF 2"), .shot("rightRamp"),
+                             .expect("LIBRARY LIT"), .act("maxMultiplier"),
+                             .shot("library"), .expect("TOME I: NECRONOMICON")]
+                          + ramp("+10 PAGES") + ramp("+10 PAGES") + ramp("+10 PAGES")
+                          + net("rightRamp", "NECRONOMICON READ", (25_000 + 50_000) * 2),
+
+            // CTH-MB-03, CTH-WIZ-04, CTH-WIZ-01 (re-entering the Library with five candles)
+            "retriesAndEscapes": [.act("noSkill"), .act("lightRitual"), .expect("RITUAL LIT!"),
+                                  .shot("library"), .expect("THE RITUAL BEGINS"), .wait(2), .assertBalls(2...2),
+                                  .shot("orbit"), .expect("CANDLE 1 OF 5"), .shot("rightRamp"), .expect("CANDLE 2 OF 5"),
+                                  .wait(9),                                  // the Ritual's 10 s ball save is over
+                                  .act("drainOne"), .expect("THE RITUAL FALTERS · RELIT"), .assertBalls(1...1),
+                                  .assertFlag("ritualLit", true), .assertValue("candles", 2...2),
+                                  .shot("library"), .expect("THE RITUAL BEGINS"), .assertValue("candles", 2...2),
+                                  .shot("orbit"), .expect("event:orbit"), .forbid("CANDLE", 1.0),   // already lit
+                                  .shot("library"), .expect("CANDLE 3 OF 5"), .shot("lagoon"), .expect("CANDLE 4 OF 5"),
+                                  .shot("sigil"), .expect("THE AWAKENING! CTHULHU RISES"), .wait(3), .assertBalls(3...3)]
+                                  + ramp("TENTACLE CUT · 3 LEFT") + ramp("TENTACLE CUT · 2 LEFT")
+                                  + ramp("TENTACLE CUT · 1 LEFT") + ramp("THE EYE OPENS")
+                                  + [.shot("cthulhu"), .expect("EYE STRUCK 1 OF 3"),
+                                     .wait(22),                              // the Awakening's 25 s ball save is over
+                                     .act("drainOne"), .forbid("SINKS", 1.0), .assertBalls(2...2),
+                                     .act("drainOne"), .expect("HE SINKS BACK"), .assertBalls(1...1),
+                                     .assertFlag("ritualLit", true), .assertValue("tentaclesLeft", 4...4),
+                                     .assertValue("candles", 5...5), .assertValue("eyeHits", 1...1),
+                                     // (he needs his 1 s to sink first: see the report's table finding on WIZ-01)
+                                     .wait(2),
+                                     .shot("library"), .expect("THE AWAKENING! CTHULHU RISES"), .assertFlag("wizardActive", true),
+                                     .assertValue("eyeHits", 1...1), .wait(3), .assertBalls(3...3)]
+                                  + ramp("TENTACLE CUT · 3 LEFT") + ramp("TENTACLE CUT · 2 LEFT")
+                                  + ramp("TENTACLE CUT · 1 LEFT") + ramp("THE EYE OPENS")
+                                  + [.shot("cthulhu"), .expect("EYE STRUCK 2 OF 3"),
+                                     .shot("cthulhu"), .expect("CTHULHU BANISHED! · CYCLE 2"), .assertValue("cycle", 2...2)],
+
+            // CTH-SAV-01
+            "savesAndTilt": [.act("noSkill")] + lanes + [.expect("2X"), .assertMultiplier(2),
+                             // early drain: saved, no ball lost, multiplier kept
+                             .drain, .expect("ELDER SIGN · BALL SAVED"), .wait(1.5), .assertValue("ballsLeft", 3...3),
+                             .assertMultiplier(2),
+                             // used up: the next drain on this ball is lost
+                             .shot("rightRamp"), .expect("event:rightRamp"), .drain, .forbid("BALL SAVED", 4.0),
+                             .assertValue("ballsLeft", 2...2), .assertMultiplier(1),
+                             // a new ball's save lasts 10 s from launch
+                             .shot("rightRamp"), .expect("event:rightRamp"), .wait(11), .drain, .forbid("BALL SAVED", 4.0),
+                             .assertValue("ballsLeft", 1...1)],
+
+            // CTH-NEG-02: tilt = dead flippers, no end-of-ball bonus
+            "tilt": [.act("noSkill"),
+                             .shot("lagoon"), .expect("event:lagoon"), .shot("rightRamp"), .expect("event:rightRamp"),
+                             .wait(1), .assertValue("bonusBase", 2_000...2_000), .assertValue("flippersUp", 1...1),
+                             .markScore, .nudge(.left), .assertFlag("tilted", false), .nudge(.right),
+                             .expect("TILT WARNING"), .assertFlag("tilted", false), .nudge(.up),
+                             .assertFlag("tilted", true), .assertValue("flippersUp", 0...0),
+                             .drain, .wait(4), .assertValue("ballsLeft", 2...2), .assertScoreRange(0...0)],
+
+            // CTH-SAV-02 (kickback; the outlane save)
+            "kickback": [.act("noSkill"), .assertFlag("kickbackLit", true),
+                         .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+                         .shot("leftOutlane"), .forbid("KICKBACK", 1.3), .expect("BALL SAVED"),
+                         .wait(1.5), .assertValue("ballsLeft", 3...3)]
+                         + sigil(0) + sigil(1) + sigil(2)
+                         + [.shot("sigil3"), .expect("SIGILS BROKEN"), .assertFlag("kickbackLit", true),
+                            .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+                            .act("skipTome"), .act("skipTome"), .assertValue("outlaneSaveLit", 1...1),
+                            .shot("rightOutlane"), .expect("OUTLANE SAVE"), .wait(1.5), .assertValue("ballsLeft", 3...3),
+                            .assertValue("outlaneSaveLit", 0...0),
+                            .shot("rightOutlane"), .forbid("SAVE", 4.0), .assertValue("ballsLeft", 2...2)],
         ]
     }()
+
+    /// `.act("mark:<shot>")` state for the `net` value (and `.act("markTimer")` for `timerDropTenths`).
+    private static var rulesMark = (score: 0, spins: 0, multiplier: 1, spinPoints: 100, base: 0, pages: 0)
+    private static var rulesMarkTimer: TimeInterval = 0
+
+    /// A shot's own points (CthPoints), for the `net` value.
+    private func rulesLabBase(_ shot: String) -> Int {
+        switch shot {
+        case "rightRamp": return CthPoints.rampShot
+        case "orbit", _ where shot.hasPrefix("orbit@"): return CthPoints.orbit
+        case "library": return CthPoints.library
+        case "lagoon": return CthPoints.lagoon
+        case "sigil", "sigil0", "sigil1", "sigil2", "sigil3": return CthPoints.sigilTarget
+        case "lane0", "lane1", "lane2": return CthPoints.laneLit
+        case "tomeLit": return rulesLabBase(campaign.litShots.first?.rawValue ?? "")
+        default: return 0                                               // cthulhu: no points of his own
+        }
+    }
+
+    func rulesLabValue(_ key: String) -> Int? {
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "multiplier": return game.multiplier
+        case "clues": return campaign.clues
+        case "tomesDone": return campaign.tomesDone
+        case "cycle": return campaign.cycle
+        case "pages": return campaign.pagesTurned
+        case "tomeTenths": return Int((campaign.timeLeft * 10).rounded())
+        case "glyphsLeft": return campaign.litShots.count
+        case "candles": return campaign.candles.count
+        case "tentaclesLeft": return campaign.tentaclesLeft
+        case "eyeHits": return campaign.eyeHits
+        case "kickbackLit": return kickbackLit ? 1 : 0
+        case "outlaneSaveLit": return outlaneSaveLit ? 1 : 0
+        case "skillLane": return skillLane ?? -1
+        case "flippersUp": return leftFlipper.isPressed && rightFlipper.isPressed ? 1 : 0
+        case "bonusBase": return shotsThisBall * CthTableLayout.bonusPerShot + spinsThisBall * CthTableLayout.bonusPerSpin
+        case "phase":
+            switch campaign.phase {
+            case .research: return 0
+            case .libraryLit: return 1
+            case .tome(let i): return 2 + i
+            case .ritualLit: return 5
+            case .ritual: return 6
+            case .awakening: return 7
+            }
+        case "spinsSinceMark": return spinsThisBall - Self.rulesMark.spins
+        case "pagesSinceMark": return campaign.pagesTurned - Self.rulesMark.pages
+        case "pagesLessSpins": return campaign.pagesTurned - (spinsThisBall - Self.rulesMark.spins)
+        case "net":
+            let m = Self.rulesMark
+            guard game.multiplier == m.multiplier else { return -999_999_999 }   // the multiplier changed: not comparable
+            let delta = game.score - m.score
+            guard delta % m.multiplier == 0 else { return -888_888_888 }
+            return delta / m.multiplier - m.spinPoints * (spinsThisBall - m.spins) - m.base
+        case "timerDropTenths": return Int(((Self.rulesMarkTimer - campaign.timeLeft) * 10).rounded())
+        default: return nil
+        }
+    }
 
     func debugStartRulesLab(_ script: String) {
         isAttractMode = false
@@ -2670,6 +2903,9 @@ extension CthTableScene: RulesLabHost {
                     CGVector(dx: 1400, dy: 0))
         case "orbit":
             return (CGPoint(x: 39, y: 900), CGVector(dx: 0, dy: 2200))
+        case let n where n.hasPrefix("orbit@"):         // the orbit at a chosen speed (a gentler spinner)
+            guard let speed = Double(n.dropFirst(6)) else { return nil }
+            return (CGPoint(x: 39, y: 900), CGVector(dx: 0, dy: speed))
         case "lagoon":
             let c = CthTableLayout.lagoonCenter
             return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 600))
@@ -2685,7 +2921,25 @@ extension CthTableScene: RulesLabHost {
             return (CGPoint(x: c.x, y: c.y + 55), CGVector(dx: 0, dy: -1200))
         case "tomeLit":
             guard let shot = campaign.litShots.first else { return nil }
-            return rulesLabCannon(shot == .sigil ? "sigil0" : shot.rawValue)
+            return rulesLabCannon(shot.rawValue)
+        case "tomeUnlit":                       // a Tome II shot that isn't lit (deterministic ones first)
+            let order: [CthShot] = [.rightRamp, .lagoon, .library, .orbit, .sigil]
+            guard let shot = order.first(where: { !campaign.litShots.contains($0) }) else { return nil }
+            return rulesLabCannon(shot.rawValue)
+        case "sigil":                           // the first Sigil target still standing
+            guard let i = dropTargets.firstIndex(where: { !$0.isDown }) else { return nil }
+            return rulesLabCannon("sigil\(i)")
+        case "skillLane":                       // the lane with the skill-shot ring
+            guard let i = skillLane else { return nil }
+            return rulesLabCannon("lane\(i)")
+        case "skillMiss":                       // a lane that is neither the skill lane nor already lit
+            guard let i = rollovers.indices.first(where: { $0 != skillLane && !rollovers[$0].isLit }) else { return nil }
+            return rulesLabCannon("lane\(i)")
+        case "leftOutlane":                     // straight down the left outlane (the kickback's trigger)
+            return (CGPoint(x: (CthTableLayout.leftWallX + CthTableLayout.laneGuideX) / 2, y: 300), CGVector(dx: 0, dy: -1200))
+        case "rightOutlane":                    // straight down the right outlane, across its switch
+            return (CGPoint(x: CthTableLayout.mirrorSum - (CthTableLayout.leftWallX + CthTableLayout.laneGuideX) / 2, y: 300),
+                    CGVector(dx: 0, dy: -1200))
         default: return nil
         }
     }
@@ -2732,6 +2986,23 @@ extension CthTableScene: RulesLabHost {
         case "armSkill": ballLaunched = true; setSkillLane(0)
         case "expireTome": handle(campaign.tick(55, active: true))
         case "endMultiball": handle(campaign.multiballEnded())
+        // Setup / measuring only (the rules under test still run on real shots, drains and clocks):
+        case "noSkill": setSkillLane(nil)                       // no skill-shot ring on the served ball
+        case "maxMultiplier":                                   // 5X + kickback lit: the tome mystery is always points
+            while game.raiseMultiplier() {}
+            kickbackLit = true
+        case "markTimer": Self.rulesMarkTimer = campaign.timeLeft
+        case "drainOne":                                        // one ball (not all) drops below the drain line
+            guard let b = balls.last else { break }
+            b.heldIn = nil
+            b.physicsBody?.isDynamic = true
+            b.physicsBody?.affectedByGravity = true
+            b.position = CGPoint(x: 280, y: -CthTableLayout.ballRadius * 4)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        case let a where a.hasPrefix("mark:"):
+            let shot = String(a.dropFirst(5))
+            Self.rulesMark = (game.score, spinsThisBall, game.multiplier, campaign.spinnerPoints, rulesLabBase(shot),
+                              campaign.pagesTurned)
         default: print("RULES unknown act \(action)")
         }
     }

@@ -338,7 +338,8 @@ final class CthCampaign {
         case 1:
             guard let k = litShots.firstIndex(of: shot) else { return [] }
             litShots.remove(at: k)
-            if litShots.isEmpty { return finishTome(1) }
+            // 2026-12-11 rules audit (CTH-MOD-02): the last glyph pays its 5,000 too, then the tome's award.
+            if litShots.isEmpty { return [.progress(points: Self.glyphPoints * cycle, banner: nil)] + finishTome(1) }
             return [.progress(points: Self.glyphPoints * cycle, banner: "GLYPH DECIPHERED")]
         default:
             guard shot == .rightRamp, sealsBroken else { return [] }

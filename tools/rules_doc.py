@@ -10,6 +10,12 @@ Usage:
     python3 tools/rules_doc.py                 # 8-table coverage matrix
     python3 tools/rules_doc.py --table chomp   # detailed rule-by-rule view for one table
     python3 tools/rules_doc.py --untested      # list every untested Rule ID across all tables
+    python3 tools/rules_doc.py --unasserted    # list every rule whose script doesn't fully assert it
+
+A rule line may end with an optional `asserted: full` (or `asserted: partial`) tag after its `covers:` tag, set by the
+2026-12 rules audit (gi-starter/RULES-AUDIT.md) when the covering script really asserts every clause of the rule
+(values, caps, resets, timers, negative cases). "Full" counts those; "Full✓" counts the ones whose scripts also pass
+in the latest health run, so a full assertion that fails (a table finding) doesn't count as covered.
     python3 tools/rules_doc.py --check         # exit 1 on broken script refs, dup IDs, or missing sections
     python3 tools/rules_doc.py --sync          # update coverage table in docs/rules/README.md
 """
@@ -36,7 +42,8 @@ REQUIRED_SECTIONS = [
 ]
 
 RULE_RE = re.compile(
-    r"^\s*-\s+\*\*\[([A-Z]{2,3}-[A-Z]{2,4}-\d{2})\]\*\*\s+\*([^*]+)\*\s+—\s+(.*?)\s+`covers:\s*([^`]+)`\s*$"
+    r"^\s*-\s+\*\*\[([A-Z]{2,3}-[A-Z]{2,4}-\d{2})\]\*\*\s+\*([^*]+)\*\s+—\s+(.*?)\s+`covers:\s*([^`]+)`"
+    r"(?:\s+`asserted:\s*(full|partial)`)?\s*$"
 )
 
 
@@ -110,7 +117,7 @@ def audit_file(path):
         m = RULE_RE.match(line)
         if not m:
             continue
-        rid, name, desc, covers_raw = m.groups()
+        rid, name, desc, covers_raw, asserted = m.groups()
         if rid in seen_ids:
             dup_ids.append(rid)
         seen_ids.add(rid)
@@ -139,6 +146,7 @@ def audit_file(path):
                 "desc": desc,
                 "covers": [] if is_untested else covers,
                 "status": status,
+                "asserted": asserted or "",
                 "line": lineno,
             }
         )
@@ -147,6 +155,8 @@ def audit_file(path):
     passing = sum(1 for r in rules if r["status"] == "PASS")
     untested = sum(1 for r in rules if r["status"] == "UNTESTED")
     pct = (100.0 * covered / len(rules)) if rules else 0.0
+    full = sum(1 for r in rules if r["asserted"] == "full")
+    full_pass = sum(1 for r in rules if r["asserted"] == "full" and r["status"] == "PASS")
 
     return {
         "file": os.path.relpath(path, ROOT),
@@ -166,6 +176,9 @@ def audit_file(path):
         "passing": passing,
         "untested": untested,
         "pct": pct,
+        "full": full,
+        "full_pass": full_pass,
+        "full_pct": (100.0 * full_pass / len(rules)) if rules else 0.0,
     }
 
 
@@ -221,6 +234,7 @@ def main():
     ap = argparse.ArgumentParser(description="Audit standardized Pinball Lab rulesheets against RulesLab.")
     ap.add_argument("--table", help="filter to one table slug (e.g. chomp, quest)")
     ap.add_argument("--untested", action="store_true", help="list every untested Rule ID")
+    ap.add_argument("--unasserted", action="store_true", help="list every rule not tagged `asserted: full`")
     ap.add_argument("--check", action="store_true", help="exit 1 if any broken refs, dup IDs, or missing sections")
     ap.add_argument("--sync", action="store_true", help="update docs/rules/README.md coverage table")
     args = ap.parse_args()
@@ -234,19 +248,21 @@ def main():
         sync_readme(load_all())
 
     # Print terminal matrix
-    print(f"{'Table':<18} {'Rules':>5} {'Cov':>4} {'Pass':>5} {'Gap':>4} {'Cov%':>6}  Scripts")
-    print("-" * 78)
-    tot_r = tot_c = tot_p = tot_u = 0
+    print(f"{'Table':<18} {'Rules':>5} {'Cov':>4} {'Pass':>5} {'Gap':>4} {'Cov%':>6} {'Full':>5} {'Full✓':>6} {'Full%':>6}  Scripts")
+    print("-" * 100)
+    tot_r = tot_c = tot_p = tot_u = tot_f = tot_fp = 0
     errors = []
     for a in audits:
         tot_r += a["total"]
         tot_c += a["covered"]
         tot_p += a["passing"]
         tot_u += a["untested"]
+        tot_f += a["full"]
+        tot_fp += a["full_pass"]
         scripts = ",".join(a["swift_scripts"] or [])
         print(
             f"{a['table']:<18} {a['total']:>5} {a['covered']:>4} {a['passing']:>5} "
-            f"{a['untested']:>4} {a['pct']:>5.0f}%  {scripts}"
+            f"{a['untested']:>4} {a['pct']:>5.0f}% {a['full']:>5} {a['full_pass']:>6} {a['full_pct']:>5.0f}%  {scripts}"
         )
         for sec in a["missing_sections"]:
             errors.append(f"{a['slug']}: missing section '{sec}'")
@@ -254,16 +270,18 @@ def main():
             errors.append(f"{a['slug']}: duplicate Rule ID {dup}")
         for rid, missing in a["broken_refs"]:
             errors.append(f"{a['slug']}: {rid} references missing Swift script(s): {', '.join(missing)}")
-    print("-" * 78)
+    print("-" * 100)
     tot_pct = (100.0 * tot_c / tot_r) if tot_r else 0.0
-    print(f"{'TOTAL':<18} {tot_r:>5} {tot_c:>4} {tot_p:>5} {tot_u:>4} {tot_pct:>5.0f}%")
+    tot_fpct = (100.0 * tot_fp / tot_r) if tot_r else 0.0
+    print(f"{'TOTAL':<18} {tot_r:>5} {tot_c:>4} {tot_p:>5} {tot_u:>4} {tot_pct:>5.0f}% {tot_f:>5} {tot_fp:>6} {tot_fpct:>5.0f}%")
 
     if args.table:
         print("")
         for a in audits:
             for r in a["rules"]:
                 cov = ",".join(r["covers"]) if r["covers"] else "untested"
-                print(f"  [{r['status']:<8}] {r['id']:<11} {r['name']} ({cov})")
+                full = r["asserted"] or "-"
+                print(f"  [{r['status']:<8}] [{full:<7}] {r['id']:<11} {r['name']} ({cov})")
 
     if args.untested:
         print("\nUntested rules:")
@@ -274,6 +292,16 @@ def main():
             print(f"\n  {a['table']} ({len(gaps)}/{a['total']} untested):")
             for r in gaps:
                 print(f"    {r['id']:<11} {r['name']}")
+
+    if args.unasserted:
+        print("\nRules not fully asserted (no `asserted: full`, or its script fails):")
+        for a in audits:
+            gaps = [r for r in a["rules"] if not (r["asserted"] == "full" and r["status"] == "PASS")]
+            if not gaps:
+                continue
+            print(f"\n  {a['table']} ({len(gaps)}/{a['total']}):")
+            for r in gaps:
+                print(f"    {r['id']:<11} [{r['status']:<8}] [{r['asserted'] or '-':<7}] {r['name']}")
 
     if errors:
         print("\nAudit errors:")

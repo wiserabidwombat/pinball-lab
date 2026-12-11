@@ -1534,6 +1534,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
     private func startBonus(at now: TimeInterval) {
         endDustStorm(banner: false)                  // the storm ends with the ball
         bonusBase = shotsThisBall * MonTableLayout.bonusPerShot + spinsThisBall * MonTableLayout.bonusPerSpin
+        if nudge.tilted { bonusBase = 0 }            // 2026-12-11 rules audit (MON-NEG-01): a tilt forfeits the bonus
         bonusMultiplier = game.multiplier
         bonusStart = now
     }
@@ -1739,7 +1740,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T4 M11 v7")
+        let label = SKLabelNode(text: "T4 M11 v8")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1790,7 +1791,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
             let which = ball.ride != nil ? "helix" : (ball.activeRamp === arroyoWire ? "low wire" : "high wire")
             level = ball.layer == .rampUp ? "\(which) up" : which
         }
-        var text = "\(fps)T4 M5 v3 \(effectiveCameraMode.tag) · \(level) · \(speed)"
+        var text = "\(fps)T4 M11 v8 \(effectiveCameraMode.tag) · \(level) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -2878,6 +2879,11 @@ extension MonTableScene: PlayLabHost {
 }
 
 extension MonTableScene: RulesLabHost {
+    /// Rules Lab scripts (docs/rules/monsoon.md). Value checks use `hit`: fire, then park the ball the instant its
+    /// switch fires, so no stray bumper/sling points can land between .markScore and .assertScoreRange — the ranges are
+    /// the exact sums from the code (every award is × game.multiplier; washes/region/jackpot/bloom/storm × the cycle).
+    /// There are no combos on this table. The orbit cannon starts above the spinner so spinner ticks (20 each, still
+    /// scoring after the ball is parked) can't leak into a value check.
     static let rulesScripts: [String: [RulesStep]] = {
         let cal: [(String, String)] = [
             ("arroyo", "arroyo"), ("mesaRamp", "mesaRamp"),
@@ -2886,37 +2892,219 @@ extension MonTableScene: RulesLabHost {
             ("lane0", "lane"), ("lane1", "lane"), ("lane2", "lane"),
             ("bumper", "bumper")
         ]
+        /// Fire at a shot and wait for its switch (the expect parks the ball at once).
+        func hit(_ shot: String, _ event: String) -> [RulesStep] { [.shot(shot), .expect("event:" + event)] }
+        /// One shot's exact score.
+        func scored(_ shot: String, _ event: String, _ points: ClosedRange<Int>) -> [RulesStep] {
+            [.markScore] + hit(shot, event) + [.assertScoreRange(points)]
+        }
+        /// One completed set of top lanes (all unlit to start), checking the first lane is 500 × the multiplier.
+        func laneSet(at mult: Int, then banner: String, next: Int) -> [RulesStep] {
+            scored("lane0", "lane", (500 * mult)...(500 * mult)) + hit("lane1", "lane") + hit("lane2", "lane")
+                + [.expect(banner), .assertMultiplier(next), .assertValue("lanesLit", 0...0)]
+        }
+
         var s: [String: [RulesStep]] = [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "lanesAndBanks": [.markScore, .assertMultiplier(1),
-                              .shot("lane0"), .shot("lane1"), .shot("lane2"),
-                              .expect("2X"), .assertMultiplier(2),
-                              .shot("standup0"), .shot("standup1"), .shot("standup2"),
-                              .expect("SAGUAROS"),
-                              .shot("captive"), .expect("CAPTIVE BALL"),
-                              .assertScoreDelta(5000)],
-            "monsoon": [.markScore, .act("lightMonsoon"), .expect("MONSOON IS LIT"),
-                        .shot("arroyo"), .expect("MONSOON!"),
-                        .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true),
-                        .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/"),
-                        .assertScoreDelta(1)],
-            "superbloom": [.markScore, .act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
-                           .shot("arroyo"), .expect("SUPERBLOOM!"),
-                           .wait(2.0), .assertBalls(2...4), .assertFlag("multiball", true),
-                           .shot("mesaRamp"), .expect("SUPER JACKPOT"),
-                           .act("finishSuperbloom"), .expect("THE PAINTING IS FINISHED"),
-                           .act("newSketch"), .expect("A NEW SKETCH · AWARDS × 2"),
-                           .assertScoreDelta(1)],
-            "skillAndKickback": [.markScore, .act("armSkill"), .shot("lane0"), .expect("SKILL SHOT"),
-                                 .assertScoreDelta(10_000),
-                                 .assertFlag("kickbackLit", true),
-                                 .shot("leftOutlane"), .expect("KICKBACK"),
-                                 .assertFlag("kickbackLit", false)],
-            "dustStorm": [.act("dustStorm"), .expect("DUST STORM!")],
-            "savesAndTilt": [.wait(0.4), .shot("orbit"), .drain, .expect("BALL SAVED"),
-                             .wait(1.2), .shot("orbit"),
-                             .nudge(.left), .nudge(.right), .nudge(.up),
-                             .expect("TILT"), .assertFlag("tilted", true)],
+
+            // MON-PRG-03, MON-PRG-04, MON-PRG-01 (saguaros), MON-BON-01 (lanes → 2X, × multiplier).
+            "lanesAndBanks":
+                [.act("clearSkill"), .assertMultiplier(1), .assertValue("units.saguaros", 0...0)]
+                // standup: 250 + a half wash (250)
+                + scored("standup0", "standup", 500...500)
+                + [.assertValue("standupsLit", 1...1), .assertValue("units.saguaros", 50...50)]
+                // a lit standup again: 250 only — no wash, no bank (the bank needs all three)
+                + scored("standup0", "standup", 250...250)
+                + [.forbid("SAGUAROS", 0.5), .assertValue("standupsLit", 1...1), .assertValue("units.saguaros", 50...50)]
+                + scored("standup1", "standup", 500...500)
+                // the bank: 250 + 250 wash + 5,000 bank + a full wash (250)
+                + [.markScore, .shot("standup2"), .expect("SAGUAROS"), .assertScoreRange(5_750...5_750),
+                   .assertValue("units.saguaros", 250...250), .assertFlag("kickbackLit", true),
+                   .wait(1.2), .assertValue("standupsLit", 0...0)]
+                // captive top: 100 knock + 2,500 top + a saguaros wash (250); the region advances a full wash
+                + [.markScore, .shot("captive"), .expect("event:captiveTop"), .expect("CAPTIVE BALL"),
+                   .assertScoreRange(2_850...2_850), .assertValue("units.saguaros", 350...350)]
+                // the second bank paints the saguaros: 4.5 → 5.0 on the last standup's wash = +10,000, then the bank
+                + scored("standup0", "standup", 500...500) + scored("standup1", "standup", 500...500)
+                + [.markScore, .shot("standup2"), .expect("SAGUAROS PAINTED"), .assertScoreRange(15_500...15_500),
+                   .assertValue("painted.saguaros", 1...1), .assertValue("paintedCount", 1...1),
+                   .wait(1.2)]
+                // painted: a standup is 250 and no more washes
+                + scored("standup0", "standup", 250...250)
+                // lanes: 500 lit, 50 repeat; the set → +1X (the last lane also lays a half sky wash, 250)
+                + scored("lane0", "lane", 500...500) + [.assertValue("lanesLit", 1...1)]
+                + scored("lane0", "lane", 50...50)
+                + scored("lane1", "lane", 500...500)
+                + [.markScore, .shot("lane2"), .expect("2X"), .assertScoreRange(750...750), .assertMultiplier(2)]
+                // at 2X every award doubles
+                + scored("lane0", "lane", 1_000...1_000),
+
+            // MON-BON-01: the multiplier climbs 1X → 5X and stops there; a drain (no save) resets it to 1X.
+            "multiplierCap":
+                [.act("clearSkill"), .assertMultiplier(1)]
+                + laneSet(at: 1, then: "2X", next: 2)
+                + laneSet(at: 2, then: "3X", next: 3)
+                + laneSet(at: 3, then: "4X", next: 4)
+                + laneSet(at: 4, then: "5X", next: 5)
+                + laneSet(at: 5, then: "LANES COMPLETE", next: 5)
+                + [.forbid("6X", 0.5),
+                   // ~25 s after launch: the ball save is long gone, so this drain loses the ball
+                   .assertValue("ballSaveLeft", 0...0),
+                   .drain, .forbid("BALL SAVED", 1.0), .wait(3.0),
+                   .assertValue("ballsLeft", 2...2), .assertMultiplier(1)],
+
+            // MON-PRG-01: washes (+250) until a region completes (+10,000), for mesas, arroyo and sky; three regions
+            // light Monsoon (MON-MB-01 lit by real painting).
+            "paintRegions":
+                [.act("clearSkill")]
+                // mesa ramp: 2,500 + a wash (250); the 3rd wash paints the mesas (+10,000)
+                + scored("mesaRamp", "mesaRamp", 2_750...2_750) + [.assertValue("units.mesas", 100...100)]
+                + scored("mesaRamp", "mesaRamp", 2_750...2_750) + [.assertValue("units.mesas", 200...200)]
+                + [.markScore, .shot("mesaRamp"), .expect("MESAS PAINTED"), .assertScoreRange(12_750...12_750),
+                   .assertValue("painted.mesas", 1...1), .assertValue("paintedCount", 1...1),
+                   .assertFlag("outlaneSaveLit", true)]
+                // painted: no more washes — just the ramp
+                + scored("mesaRamp", "mesaRamp", 2_500...2_500)
+                // arroyo: 1,500 + a wash; six washes paint it. Monsoon isn't lit, so none of these starts it.
+                + (1...5).flatMap { i -> [RulesStep] in
+                    scored("arroyo", "arroyo", 1_750...1_750)
+                        + [.assertValue("units.arroyo", (i * 100)...(i * 100)), .forbid("MONSOON", 0.3)] }
+                + [.markScore, .shot("arroyo"), .expect("ARROYO PAINTED"), .assertScoreRange(11_750...11_750),
+                   .forbid("MONSOON", 0.5), .assertValue("paintedCount", 2...2), .assertValue("monsoonLit", 0...0)]
+                // orbit: 1,000 + a wash; the 5th paints the sky — the 3rd region lights Monsoon
+                + (1...4).flatMap { i -> [RulesStep] in
+                    scored("orbit", "orbit", 1_250...1_250) + [.assertValue("units.sky", (i * 100)...(i * 100))] }
+                + [.markScore, .shot("orbit"), .expect("SKY PAINTED"), .expect("MONSOON IS LIT"),
+                   .assertScoreRange(11_250...11_250), .assertValue("paintedCount", 3...3), .assertValue("monsoonLit", 1...1)]
+                // and the arroyo now starts it (arroyo painted: 1,500, no wash)
+                + [.markScore, .shot("arroyo"), .expect("MONSOON!"), .assertScoreRange(1_500...1_500),
+                   .wait(1.6), .assertBalls(2...4), .assertValue("monsoonOn", 1...1)],
+
+            // MON-MB-01, MON-MB-02.
+            "monsoon":
+                [.act("clearSkill")]
+                // not lit: the arroyo doesn't start it
+                + hit("arroyo", "arroyo") + [.forbid("MONSOON!", 1.0), .assertValue("monsoonOn", 0...0)]
+                + [.act("lightMonsoon"), .expect("MONSOON IS LIT"),
+                   // 1,500 scoop + a wash (250); the start itself scores nothing
+                   .markScore, .shot("arroyo"), .expect("MONSOON!"), .assertScoreRange(1_750...1_750),
+                   .assertValue("monsoonOn", 1...1), .assertValue("monsoonLit", 0...0),
+                   .wait(1.6), .assertBalls(2...4), .assertFlag("multiball", true), .act("park"),
+                   // the helix: 2,500 ramp + a mesas wash (250) + the 25,000 jackpot
+                   .markScore, .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 1/4"),
+                   .assertScoreRange(27_750...27_750), .assertValue("wildflowers", 1...1),
+                   .markScore, .shot("mesaRamp"), .expect("HELIX JACKPOT · WILDFLOWERS 2/4"),
+                   .assertScoreRange(27_750...27_750), .assertValue("wildflowers", 2...2)],
+
+            // MON-WIZ-01, -02, -03 (lit by the debug act — painting all five regions and four jackpots by shots is
+            // a whole game; the start, super jackpot and finish are real shots, timers and drains).
+            "superbloom":
+                [.act("clearSkill")]
+                + hit("arroyo", "arroyo") + [.forbid("SUPERBLOOM!", 1.0)]
+                + [.act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"), .assertValue("superbloomLit", 1...1),
+                   // arroyo painted (no wash) and no bloom on the starting shot: 1,500
+                   .markScore, .shot("arroyo"), .expect("SUPERBLOOM!"), .assertScoreRange(1_500...1_500),
+                   .assertValue("superbloomOn", 1...1),
+                   .wait(2.6), .assertBalls(3...3), .assertFlag("multiball", true), .act("park"),
+                   // helix: 2,500 + 75,000 × cycle 1 (mesas painted: no wash)
+                   .markScore, .shot("mesaRamp"), .expect("SUPER JACKPOT 75,000"), .assertScoreRange(77_500...77_500),
+                   // the 25 s multiball save runs out on the clock; then down to one ball finishes the painting
+                   .wait(23.0), .assertValue("multiballSaveLeft", 0...0),
+                   .act("drainExtra"), .expect("THE PAINTING IS FINISHED"), .forbid("BALL SAVED", 0.5),
+                   .assertValue("superbloomOn", 0...0), .assertBalls(1...1), .assertValue("ballsLeft", 3...3),
+                   // the finished painting is held, then a fresh sketch: cycle 2, canvas cleared
+                   .forbid("A NEW SKETCH", 3.0), .expect("A NEW SKETCH · AWARDS × 2"),
+                   .assertValue("cycle", 2...2), .assertValue("paintedCount", 0...0),
+                   .assertValue("unitsTotal", 0...0), .assertValue("wildflowers", 0...0),
+                   .assertValue("superbloomLit", 0...0), .assertValue("monsoonLit", 0...0)]
+                // cycle 2: a mesa ramp wash is 250 × 2
+                + scored("mesaRamp", "mesaRamp", 3_000...3_000)
+                + [.act("lightSuperbloom"), .expect("SUPERBLOOM IS LIT"),
+                   .shot("arroyo"), .expect("SUPERBLOOM!"), .wait(2.6), .act("park"),
+                   // super jackpot × cycle 2: 2,500 + 150,000
+                   .markScore, .shot("mesaRamp"), .expect("SUPER JACKPOT 150,000"), .assertScoreRange(152_500...152_500)],
+
+            // MON-SKL-01, MON-SAV-02 (kickback).
+            "skillAndKickback":
+                // a real plunge (Play Lab's lane-1 power) into the ringed lane: 10,000 + the lane (500)
+                [.act("skillLane1"), .assertValue("skillLane", 1...1),
+                 .markScore, .plunge(0.65), .expect("SKILL SHOT"), .assertScoreRange(10_500...10_500),
+                 // the same plunge with the ring on another lane: no skill shot
+                 .drain, .expect("BALL SAVED"), .wait(1.5),
+                 .act("skillLane2"), .plunge(0.65), .expect("event:lane"), .forbid("SKILL SHOT", 1.0),
+                 .assertValue("skillLane", -1 ... -1),
+                 // kickback: lit at the start of the ball, one save
+                 .assertFlag("kickbackLit", true),
+                 .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false)]
+                // a full saguaro bank relights it
+                + hit("standup0", "standup") + hit("standup1", "standup")
+                + [.shot("standup2"), .expect("SAGUAROS"), .assertFlag("kickbackLit", true),
+                   .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+                   // unlit: the ball goes down the left outlane and is lost (this ball's save was used)
+                   .shot("leftOutlane"), .forbid("KICKBACK", 2.0), .wait(2.5),
+                   .assertValue("ballsLeft", 2...2), .assertFlag("kickbackLit", true)],
+
+            // MON-SAV-02 (outlane save): lit by painting a region, saves one right-outlane drain, then it's used up.
+            "outlaneSave":
+                [.act("clearSkill"), .assertFlag("outlaneSaveLit", false)]
+                + hit("mesaRamp", "mesaRamp") + hit("mesaRamp", "mesaRamp")
+                + [.shot("mesaRamp"), .expect("MESAS PAINTED"), .assertFlag("outlaneSaveLit", true),
+                   .wait(7.0), .assertValue("ballSaveLeft", 0...0),
+                   .shot("rightOutlane"), .expect("OUTLANE SAVE"), .forbid("BALL SAVED", 0.5),
+                   .assertFlag("outlaneSaveLit", false), .wait(1.0), .assertValue("ballsLeft", 3...3),
+                   .shot("orbit"), .expect("event:orbit"), .wait(10.5), .assertValue("ballSaveLeft", 0...0),
+                   .shot("rightOutlane"), .forbid("OUTLANE SAVE", 2.0), .wait(2.0), .assertValue("ballsLeft", 2...2)],
+
+            // MON-DUST: MON-PRG-02 and MON-PRG-01 (desert).
+            "dustStorm":
+                [.act("clearSkill")]
+                // calm: a pass is 50 and a quarter wash (no wash award under half a wash)
+                + scored("dustDevil", "dustDevil", 50...50)
+                + [.assertValue("units.desert", 25...25), .assertValue("dustStorm", 0...0),
+                   // setup: the desert one pass short of painted (5.75 of 6 washes)
+                   .act("fillDesert"), .assertValue("units.desert", 575...575),
+                   // the pass that paints it: 50 + 10,000, and the storm starts (30 s)
+                   .markScore, .shot("dustDevil"), .expect("DESERT PAINTED"), .expect("DUST STORM!"),
+                   .assertScoreRange(10_050...10_050), .assertValue("dustStormLeft", 29...30),
+                   .markScore, .shot("dustDevil"), .expect("DUST STORM 5,000"), .assertScoreRange(5_000...5_000),
+                   // the storm runs on the clock, then settles
+                   .forbid("THE DUST SETTLES", 25.0), .assertValue("dustStormLeft", 1...4),
+                   .expect("THE DUST SETTLES"), .assertValue("dustStorm", 0...0)]
+                // after it: 50 again
+                + scored("dustDevil", "dustDevil", 50...50) + [.forbid("DUST STORM", 0.3)]
+                // cycle 2: painting the desert is 20,000, a storm pass 10,000
+                + [.act("newSketch"), .expect("A NEW SKETCH · AWARDS × 2"), .act("fillDesert"),
+                   .markScore, .shot("dustDevil"), .expect("DUST STORM!"), .assertScoreRange(20_050...20_050),
+                   .markScore, .shot("dustDevil"), .expect("DUST STORM 10,000"), .assertScoreRange(10_000...10_000)],
+
+            // MON-SAV-01, MON-BON-01 (reset on drain).
+            "saves":
+                [.act("clearSkill"), .assertValue("ballsLeft", 3...3)]
+                + hit("lane0", "lane") + hit("lane1", "lane")
+                + [.shot("lane2"), .expect("2X"), .assertMultiplier(2),
+                   // an early drain (~5 s after launch) is saved: no ball lost, multiplier kept
+                   .drain, .expect("BALL SAVED"), .wait(1.2),
+                   .assertValue("ballsLeft", 3...3), .assertMultiplier(2)]
+                // once per ball: the saved ball drains again and is lost; the multiplier resets to 1X
+                + hit("orbit", "orbit")
+                + [.drain, .forbid("BALL SAVED", 1.0), .wait(2.5), .assertValue("ballsLeft", 2...2), .assertMultiplier(1),
+                   .wait(0.5)]
+                // ball 2: a fresh save, but this drain is past its 10 s → lost. (Bonus control: 1 shot = 1,000.)
+                + hit("orbit", "orbit")
+                + [.wait(10.5), .assertValue("ballSaveLeft", 0...0),
+                   .markScore, .drain, .forbid("BALL SAVED", 1.0), .wait(2.5),
+                   .assertValue("ballsLeft", 1...1), .assertScoreRange(1_000...1_000)],
+
+            // MON-NEG-01: a tilt kills the flippers and cancels the end-of-ball bonus (1 shot = 1,000 otherwise, see
+            // `saves`). A tilted drain inside the 10 s ball save is not saved either, so the ball is lost.
+            "tilt":
+                [.act("clearSkill")]
+                + hit("orbit", "orbit")
+                + [.wait(0.3), .assertValue("flippersUp", 1...1), .markScore,
+                   .nudge(.left), .nudge(.right), .nudge(.up),
+                   .expect("TILT"), .assertFlag("tilted", true), .assertValue("flippersUp", 0...0),
+                   .drain, .forbid("BALL SAVED", 1.0), .wait(2.5), .assertValue("ballsLeft", 2...2),
+                   .assertScoreRange(0...0)],
         ]
         return s
     }()
@@ -2934,11 +3122,51 @@ extension MonTableScene: RulesLabHost {
         var f: Set<String> = []
         if ballSaveNow { f.insert("ballSave") }
         if kickbackLit { f.insert("kickbackLit") }
+        if outlaneSaveLit { f.insert("outlaneSaveLit") }
         if balls.count > 1 { f.insert("multiball") }
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
         return f
     }
+
+    /// Table state for `.assertValue`. Region washes are × 100 (a half wash = 50).
+    func rulesLabValue(_ key: String) -> Int? {
+        let regions: [String: MonRegion] = ["sky": .sky, "mesas": .mesas, "saguaros": .saguaros,
+                                            "arroyo": .arroyo, "desert": .desert]
+        if key.hasPrefix("units."), let r = regions[String(key.dropFirst(6))] {
+            return Int((regionUnits[r.rawValue] * 100).rounded())
+        }
+        if key.hasPrefix("painted."), let r = regions[String(key.dropFirst(8))] {
+            return paintedRegions.contains(r) ? 1 : 0
+        }
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "multiplier": return game.multiplier
+        case "balls": return balls.count
+        case "cycle": return cycle
+        case "wildflowers": return wildflowers
+        case "paintedCount": return paintedRegions.count
+        case "unitsTotal": return Int((regionUnits.reduce(0, +) * 100).rounded())
+        case "monsoonLit": return monsoonLit ? 1 : 0
+        case "monsoonOn": return monsoonOn ? 1 : 0
+        case "superbloomLit": return superbloomLit ? 1 : 0
+        case "superbloomOn": return superbloomOn ? 1 : 0
+        case "dustStorm": return dustStormUntil != nil ? 1 : 0
+        case "dustStormLeft": return dustStormUntil.map { Int(ceil(max(0, $0 - gameTime))) } ?? 0
+        case "multiballSaveLeft": return Int(ceil(max(0, multiballSaveUntil - gameTime)))
+        case "ballSaveLeft":
+            guard ballSaveNow else { return 0 }
+            guard let t = launchedAt else { return 99 }          // waiting on the plunger: armed
+            return Int(ceil(max(0, MonTableLayout.ballSaveSeconds - (gameTime - t))))
+        case "pendingReleases": return pendingReleases
+        case "flippersUp": return leftFlipper.isPressed && rightFlipper.isPressed ? 1 : 0
+        case "lanesLit": return lanesResetAt == nil ? rollovers.filter(\.isLit).count : 0
+        case "standupsLit": return standups.filter(\.isLit).count
+        case "skillLane": return skillLane ?? -1
+        default: return nil
+        }
+    }
+
     var rulesLabBalls: [PlayRobotView.Ball] {
         balls.map {
             PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero,
@@ -2953,11 +3181,12 @@ extension MonTableScene: RulesLabHost {
         return true
     }
     func rulesLabDrain() {
-        for b in balls {
-            b.physicsBody?.isDynamic = true
-            b.position = CGPoint(x: 280, y: -MonTableLayout.ballRadius * 4)
-            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
-        }
+        for b in balls { dropBelowDrain(b) }
+    }
+    private func dropBelowDrain(_ b: MonBall) {
+        b.physicsBody?.isDynamic = true
+        b.position = CGPoint(x: 280, y: -MonTableLayout.ballRadius * 4)
+        b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
     }
     func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
     func rulesLabResetForNextScript() { newGame() }
@@ -2981,7 +3210,8 @@ extension MonTableScene: RulesLabHost {
             return (CGPoint(x: m.x - 45 * cos(h), y: m.y - 45 * sin(h)),
                     CGVector(dx: 1800 * cos(h), dy: 1800 * sin(h)))
         case "orbit":
-            return (CGPoint(x: 39, y: 900), CGVector(dx: 0, dy: 2200))
+            // Above the spinner line (y 935), below the orbit's arm switch (y 990): no spinner points.
+            return (CGPoint(x: 39, y: 950), CGVector(dx: 0, dy: 2200))
         case "lane0", "lane1", "lane2":
             let i = Int(String(name.last!))!
             return (CGPoint(x: MonTableLayout.laneCenterXs[i], y: MonTableLayout.laneSensorY + 35),
@@ -2992,6 +3222,15 @@ extension MonTableScene: RulesLabHost {
         case "leftOutlane":
             return (CGPoint(x: MonTableLayout.kickbackMaxX - 15, y: MonTableLayout.kickbackTriggerY + 25),
                     CGVector(dx: 0, dy: -600))
+        case "rightOutlane":
+            // The mirror of leftOutlane: down the right outlane, across rightOutlaneSwitch (y 240).
+            return (CGPoint(x: MonTableLayout.mirrorSum - (MonTableLayout.kickbackMaxX - 15),
+                            y: MonTableLayout.kickbackTriggerY + 25),
+                    CGVector(dx: 0, dy: -600))
+        case "dustDevil":
+            // Straight down into the dust devil (centre y 470, radius 44), from below the arroyo.
+            let c = MonTableLayout.dustDevilCenter
+            return (CGPoint(x: c.x, y: c.y + 60), CGVector(dx: 0, dy: -250))
         default: return nil
         }
     }
@@ -3008,21 +3247,25 @@ extension MonTableScene: RulesLabHost {
         return true
     }
 
+    /// Every ball off the plunger is replaced by a fresh one: two on the flipper cradles, any more frozen at the top
+    /// (fresh, so a ball riding the helix or held in a scoop stops scoring).
     func rulesLabParkBalls() {
         let spots = shotLabFlippers.prefix(2).map(\.cradle)
-        for (i, b) in balls.enumerated() where !isOnPlunger(b) {
+        var placed = 0
+        for b in balls where !isOnPlunger(b) {
             let wasServed = (servedBall === b)
-            if i < spots.count {
-                removeBall(b)
-                let fresh = MonBall(at: spots[i])
-                addChild(fresh)
-                balls.append(fresh)
-                if wasServed { servedBall = fresh }
-            } else {
-                b.position = CGPoint(x: 120 + CGFloat(i) * 40, y: MonTableLayout.worldSize.height - 20)
-                b.physicsBody?.velocity = .zero
-                b.physicsBody?.isDynamic = false
+            let spot = placed < spots.count ? spots[placed]
+                : CGPoint(x: 120 + CGFloat(placed) * 40, y: MonTableLayout.worldSize.height - 20)
+            removeBall(b)
+            let fresh = MonBall(at: spot)
+            addChild(fresh)
+            balls.append(fresh)
+            if wasServed { servedBall = fresh }
+            if placed >= spots.count {
+                fresh.physicsBody?.velocity = .zero
+                fresh.physicsBody?.isDynamic = false
             }
+            placed += 1
         }
     }
 
@@ -3035,7 +3278,20 @@ extension MonTableScene: RulesLabHost {
         case "lightMonsoon": debugLightMonsoon()
         case "lightSuperbloom": debugLightSuperbloom()
         case "armSkill": ballLaunched = true; setSkillLane(0)
+        // Setup: the ringed lane (the plunge decides it), or none (so a first lane shot can't be a skill shot).
+        case "clearSkill": setSkillLane(nil)
+        case "skillLane0", "skillLane1", "skillLane2": setSkillLane(Int(String(action.last!))!)
         case "dustStorm": startDustStorm()
+        // Setup: the desert one dust-devil pass (a quarter wash) short of painted.
+        case "fillDesert":
+            regionUnits[MonRegion.desert.rawValue] = (Self.regionNeed[.desert] ?? 6) - 0.25
+        case "park": rulesLabParkBalls()
+        // Every ball but the one on the left cradle down the drain (the real drain code then runs).
+        case "drainExtra":
+            let keep = shotLabFlippers[0].cradle
+            let kept = balls.min(by: { hypot($0.position.x - keep.x, $0.position.y - keep.y)
+                                        < hypot($1.position.x - keep.x, $1.position.y - keep.y) })
+            for b in balls where b !== kept { dropBelowDrain(b) }
         case "finishSuperbloom": endSuperbloom(gameTime)
         case "newSketch": startNewCycle()
         default: print("RULES unknown act \(action)")

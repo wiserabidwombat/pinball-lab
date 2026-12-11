@@ -1090,7 +1090,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T5 M9 v44")
+        let label = SKLabelNode(text: "T5 M9 v45")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1136,7 +1136,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
             speed = Int(hypot(v.dx, v.dy) / 10) * 10
         }
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        var text = "\(fps)T5 M9 v44 \(effectiveCameraMode.tag) · \(speed)"
+        var text = "\(fps)T5 M9 v45 \(effectiveCameraMode.tag) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -1862,7 +1862,8 @@ final class LmpTableScene: SKScene, RendererHostedScene {
     /// A ball is really lost: pays this ball's tally times the multiplier, then the multiplier goes back to 1X unless the
     /// armchair keeps it. Returns whether a banner went up (the next ball waits for it).
     private func payBonus() -> Bool {
-        let base = ballFinds * LmpTableLayout.bonusPerFind + ballRegulars * LmpTableLayout.bonusPerRegular
+        // 2026-12-11 rules audit (LMP-NEG-01): a tilted ball forfeits its bonus.
+        let base = nudge.tilted ? 0 : ballFinds * LmpTableLayout.bonusPerFind + ballRegulars * LmpTableLayout.bonusPerRegular
             + ballLoops * LmpTableLayout.bonusPerLoop
         ballFinds = 0
         ballRegulars = 0
@@ -2978,38 +2979,179 @@ extension LmpTableScene: RulesLabHost {
             ("ramp", "ramp"), ("leftLoop", "leftLoop"), ("rightLoop", "rightLoop"),
             ("windowSeat", "windowSeat")
         ]
+        // Every script starts on a fresh sandboxed shop (rulesLabFreshTable): no cozy pieces, the cat on her shelf and not
+        // roaming, no regular waiting (requests are set up with the req* acts, then made with real shots). Points are
+        // plain game.add (the Lamplight has no playfield multiplier). A score check is taken at the .expect of the shot's
+        // own banner/event: the RulesLab parks every ball the moment it matches, so the cannon ball has no time to pick
+        // up incidental points first.
+        let bank: [RulesStep] = [.shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"), .expect("FIREPLACE OPEN")]
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
-            "fireplace": [.markScore, .shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
-                          .expect("FIREPLACE OPEN"), .shot("fireplace"), .expect("FIREPLACE"),
-                          .assertScoreDelta(1)],
+            // LMP-PRG-01: three of four panels keep the fireplace shut; the fourth opens it (100 + bank 1,000); the
+            // fireplace scoop pays 2,500 and collects the find behind the bank (one per bank: a second visit finds none).
+            "fireplace": [.shot("book0"), .expect("event:bookTarget"),
+                          .shot("book1"), .expect("event:bookTarget"),
+                          .shot("book2"), .expect("event:bookTarget"),
+                          .forbid("FIREPLACE OPEN", 1.2), .assertValue("booksDown", 3...3),
+                          .assertValue("fireplaceOpen", 0...0),
+                          .markScore, .shot("book3"), .expect("FIREPLACE OPEN"),
+                          .assertScoreRange(1_100...1_100),          // panel 100 + bank complete 1,000
+                          .assertValue("fireplaceOpen", 1...1), .assertValue("findsTonight", 0...0),
+                          .markScore, .shot("fireplace"), .expect("event:fireplace"), .expect("FIREPLACE"),
+                          .assertScoreRange(2_500...2_500),          // the fireplace scoop
+                          .assertValue("findsTonight", 1...1),
+                          .shot("fireplace"), .expect("event:fireplace"), .assertValue("findsTonight", 1...1)],
+            // LMP-BON-01: loops more than 5 s apart are no combo (500 each, not lucky); within 5 s it's LOOP COMBO × 2
+            // (500 + 1,000) and a lucky evening; the next one × 3 (500 + 2,000).
             "loopCombo": [.markScore, .shot("leftLoop"), .expect("event:leftLoop"),
-                          .shot("rightLoop"), .expect("LOOP COMBO"),
-                          .assertFlag("lucky", true), .assertScoreDelta(1000)],
-            "loft": [.markScore, .shot("ramp"), .expect("UP TO THE LOFT"),
-                     .shot("windowSeat"), .expect("WINDOW SEAT"), .assertScoreDelta(1000)],
-            "requests": [.markScore, .assertMultiplier(1),
-                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"), .assertMultiplier(2),
-                         .act("reqChat"), .shot("ramp"), .expect("THANK YOU!"), .assertMultiplier(3),
-                         .act("reqTea"), .shot("ramp"), .expect("UP TO THE LOFT"),
-                         .shot("kettle"), .expect("THANK YOU!"), .assertMultiplier(4),
-                         .act("reqBook"), .shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"),
-                         .shot("leftLoop"), .expect("THANK YOU!"), .assertMultiplier(5), .assertScoreDelta(5000)],
-            "rushAndFestival": [.act("startRush"), .expect("THE EVENING RUSH"),
-                                .act("startFestival"), .expect("THE WHOLE VILLAGE IS HERE")],
+                          .assertScoreRange(500...500),
+                          .wait(5.5),                                // past the 5 s combo window
+                          .markScore, .shot("rightLoop"), .expect("event:rightLoop"),
+                          .assertScoreRange(500...500), .forbid("LOOP COMBO", 1.0), .assertFlag("lucky", false),
+                          .markScore, .shot("leftLoop"), .expect("LOOP COMBO × 2"), .expect("LUCKY EVENING"),
+                          .assertScoreRange(1_500...1_500), .assertFlag("lucky", true),
+                          .markScore, .shot("rightLoop"), .expect("LOOP COMBO × 3"),
+                          .assertScoreRange(2_500...2_500)],
+            // LMP-MOD-06: the ramp to the loft (1,000), then the window seat from the loft: 5,000 and a loft find.
+            "loft": [.markScore, .shot("ramp"), .expect("UP TO THE LOFT"), .assertScoreRange(1_000...1_000),
+                     .assertValue("loftFindsTonight", 0...0),
+                     .markScore, .shot("windowSeat"), .expect("event:windowSeat"), .expect("WINDOW SEAT"),
+                     .assertScoreRange(5_000...5_000),
+                     .assertValue("loftFindsTonight", 1...1), .assertValue("findsTonight", 1...1)],
+            // LMP-MOD-01…04, LMP-BON-02: each kind of request made by its own shots, in order; each pays 5,000 (×2 in the
+            // Rush) and a tip and raises the bonus multiplier 1X, capped at 5X; the drain pays the bonus × the multiplier
+            // and puts it back to 1X.
+            "requests": [.assertMultiplier(1), .assertValue("tips", 0...0),
+                         // Favor: the mail slot.
+                         .act("reqFavor"), .markScore, .shot("mail"), .expect("THANK YOU!"),
+                         .assertScoreRange(7_000...7_000),           // mail 2,000 + request 5,000
+                         .assertMultiplier(2), .assertValue("requestsTonight", 1...1), .assertValue("tips", 1...1),
+                         // Chat: up to the loft.
+                         .act("reqChat"), .markScore, .shot("ramp"), .expect("THANK YOU!"),
+                         .assertScoreRange(6_000...6_000),           // ramp 1,000 + request 5,000
+                         .assertMultiplier(3), .assertValue("tips", 2...2), .forbid("EVENING RUSH", 1.0),
+                         // Tea: the kettle first is out of order and doesn't count; the ramp then the kettle does.
+                         .act("reqTea"), .shot("kettle"), .expect("event:kettle"), .forbid("THANK YOU", 1.2),
+                         .assertValue("requestStep", 0...0), .assertMultiplier(3),
+                         .shot("ramp"), .expect("UP TO THE LOFT"), .assertValue("requestStep", 1...1),
+                         .forbid("THANK YOU", 0.5),
+                         .wait(4.0), .assertValue("spinnerSpinning", 0...0),   // the first kettle's spinner has stopped
+                         .markScore, .shot("kettle"), .expect("THANK YOU!"),
+                         // kettle 1,500 + request 5,000, plus the kettle lane's own spinner (20 a spin): the 1,400 pt/s
+                         // cannon ball spins it ~17 turns/s, ~11 spins before the kettle catches it (≤ 300 allowed)
+                         .assertScoreRange(6_500...6_800),
+                         .assertMultiplier(4),
+                         // Book: the fire screen, then a loop (in the Rush the 3rd request started: ×2).
+                         .act("reqBook"), .shot("leftLoop"), .expect("event:leftLoop"),
+                         .assertValue("requestStep", 0...0),          // a loop first is out of order
+                         .act("reqBook")] + bank + [
+                         .assertValue("requestStep", 1...1),
+                         .wait(5.5),                                 // no loop combo on the request's loop
+                         .markScore, .shot("leftLoop"), .expect("THANK YOU!"),
+                         .assertScoreRange(10_500...10_500),         // loop 500 + request 5,000 × 2 (Rush)
+                         .assertMultiplier(5), .assertValue("tips", 4...4),
+                         // The cap: a 5th request leaves it at 5X.
+                         .act("reqFavor"), .markScore, .shot("mail"), .expect("THANK YOU!"),
+                         .assertScoreRange(12_000...12_000),         // mail 2,000 + request 5,000 × 2 (Rush)
+                         .assertMultiplier(5), .assertValue("requestsTonight", 5...5),
+                         // The drain: bonus (5 regulars × 3,000 + 2 loops × 500) × 5X, then back to 1X.
+                         .assertValue("ballRegulars", 5...5), .assertValue("ballLoops", 2...2),
+                         .assertValue("ballFinds", 0...0),
+                         .act("noRequests"), .wait(1.0), .assertValue("rushSaveLeft", 0...0),
+                         .markScore, .drain, .expect("BONUS 16,000 × 5 = 80,000"),
+                         .assertScoreRange(80_000...80_000),
+                         .assertMultiplier(1), .assertValue("ballsLeft", 2...2)],
+            // LMP-MB-01 (and the Rush's ball save, LMP-SAV-01): two requests are no Rush; the third starts it — a 2nd
+            // ball, rushesTonight 1, requests ×2; a drain inside its 10 s save comes back without costing a ball; once
+            // the save has run out (real time) a drain back to one ball ends the Rush and costs the ball.
+            "rushAndFestival": [
+                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"),
+                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"), .forbid("EVENING RUSH", 1.5),
+                         .assertValue("rushesTonight", 0...0), .assertBalls(1...1),
+                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"), .expect("THE EVENING RUSH"),
+                         .assertValue("rushesTonight", 1...1), .assertValue("rushActive", 1...1),
+                         .assertBalls(2...2), .assertFlag("multiball", true),
+                         .wait(0.5), .assertValue("rushSaveLeft", 8...10),
+                         .drain, .expect("SAVED · BALL BACK IN"), .assertValue("ballsLeft", 3...3),
+                         .assertBalls(2...2), .assertValue("rushActive", 1...1),
+                         .act("reqFavor"), .markScore, .shot("mail"), .expect("THANK YOU!"),
+                         .assertScoreRange(12_000...12_000),         // mail 2,000 + request 5,000 × 2
+                         .act("noRequests"),
+                         .forbid("THE RUSH IS OVER", 8.0), .assertValue("rushSaveLeft", 0...0),
+                         .drain, .expect("THE RUSH IS OVER"), .assertValue("rushActive", 0...0),
+                         .assertValue("ballsLeft", 2...2),
+                         // LMP-WIZ-01: the season's 9th regular lights Festival Night; it waits for the fireplace.
+                         .wait(3.0), .act("seasonGoalLess1"), .assertValue("seasonRequests", 8...8),
+                         .assertValue("festivalLit", 0...0),
+                         .act("reqFavor"), .shot("mail"), .expect("FESTIVAL NIGHT IS LIT"),
+                         .assertValue("festivalLit", 1...1), .assertValue("festivalTonight", 0...0),
+                         .act("noRequests")] + bank + [
+                         .forbid("WHOLE VILLAGE", 1.0),
+                         .shot("fireplace"), .expect("THE WHOLE VILLAGE IS HERE"),
+                         .assertValue("festivalTonight", 1...1), .assertValue("festivalActive", 1...1),
+                         .assertValue("festivalLit", 0...0), .assertBalls(3...3),
+                         .shot("ramp"), .expect("UP TO THE LOFT"),     // parks the festival balls
+                         .markScore, .shot("ramp"), .expect("UP TO THE LOFT"),
+                         .assertScoreRange(26_000...26_000)],        // ramp 1,000 + festival shot 25,000
+            // LMP-SAV-02: with the armchair the 2X survives the drain (bonus 3,000 × 2 paid) and builds on the next ball.
             "armchair": [.act("equipArmchair"), .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"),
-                         .assertMultiplier(2), .drain, .wait(1.0), .assertMultiplier(2)],
-            "plungeAndCat": [.plunge(1.0), .expect("LUCKY EVENING"), .assertFlag("lucky", true),
-                             .wait(1.0), .shot("cat"), .expect("event:cat")],
-            "savesAndTilt": [.wait(0.4), .act("equipClock"), .plunge(0.6), .wait(0.4), .drain, .expect("SAVED"),
-                             .wait(1.2), .shot("leftLoop"),
-                             .nudge(.left), .nudge(.right), .nudge(.up),
-                             .expect("TILT"), .assertFlag("tilted", true)],
+                         .assertMultiplier(2), .act("noRequests"),
+                         .markScore, .drain, .expect("ARMCHAIR KEEPS 2X"),
+                         .assertScoreRange(6_000...6_000),           // bonus: 1 regular 3,000 × 2
+                         .assertMultiplier(2), .assertValue("ballsLeft", 2...2),
+                         .wait(3.0), .assertMultiplier(2),
+                         .act("reqFavor"), .shot("mail"), .expect("THANK YOU!"), .assertMultiplier(3)],
+            // LMP-SKL-01 (+ Chat by the full plunge, LMP-MOD-04): a weak plunge is no skill shot; a full plunge drops
+            // into the loft (2,500), lights the Lucky Evening and it lasts the evening (across the drain).
+            // LMP-MOD-05: the cat's perch perks (kettle ×2, window seat's extra find) and waking her from a nap: 500
+            // and a gift or a book (ballFinds).
+            "plungeAndCat": [.plunge(0.6), .forbid("FULL PLUNGE", 2.0), .assertFlag("lucky", false),
+                             .drain, .wait(3.0), .assertValue("ballsLeft", 2...2),
+                             .act("reqChat"), .markScore, .plunge(1.0), .expect("FULL PLUNGE · THE LOFT"),
+                             .expect("LUCKY EVENING"), .expect("THANK YOU!"),
+                             .assertScoreRange(7_500...7_500),       // full plunge 2,500 + request 5,000
+                             .assertFlag("lucky", true), .act("noRequests"),
+                             .drain, .wait(3.0), .assertValue("ballsLeft", 1...1), .assertFlag("lucky", true),
+                             // the cat's perks
+                             .act("catKettle"), .wait(1.0),
+                             .markScore, .shot("kettle"), .expect("KETTLE × 2 · THE CAT'S BASKET"),
+                             .assertScoreRange(3_000...3_300),       // kettle 1,500 × 2 (+ its lane's spinner, ≤ 300)
+                             .act("catWindowSeat"), .wait(4.0), .assertValue("spinnerSpinning", 0...0),
+                             .markScore, .shot("windowSeat"), .expect("THE CAT FOUND ONE TOO"),
+                             .assertScoreRange(5_000...5_000), .assertValue("loftFindsTonight", 2...2),
+                             // waking her from a nap (the cat bed: she naps 6–12 s after sitting 4–8 s)
+                             .act("equipCatBed"), .act("catKettle"), .wait(8.6), .assertValue("catNapping", 1...1),
+                             .assertValue("ballFinds", 2...2),
+                             .markScore, .shot("cat"), .expect("MRRP"),
+                             .assertScoreRange(500...500), .assertValue("ballFinds", 3...3),
+                             .assertValue("catNapping", 0...0)],
+            // LMP-SAV-01: the clock's 8 s save — a drain inside it comes back (ballsLeft kept), once per ball; a drain
+            // after it has run out (real time) costs the ball.
+            "saves": [.act("equipClock"),
+                      .plunge(0.6), .wait(1.0), .assertFlag("ballSave", true),
+                      .drain, .expect("GRANDFATHER CLOCK · BALL SAVED"), .assertValue("ballsLeft", 3...3),
+                      .assertBalls(1...1), .wait(1.5),
+                      .drain, .forbid("BALL SAVED", 1.5), .assertValue("ballsLeft", 2...2),
+                      .wait(1.5), .plunge(0.6), .wait(6.6), .assertFlag("ballSave", true),
+                      .wait(1.6), .assertFlag("ballSave", false),
+                      .drain, .forbid("BALL SAVED", 1.5), .assertValue("ballsLeft", 1...1)],
+            // LMP-NEG-01: three nudges tilt and the flippers drop; the tilted drain isn't saved (inside the clock's
+            // save) and pays no end-of-ball bonus (a loop's 500 is waiting); the next ball has its flippers back.
+            "tilt": [.act("equipClock"),
+                     .plunge(0.6), .wait(1.0), .assertFlag("ballSave", true),
+                     .shot("leftLoop"), .expect("event:leftLoop"), .assertValue("ballLoops", 1...1),
+                     .assertValue("flippersUp", 2...2),
+                     .nudge(.left), .nudge(.right), .nudge(.up),
+                     .expect("TILT"), .assertFlag("tilted", true), .assertValue("flippersUp", 0...0),
+                     .markScore, .drain, .forbid("BALL SAVED", 1.5), .forbid("BONUS", 0.5),
+                     .assertScoreRange(0...0), .assertValue("ballsLeft", 2...2),
+                     .wait(3.0), .assertFlag("tilted", false), .assertValue("flippersUp", 2...2)],
         ]
     }()
 
     func debugStartRulesLab(_ script: String) {
         isAttractMode = false
+        rulesLabFreshTable()
         guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
         rulesLab = lab
     }
@@ -3047,7 +3189,65 @@ extension LmpTableScene: RulesLabHost {
         }
     }
     func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
-    func rulesLabResetForNextScript() { newGame() }
+    func rulesLabResetForNextScript() { rulesLabFreshTable() }
+
+    /// Each script's evening: a fresh sandboxed shop (nothing owned or placed, spring evening 1, no season progress, and
+    /// nothing written to the real save), then the cat put on her shelf and kept there, and no regular coming in on
+    /// their own (the scripts set requests up with the req* acts). Setup only: the rules themselves run as in play.
+    private func rulesLabFreshTable() {
+        LmpShop.shared.endSandbox()
+        LmpShop.shared.beginSandbox()
+        LmpShop.shared.setSandboxCozy([])
+        newGame()
+        cat.move(to: .shelf, animated: false)
+        game.catPerch = .shelf
+        catRoamAt = .infinity
+        rulesLabNoRequests()
+    }
+
+    private func rulesLabNoRequests() {
+        request = nil
+        nextRequestAt = nil
+        game.status = nil
+    }
+
+    private func rulesLabCatTo(_ perch: LmpPerch) {
+        cat.move(to: perch, animated: false)
+        game.catPerch = perch
+        catRoamAt = .infinity
+    }
+
+    func rulesLabValue(_ key: String) -> Int? {
+        func seconds(_ until: TimeInterval) -> Int {
+            until.isFinite ? max(0, Int((until - gameTime).rounded(.up))) : 999
+        }
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "bonusX": return game.bonusX
+        case "requestsTonight": return game.requestsTonight
+        case "requestStep": return request.map { $0.stepIndex } ?? -1
+        case "rushesTonight": return game.rushesTonight
+        case "rushActive": return rushActive ? 1 : 0
+        case "rushSaveLeft": return rushActive ? seconds(rushSaveUntil) : 0
+        case "ballSaveLeft": return seconds(ballSaveUntil)
+        case "festivalLit": return festivalLit ? 1 : 0
+        case "festivalActive": return festivalActive ? 1 : 0
+        case "festivalTonight": return game.festivalTonight == nil ? 0 : 1
+        case "seasonRequests": return LmpShop.shared.seasonRequests
+        case "tips": return LmpShop.shared.save.tips
+        case "findsTonight": return game.findsTonight
+        case "loftFindsTonight": return game.loftFindsTonight
+        case "ballFinds": return ballFinds
+        case "ballRegulars": return ballRegulars
+        case "ballLoops": return ballLoops
+        case "booksDown": return bookTargets.filter(\.isDown).count
+        case "fireplaceOpen": return bookTargets.allSatisfy(\.isDown) ? 1 : 0
+        case "flippersUp": return [leftFlipper.isPressed, rightFlipper.isPressed].filter { $0 }.count
+        case "catNapping": return cat.mode == .nap ? 1 : 0
+        case "spinnerSpinning": return spinner?.isSpinning == true ? 1 : 0
+        default: return nil
+        }
+    }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
         switch name {
@@ -3077,6 +3277,13 @@ extension LmpTableScene: RulesLabHost {
             let c = LmpTableLayout.windowSeatCenter
             return (CGPoint(x: c.x + 50, y: c.y - 40), CGVector(dx: -800, dy: 640))
         case "cat":
+            let c = cat.position
+            if cat.perch == .kettle {
+                // by the kettle she sits right above its scoop: hit her from the right instead of from below
+                return (CGPoint(x: c.x + 70, y: c.y + 4), CGVector(dx: -1000, dy: 0))
+            }
+            return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 1200))
+        case "catBelow":
             let c = cat.position
             return (CGPoint(x: c.x, y: c.y - 45), CGVector(dx: 0, dy: 1200))
         default: return nil
@@ -3133,10 +3340,21 @@ extension LmpTableScene: RulesLabHost {
             request = LmpRequest(regular: LmpRegulars.all[2], kind: .favor, line: "RulesLab")
         case "reqChat":
             request = LmpRequest(regular: LmpRegulars.all[3], kind: .chat, line: "RulesLab")
-        case "startRush":
-            startRush()
-        case "startFestival":
-            startFestival()
+        case "equipCatBed":
+            cozy.insert(.catBed)
+            cat.napsMore = true
+        case "catKettle":
+            rulesLabCatTo(.kettle)
+        case "catWindowSeat":
+            rulesLabCatTo(.windowSeat)
+        case "noRequests":
+            rulesLabNoRequests()
+        case "seasonGoalLess1":
+            // Setup for Festival Night: the season's regulars so far, one short of its goal (sandboxed shop only).
+            guard LmpShop.shared.isSandboxed else { break }
+            while LmpShop.shared.seasonRequests < LmpSeason.festivalGoal - 1 {
+                LmpShop.shared.finishRequest(for: LmpRegulars.all[4])
+            }
         default:
             print("RULES unknown act \(action)")
         }

@@ -24,6 +24,7 @@ enum RulesStep {
     case assertMultiplier(Int)          // verify host.rulesLabMultiplier == expected
     case assertBalls(ClosedRange<Int>)  // verify active ball count is within range (allows brief multiball spawn)
     case assertFlag(String, Bool)       // verify host.rulesLabFlags.contains(flag) == expected
+    case assertValue(String, ClosedRange<Int>) // verify host.rulesLabValue(key) (ballsLeft, timers, counters…) is in range
     case assert(String, () -> Bool)     // custom state assertion with a readable label
 }
 
@@ -33,6 +34,8 @@ protocol RulesLabHost: AnyObject {
     var rulesLabScore: Int { get }
     var rulesLabMultiplier: Int { get }
     var rulesLabFlags: Set<String> { get }
+    /// Named table state for `.assertValue` (ballsLeft, a mode's seconds left, counters…); nil = unknown key.
+    func rulesLabValue(_ key: String) -> Int?
     var rulesLabTableName: String { get }
     var rulesLabBallRadius: CGFloat { get }
     var rulesLabFlippers: [PlayRobotFlipper] { get }
@@ -57,6 +60,7 @@ extension RulesLabHost {
     var rulesLabScore: Int { 0 }
     var rulesLabMultiplier: Int { 1 }
     var rulesLabFlags: Set<String> { [] }
+    func rulesLabValue(_ key: String) -> Int? { nil }
     var rulesLabTableName: String { "Table" }
     var rulesLabBallRadius: CGFloat { 15 }
     var rulesLabFlippers: [PlayRobotFlipper] { [] }
@@ -351,6 +355,21 @@ final class RulesLab {
                 if now - expectStart! > 1.0 {
                     let active = host.rulesLabFlags.sorted().joined(separator: ", ")
                     recordFail("\(tag): flag \(flag) was \(actual), expected \(expected) (flags: [\(active)])", now: now)
+                    expectStart = nil
+                    index += 1
+                }
+            }
+        case .assertValue(let key, let range):
+            if let value = host.rulesLabValue(key), range.contains(value) {
+                print("RULES PASS \(tag): \(key) \(value) in \(range.lowerBound)...\(range.upperBound)")
+                scriptPass += 1; totalPass += 1
+                expectStart = nil
+                index += 1
+            } else {
+                if expectStart == nil { expectStart = now }
+                if now - expectStart! > 1.0 {
+                    let shown = host.rulesLabValue(key).map(String.init) ?? "nil (unknown key)"
+                    recordFail("\(tag): \(key) \(shown) not in \(range.lowerBound)...\(range.upperBound)", now: now)
                     expectStart = nil
                     index += 1
                 }

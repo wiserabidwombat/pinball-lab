@@ -79,7 +79,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .grandTour:
             return "Orbit grown up: count down to liftoff and fly a rocket tour of the planets, a timed mode at every stop, then slingshot round the Sun."
         case .chomp:
-            return "A shark with an ego terrorizes Calamity Island, and the mayor won't close the beach. A summer-movie spoof, being built now."
+            return "A shark with an ego terrorizes Calamity Island, and the mayor won't close the beach. A summer-movie spoof on a real table's rules."
         case .neon:
             return "A program breaks into a neon grid of one-screen tables. Solve each sector's lock to move through the maze to the Core. Being built now."
         case .quest:
@@ -104,7 +104,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .monsoon: return ["Color as progress", "Habitrails", "Captive ball", "Dust devil", "Watercolor"]
         case .lamplight: return ["Cozy", "Collections", "The loft", "A cat", "Seasons"]
         case .grandTour: return ["Liftoff", "Planet window", "Timed tour", "Parallax ramps", "Pluto"]
-        case .chomp: return ["Four flippers", "Up-posts", "Action button", "In progress"]
+        case .chomp: return ["Four flippers", "Roaming fin", "Shark in the boat", "Rules Lab", "Action button"]
         case .neon: return ["A maze of tables", "One-screen cells", "In progress"]
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
@@ -141,7 +141,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .monsoon: return "mon_lab_thumb"       // the finished table, half pencil, half watercolor (tools/mon_lab_thumb_table.py)
         case .lamplight: return "lmp_lab_thumb"     // the shop on a festival evening (tools/lmp_howto.py)
         case .grandTour: return "tour_lab_thumb"    // T6 M10 r4: the table mid-tour (Jupiter Storm), a posed TOP capture
-        case .chomp: return nil                     // grey box until the art milestone
+        case .chomp: return "chomp_lab_thumb"       // T7 M9 v5: the postcard table, Kevin up in the boat (a Rules Lab capture)
         case .neon: return nil                      // grey box until the art milestone
         case .quest: return nil                     // grey box until the art milestone
         case .alive: return nil                     // grey box until the art milestone

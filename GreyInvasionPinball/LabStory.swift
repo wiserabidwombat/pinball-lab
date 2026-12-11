@@ -161,16 +161,16 @@ extension LabTable {
                 LabStat(label: "Art", value: "Coming later: glowing neon outlines over a dark grid"),
             ]
         case .chomp:
-            // T7 M1: a grey box so far.
+            // T7 M9 v5: art, sound and rules done.
             return [
-                LabStat(label: "Table size", value: "600 × 1300 points, with a boat deck upstairs to come"),
+                LabStat(label: "Table size", value: "600 × 1360 points; the boat deck upstairs is saved for an update"),
                 LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
-                LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
+                LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones; its shapes are painted into pictures as it loads"),
                 LabStat(label: "Goal", value: "Save the tourists, hunt four rival sharks, then get Kevin to say cheese"),
-                LabStat(label: "Art", value: "Coming later: a sunny beach-postcard look"),
-                LabStat(label: "Sounds", value: "Monsoon's for now; its own come later"),
-                LabStat(label: "Code", value: "Milestone 1 of 11"),
-                LabStat(label: "Testing", value: "Shot Lab and Play Lab once the shots are in"),
+                LabStat(label: "Art", value: "A flat beach postcard drawn in code: sand to deep water, a rowboat, lifeguard towers, Kevin"),
+                LabStat(label: "Sounds", value: "Real pinball machines for the parts; steel drums, ukulele, gulls and surf made in code"),
+                LabStat(label: "Code", value: "About 13,000 lines in 40 files"),
+                LabStat(label: "Testing", value: "Shot Lab, Play Lab, and a Rules Lab that checks all 453 branches of the rules"),
             ]
         }
     }
@@ -275,6 +275,9 @@ extension LabTable {
                 LabNote(title: "Up-posts", detail: "Posts pop up in the inlanes to hold the ball while a mode starts."),
                 LabNote(title: "An action button", detail: "Press it just before a ball drains down the left outlane and the inner tube saves it."),
                 LabNote(title: "A one-way gate", detail: "The right outlane has a post and a gate that can turn a draining ball back into the inlane."),
+                LabNote(title: "A fin that roams", detail: "Kevin's fin is a drop target that slides back and forth along a curved slot in the water."),
+                LabNote(title: "A shark in the boat", detail: "Kevin rises up through the rowboat whenever the boat is the shot to make, and wobbles when you hit it."),
+                LabNote(title: "Every rule tested", detail: "A Rules Lab robot fires the exact shots each rule needs and checks what happens, branch by branch."),
             ]
         }
     }
@@ -357,6 +360,9 @@ extension LabTable {
         case .chomp:
             return [
                 LabNote(title: "Borrow the rules, make the rest", detail: "A parody keeps a classic table's rules and layout and changes everything you see and hear."),
+                LabNote(title: "Test every branch", detail: "Scripted shots at each rule found bugs no playtest hit, like a shack award that collected on the very ramp that lit it."),
+                LabNote(title: "Light the art for the phone", detail: "Dark lamp arrows vanished on the new deep water, so every insert got a cream disc under it."),
+                LabNote(title: "Save the deck for later", detail: "An upper deck would have reopened a locked layout. The classic table's rules already make a full game, so the deck waits for an update."),
             ]
         }
     }
@@ -587,6 +593,13 @@ struct LabCreditsView: View {
                     credit("Pinball Machines (flippers, bumpers, slings, targets, holes, plunger, ball roll)",
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                     credit("Liftoff, lasers, radio chatter and the synth bed", "Synthesized for this table", "Original")
+                }
+                Section("Table 07 · CHOMP!") {
+                    credit("Playfield, rowboat, lifeguard towers, signs and Kevin", "Drawn in code for this table", "Original")
+                    credit("Shrikhand and Nunito (lettering printed in the table art)", "Google Fonts", "SIL Open Font License 1.1")
+                    credit("Pinball Machines (flippers, bumper, slings, targets, rollovers, spinner, plunger, knocker, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                    credit("Steel drums, ukulele, whistles, gulls, surf and Biscuit's bark", "Synthesized for this table", "Original")
                 }
                 Section("Table 12 · Kaiju Protocol") {
                     credit("First Gemini-built table", "Designed, coded, and verified with Gemini for Pinball Lab", "Original")

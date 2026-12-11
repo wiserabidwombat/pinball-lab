@@ -62,3 +62,16 @@ Pinball Lab by Aaron Tilley, built with Claude, in Swift, SwiftUI and SpriteKit.
 | The ball (dark polished steel) | Tour/tour_ball.png | Rendered in Blender for this table (tools/tour_bake_ball.py) | Original, no license needed |
 | Space sounds: liftoff, Mission Control chatter, stop stingers, visited / lost, jackpots, ramp, orbit, lanes, ball save, drain (tour_sfx_*.wav) and the background bed (tour_bed_*.wav) | Tour/tour_sfx_*.wav, Tour/tour_bed_*.wav | Synthesized for this table (tools/tour_make_sfx.py: FM lasers, ring modulation, filtered noise) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
+## Table 07 · CHOMP! The Terror of Calamity Island
+
+A summer-shark-movie parody on a classic table's rules and layout, renamed; no film names, quotes, music or art are used.
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Playfield floor (sand to deep water, boardwalk, rowboat, lifeguard towers, inserts, Snack Shack and Salty's signs, CHOMP! wordmark) | Assets.xcassets/ChompArt/chomp_floor | Drawn in code for this table (tools/chomp_art_floor.py) | Original, no license needed |
+| Kevin (the shark in the boat) | Assets.xcassets/ChompArt/chomp_kevin | Drawn in code for this table (tools/chomp_art_kevin.py) | Original, no license needed |
+| Card picture | Assets.xcassets/ChompArt/chomp_lab_thumb | A Simulator capture of the table | Original, no license needed |
+| Shrikhand and Nunito fonts (lettering printed in the floor art; the font files aren't bundled) | tools/fonts/ | Google Fonts (github.com/google/fonts, ofl/shrikhand, ofl/nunito) | SIL Open Font License 1.1 |
+| Beach sounds: steel drums, ukulele, marimba, whistles, gulls, splashes, the wave whoosh, Biscuit's bark, jackpots and fanfares (chomp_sfx_*.wav) and the surf bed (chomp_bed_*.wav) | ChompSounds/ | Synthesized for this table (tools/chomp_make_sfx.py, chomp_make_bed.py) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |

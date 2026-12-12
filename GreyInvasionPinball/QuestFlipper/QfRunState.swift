@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 
 /// One run's state, handed to a region table when a visit starts and handed back (HP, gold, loot) when it ends.
-struct QfRunState {
+struct QfRunState: Codable {      // T9 M5 v1: Codable (the run map saves it)
     var className: String
     var maxHP: Int
     var hp: Int

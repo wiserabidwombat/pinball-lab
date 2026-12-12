@@ -270,7 +270,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M4 v1"
+    static let buildTagText = "T9 M5 v1"
     /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
     var poseTopDown = false
 
@@ -1286,7 +1286,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         }
     }
 
-    func newGame() {
+    /// T9 M5 v1: a visit from the run map starts with the run's HP, gold and gear; otherwise a fresh Knight.
+    func newGame(run: QfRunState = .knight) {
         #if DEBUG
         if shotLab != nil { physicsWorld.speed = 1 }
         shotLab = nil                                          // a new game stops the Shot Lab
@@ -1309,7 +1310,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         endWitch()
         graveDownUntil = 0
         raiseBark()
-        game.reset()
+        game.reset(run: run)
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-questWitch") {     // test her fight without the Treant
             for i in bark.indices { bark[i].hitPending = true }

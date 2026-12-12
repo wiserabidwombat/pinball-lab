@@ -6,7 +6,7 @@ import SpriteKit
 import Foundation
 
 struct QfTableView: View {
-    private enum Screen { case menu, playing }
+    private enum Screen { case menu, playing, map }     // T9 M5 v1: the run map
 
     @State private var game: QfGameState
     @State private var settings: GameSettings
@@ -14,6 +14,9 @@ struct QfTableView: View {
     @State private var screen: Screen = .menu
     @State private var isPaused = false
     @State private var showHowTo = false         // T9 M4 v1: How to Play (menu and pause)
+    @State private var runMap = QfRunMap()        // T9 M5 v1: the run (saved between launches)
+    /// This visit was entered from the run map: it ends back on the map with the run's HP and gold.
+    @State private var inRun = false
     @Environment(\.scenePhase) private var scenePhase
 
     /// Lantern amber, the table's accent (lantern light is the forest's only warm colour).
@@ -50,6 +53,8 @@ struct QfTableView: View {
             switch screen {
             case .menu:
                 menuOverlay
+            case .map:
+                QfRunMapView(map: runMap, onEnterForest: enterForest, onExit: { screen = .menu })
             case .playing where isPaused:
                 pauseOverlay
             case .playing where game.isGameOver:
@@ -74,6 +79,7 @@ struct QfTableView: View {
             #if DEBUG
             // T9 M4 v1: `-questHowTo` opens How to Play over the menu; `-questPose <goal>` poses the table for its picture.
             if ProcessInfo.processInfo.arguments.contains("-questHowTo") { showHowTo = true }
+            if ProcessInfo.processInfo.arguments.contains("-questMap") { openMap() }   // T9 M5 v1: open the run map at launch
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-questPose"), i + 1 < args.count {
                 let pose = args[i + 1]
@@ -103,7 +109,7 @@ struct QfTableView: View {
             }
             // T9 M3 v4: `-playlab quest` (tools/playlab_run.sh quest) starts the Play Lab; the app quits when done.
             if PlayLab.launchTable == "quest" && !ProcessInfo.processInfo.arguments.contains("-questRampProbe")
-                && !Self.cleanShot {                           // T9 M4 v1: `-playlab quest -questPose <goal>` only opens the table
+                && !Self.cleanShot && !ProcessInfo.processInfo.arguments.contains("-questMap") {                           // T9 M4 v1: `-playlab quest -questPose <goal>` only opens the table
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
@@ -134,9 +140,40 @@ struct QfTableView: View {
     // MARK: - Actions
 
     private func startGame() {
+        inRun = false
         scene.newGame()
         screen = .playing
         setPaused(false)
+    }
+
+    /// T9 M5 v1: the Haunted Forest from the run map, with the run's HP, gold and gear.
+    private func enterForest() {
+        inRun = true
+        scene.newGame(run: runMap.run)
+        screen = .playing
+        setPaused(false)
+    }
+
+    private func openMap() {
+        if !runMap.isActive { runMap.newRun() }
+        screen = .map
+        isPaused = false
+        scene.isGamePaused = false
+        scene.isAttractMode = true
+    }
+
+    /// The visit is over: hand the run back to the map.
+    private func backToMap() {
+        runMap.visitEnded(run: game.run, escaped: game.leftForest)
+        inRun = false
+        openMap()
+    }
+
+    /// Fled from the pause card: keep this HP, lose this visit's gold.
+    private func fleeToMap() {
+        runMap.visitAbandoned(hp: game.hp)
+        inRun = false
+        openMap()
     }
 
     private func goToMenu() {
@@ -151,8 +188,10 @@ struct QfTableView: View {
         switch screen {
         case .menu:
             startGame()
+        case .map:
+            break
         case .playing:
-            if isPaused { setPaused(false) } else if game.isGameOver { startGame() }
+            if isPaused { setPaused(false) } else if game.isGameOver { if inRun { backToMap() } else { startGame() } }
         }
     }
 
@@ -311,6 +350,8 @@ struct QfTableView: View {
                 Spacer()
 
                 overlayButton("Play", prominent: true, action: startGame)
+                overlayButton(runMap.isActive && !runMap.isOver ? "Journey · Day \(runMap.day)" : "New Journey",
+                              action: openMap)                                // T9 M5 v1: the run map
                 overlayButton("How to Play") { showHowTo = true }       // T9 M4 v1
 
                 Text("Touch left or right to flip · pull down to launch · drains cost HP")
@@ -355,8 +396,12 @@ struct QfTableView: View {
                 settings.cameraMode = settings.cameraMode.next
             }
             overlayButton("How to Play") { showHowTo = true }           // T9 M4 v1
-            overlayButton("Restart", action: startGame)
-            overlayButton("Menu", action: goToMenu)
+            if inRun {                                                   // T9 M5 v1
+                overlayButton("Flee to the Map", action: fleeToMap)
+            } else {
+                overlayButton("Restart", action: startGame)
+                overlayButton("Menu", action: goToMenu)
+            }
         }
     }
 
@@ -383,9 +428,14 @@ struct QfTableView: View {
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.7))
             }
-            overlayButton("Play Again", prominent: true, action: startGame)
-                .padding(.top, 8)
-            overlayButton("Menu", action: goToMenu)
+            if inRun {                                                   // T9 M5 v1
+                overlayButton("Back to the Map", prominent: true, action: backToMap)
+                    .padding(.top, 8)
+            } else {
+                overlayButton("Play Again", prominent: true, action: startGame)
+                    .padding(.top, 8)
+                overlayButton("Menu", action: goToMenu)
+            }
         }
     }
 

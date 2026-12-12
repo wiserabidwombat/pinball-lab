@@ -864,3 +864,11 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - QfTableScene: tag "T9 M4 v1"; DEBUG `debugPose(_:)` + `poseTopDown` — `-playlab quest -questPose <map|bark|trunk|gate|witch|glade|ghosts|scoops>` sets up the goal, prints QFPOSE (camera), pauses; the view hides the HUD and skips the Play Lab for poses.
 - Pictures: tools/qf_pose_shots.sh <sim udid> <goals…> (captures in build/qf_poses/), then tools/qf_howto_goals.py build/qf_poses <out> (gold dashed shots, rings, ~300 KB JPEGs, 900 px). Captured on the "iPhone 18 Pro Max · quest" Simulator (0D7123FA…): Top-Down cam (320, 723.06), scale 1.53778, view 440×956.
 - Simulator build passes; How to Play checked rendering in the Simulator. Next: Aaron's ⌘R, then commit Quest files only.
+
+## Table 09 Quest & Flipper · T9 M5 v1: the run map (2026-12-11, uncommitted, waiting on Aaron's ⌘R)
+- Aaron: "kick off" the run map and shops (design: Notion "Quest & Flipper" — fog of war, a day per move, HP carries between tables, merchants spend gold).
+- New QfRunMap.swift (model, saved in UserDefaults "quest.run"): 5×7 grid, camp at bottom centre, the Haunted Forest in the top 3 rows, one merchant + one rest camp in the middle rows (random per run). Move to a 4-neighbour = +1 day; fog lifts within 1 tile. Rest camp: +15 HP once. Merchant (QfShop, placeholder prices): Healing Potion 15 (+10 HP, repeatable), Bark Shield 40 (armour +1), Lantern Ball 50 (run.lightBall: hits faded ghosts — already in the scene). 0 HP ends the run (New Run on the map).
+- New QfRunMapView.swift: grey-box SF Symbol tiles, HP/gold/gear strip, day counter, the merchant card.
+- QfTableView: menu "Journey · Day N" / "New Journey"; Enter the Forest starts `scene.newGame(run: runMap.run)`; the game-over card in a run says "Back to the Map" (visitEnded hands HP and gold back); pause in a run has "Flee to the Map" (keeps HP, loses this visit's gold) instead of Restart/Menu. Play from the menu is still a one-off Knight visit. DEBUG `-playlab quest -questMap` opens the map.
+- QfTableScene: tag "T9 M5 v1"; `newGame(run:)` (default .knight, so labs are unchanged). QfRunState is Codable.
+- Next ideas: more POIs (shrine, chest, elite, mystery), pixel-art map tiles, Moth charm, the day counter powering the final boss.

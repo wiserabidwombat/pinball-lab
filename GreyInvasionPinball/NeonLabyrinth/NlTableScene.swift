@@ -117,7 +117,7 @@ struct NlColumn {
         }
         column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
                                                             width: neonGridSize, height: neonGridSize)) }
-        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlCoreRoom()] }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlCoreRoom()] }
         return column
     }
 
@@ -131,6 +131,7 @@ struct NlColumn {
                 case .vault: return NlVaultRoom()
                 case .switchyard: return NlSwitchyardRoom()
                 case .well: return NlGravityWellRoom()
+                case .ring: return NlPowerRingRoom()
                 case .core: return NlCoreRoom()
                 }
             }
@@ -144,7 +145,7 @@ struct NlColumn {
         column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
         column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
                                                             width: neonGridSize, height: neonGridSize)) }
-        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlCoreRoom()] }
+        column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlCoreRoom()] }
         return column
     }
 
@@ -383,7 +384,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M8 v1"
+    static let buildTagText = "T8 M8 v3"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {

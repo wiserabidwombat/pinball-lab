@@ -41,6 +41,7 @@ class SplitMix64:
 
 LEFT, TOP, RIGHT = 0, 1, 2
 VAULT_CHANCE_PERCENT = 60
+RING_CHANCE_PERCENT = 50     # T8 M8 v2: where a Corridor goes, a Power Ring this often, else a Data Vault
 WELL_CHANCE_PERCENT = 50     # T8 M8 v1: where no Vault goes, a Gravity Well this often, else a Switchyard
 
 
@@ -147,7 +148,10 @@ def generate(seed, W=3, H=3):
             else:
                 fits = len(o) <= 1
             vault = fits and rng.below(100) < VAULT_CHANCE_PERCENT
-            rooms.append('V' if vault else ('W' if rng.below(100) < WELL_CHANCE_PERCENT else 'S'))
+            if vault:
+                rooms.append('R' if rng.below(100) < RING_CHANCE_PERCENT else 'V')
+            else:
+                rooms.append('W' if rng.below(100) < WELL_CHANCE_PERCENT else 'S')
         return dict(seed=seed, W=W, H=H, horiz=horiz, vert=vert, finish=finish, route=route, rooms=rooms,
                     goal=goal, attempt=attempt, opens={c: opens(c) for c in range(n)})
     raise RuntimeError('no maze for seed %d' % seed)
@@ -159,7 +163,7 @@ def check(m):
     c, came, steps = 0, None, 0
     while c != m['finish'] and steps < 50:
         o = m['opens'][c]
-        if m['rooms'][c] == 'V':
+        if m['rooms'][c] in 'VR':      # T8 M8 v2: a Power Ring takes the same way on as a Vault
             ordered = [e for e in (TOP, RIGHT, LEFT) if e in o]
             e = next((x for x in ordered if x != came), ordered[0] if ordered else None)
         else:

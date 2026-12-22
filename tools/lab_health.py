@@ -485,22 +485,17 @@ def build_once(base_udid, env):
            "-configuration", "Debug", "-sdk", "iphonesimulator", "-destination", f"id={base_udid}",
            "-derivedDataPath", derived,
            "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=", "build"]
+    build_id = subprocess.check_output(["tools/lab_build_id.sh", "describe"], cwd=ROOT, text=True).strip()
     with open(log_path, "w") as lf:
         rc = subprocess.call(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT)
     if rc != 0:
         log(f"Build failed (full log: {derived}/build.log)")
         sys.exit(1)
-    try:
-        sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
-        branch = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT, text=True).strip()
-        porcelain = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True)
-        dirty_files = [os.path.basename(l.split()[-1]) for l in porcelain.splitlines() if l.strip()]
-        dirty = ("dirty: " + ",".join(dirty_files)) if dirty_files else "clean"
-        stamp = time.strftime("%Y-%m-%d %H:%M")
-        with open(os.path.join(ROOT, derived, "build-id.txt"), "w") as bf:
-            bf.write(f"{sha} · {dirty} · {branch} · {stamp}\n")
-    except Exception:
-        pass
+    apps = glob.glob(os.path.join(ROOT, derived, "Build/Products/*iphonesimulator*/*.app"))
+    if not apps:
+        log(f"No .app built under {derived}")
+        sys.exit(1)
+    subprocess.check_call(["tools/lab_build_id.sh", "write", apps[0], build_id], cwd=ROOT)
 
 
 def main():

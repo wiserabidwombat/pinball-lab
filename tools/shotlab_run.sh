@@ -42,6 +42,7 @@ fi
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "▶ Building (Debug, simulator)…"
   mkdir -p "$DERIVED"
+  BUILD_ID=$(tools/lab_build_id.sh describe)
   if ! xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator \
       -destination "id=$UDID" -derivedDataPath "$DERIVED" \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$DERIVED/build.log" 2>&1; then
@@ -53,6 +54,9 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 fi
 APP=$(find "$DERIVED/Build/Products" -name "*.app" -path "*iphonesimulator*" | head -1)
 [ -n "$APP" ] || { echo "No .app built under $DERIVED"; exit 1; }
+# The app carries its own build id, so a playlab_run.sh SKIP_BUILD=1 after this build names the right commit.
+if [ -z "${SKIP_BUILD:-}" ]; then tools/lab_build_id.sh write "$APP" "$BUILD_ID"; fi
+echo "▶ Build id: $(tools/lab_build_id.sh read "$APP")"
 
 echo "▶ Installing $APP"
 xcrun simctl install "$UDID" "$APP"

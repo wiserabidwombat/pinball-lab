@@ -1468,6 +1468,17 @@ struct PlayLabBuild: Codable {
     }
 }
 
+/// Which shot an event makes, for crediting aims and lit shots.
+nonisolated enum PlayAim {
+    /// Events that are the same physical shot as a target but have their own name: event → target. Everything else must
+    /// match the target exactly. A table that adds such an event adds it here.
+    static let sameShot: [String: String] = [
+        "windowSeatRepeat": "windowSeat",     // The Lamplight: the second catch on one loft visit (scores less)
+    ]
+
+    static func shot(for event: String) -> String { sameShot[event] ?? event }
+}
+
 // MARK: - The lab
 
 final class PlayLab {
@@ -1991,23 +2002,19 @@ final class PlayLab {
         if recentShots.count > 12 { recentShots.removeFirst() }
         // Playing with intent: a lit shot was made (by anyone — an aim, a reactive flip, a bounce). The lighting ends;
         // if the shot is still lit next frame that is a new lighting.
-        for (s, since) in litNow where name == s || name == s + "Repeat" {
+        let made = PlayAim.shot(for: name)
+        for (s, since) in litNow where s == made {
             let t = ((now - since) * 10).rounded() / 10
             var v = current?.litGoals[s] ?? [0, 0, 0, 0]
             v[1] += 1; v[2] += t; v[3] += t
             current?.litGoals[s] = v
             litNow[s] = nil
         }
-        // An event named after the target with a suffix ("windowSeatRepeat" for "windowSeat") is the same shot made
-        // in a different state: the aim counts. 2026-12-08: the suffix must start a new word (a capital, a digit, a
-        // mark) — a longer word that merely begins with the target is another shot (Grand Tour's "rocket" was being
-        // credited to aims at "roc": 6,608 rocket events in 160 games).
+        // An aim counts only for its own shot, by exact ID (2026-12-21; it was a prefix match, which until 2026-12-08
+        // credited Grand Tour's "rocket" to aims at "roc"). An event with another name for the same shot is listed in
+        // PlayAim.sameShot.
         pendingAims.removeAll { now > $0.until }
-        if let ai = pendingAims.firstIndex(where: { aim in
-            guard name.hasPrefix(aim.target) else { return false }
-            guard let next = name.dropFirst(aim.target.count).first else { return true }
-            return !next.isLowercase
-        }) {
+        if let ai = pendingAims.firstIndex(where: { $0.target == made }) {
             let aim = pendingAims.remove(at: ai)
             current?.aims[aim.target, default: [0, 0]][1] += 1
             if let ti = tracks.firstIndex(where: { aim.ballId != 0 ? $0.id == aim.ballId : $0.target == aim.target }) {

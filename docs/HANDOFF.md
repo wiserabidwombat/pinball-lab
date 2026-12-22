@@ -872,3 +872,10 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - QfTableView: menu "Journey · Day N" / "New Journey"; Enter the Forest starts `scene.newGame(run: runMap.run)`; the game-over card in a run says "Back to the Map" (visitEnded hands HP and gold back); pause in a run has "Flee to the Map" (keeps HP, loses this visit's gold) instead of Restart/Menu. Play from the menu is still a one-off Knight visit. DEBUG `-playlab quest -questMap` opens the map.
 - QfTableScene: tag "T9 M5 v1"; `newGame(run:)` (default .knight, so labs are unchanged). QfRunState is Codable.
 - Next ideas: more POIs (shrine, chest, elite, mystery), pixel-art map tiles, Moth charm, the day counter powering the final boss.
+
+## Play Lab · lab plan phase 0 (2026-12-21, committed 12-22 on Aaron's OK, not pushed)
+- Files: GreyInvasionPinball/PlayLab.swift, tools/playlab_run.sh, tools/shotlab_run.sh, tools/lab_health.py, new tools/lab_build_id.sh.
+- Aim credit is an exact shot-ID match (`PlayAim`). One mapping: The Lamplight's `windowSeatRepeat` → `windowSeat`. A table that adds a second event name for a target adds it to `PlayAim.sameShot`.
+- Measured on the same games, 24 advanced + 24 expert per table, seed 20261221: accuracy is unchanged against HEAD on all five finished tables (the "rocket" → "roc" credit was already fixed 12-08; the old rule gave Grand Tour's expert 44.8% instead of 44.4%). Without the mapping The Lamplight would read 47/52% instead of 79/89%.
+- Build stamp: the id now sits inside the app (lab-build-id.txt + the code's checksum), written by every lab build and read by playlab_run.sh; an app rebuilt by anything else reads "unstamped build". Checked: shotlab_run.sh build, then playlab_run.sh SKIP_BUILD=1.
+- Found: the same seed does not replay the same games (0 of 240 matched), so 24-game score and completion differences are noise. Running the labs from a git worktree without its own real ShotLab/ folder makes the stall watchdog end a healthy run (Neon, 12-19) and lose the report.

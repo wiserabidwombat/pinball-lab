@@ -48,6 +48,7 @@ fi
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "▶ Building (Debug, simulator)…"
   mkdir -p "$DERIVED"
+  BUILD_ID=$(tools/lab_build_id.sh describe)   # before the build: what is being compiled, not what is there after it
   # No code signing for a simulator build (automatic signing otherwise fails at CodeSign); stop if it fails.
   if ! xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator \
       -destination "id=$UDID" -derivedDataPath "$DERIVED" \
@@ -57,14 +58,13 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   fi
   grep -E "warning:" "$DERIVED/build.log" | grep -v "appintentsmetadataprocessor" | head -10 || true
   echo "▶ Build OK"
-  # Plan 2 round 1: remember what was built, so every report names its commit (and whether the tree was dirty).
-  DIRTY=$(git status --porcelain --untracked-files=no 2>/dev/null | awk '{print $2}' | xargs -n1 basename 2>/dev/null | tr '\n' ',' | sed 's/,$//' || true)
-  if [ -n "$DIRTY" ]; then DIRTY="dirty: $DIRTY"; else DIRTY=clean; fi
-  printf '%s · %s · %s · %s\n' "$(git rev-parse --short HEAD 2>/dev/null || echo nogit)" \
-    "$DIRTY" "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')" \
-    "$(date '+%Y-%m-%d %H:%M')" > "$DERIVED/build-id.txt"
 fi
-BUILD_ID=$(cat "$DERIVED/build-id.txt" 2>/dev/null || echo "unknown build")
+APP=$(find "$DERIVED/Build/Products" -name "*.app" -path "*iphonesimulator*" 2>/dev/null | head -1)
+[ -n "$APP" ] || { echo "No .app built under $DERIVED"; exit 1; }
+# Every report names the commit of the app that played. The id travels inside the app (tools/lab_build_id.sh), so a
+# SKIP_BUILD run can't pick up the id of an older build (2026-12-21: shotlab_run.sh built without writing one).
+if [ -z "${SKIP_BUILD:-}" ]; then tools/lab_build_id.sh write "$APP" "$BUILD_ID"; fi
+BUILD_ID=$(tools/lab_build_id.sh read "$APP")
 if [ -n "${SKIP_BUILD:-}" ]; then
   HEAD_NOW=$(git rev-parse --short HEAD 2>/dev/null || echo nogit)
   case "$BUILD_ID" in "$HEAD_NOW"*) ;; *) BUILD_ID="$BUILD_ID · REUSED (HEAD now $HEAD_NOW)";; esac
@@ -74,9 +74,6 @@ if [ -n "${BUILD_ONLY:-}" ]; then
   echo "▶ Build only — not launching"
   exit 0
 fi
-APP=$(find "$DERIVED/Build/Products" -name "*.app" -path "*iphonesimulator*" | head -1)
-[ -n "$APP" ] || { echo "No .app built under $DERIVED"; exit 1; }
-
 echo "▶ Installing $APP"
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true

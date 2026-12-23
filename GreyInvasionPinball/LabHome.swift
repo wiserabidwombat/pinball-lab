@@ -6,7 +6,7 @@ import Foundation
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
 enum LabTable: String, CaseIterable, Identifiable {
-    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut
+    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut, tableX
 
     var id: String { rawValue }
 
@@ -25,6 +25,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return 11
         case .kaiju: return 12
         case .kaijuCut: return 13
+        case .tableX: return 14
         }
     }
 
@@ -43,6 +44,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return "The Naturalist"
         case .kaiju: return "Kaiju Protocol"
         case .kaijuCut: return "Kaiju Protocol: Claude Cut"
+        case .tableX: return TxCard.title
         }
     }
 
@@ -61,6 +63,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return "Nov 2026 · table eleven"
         case .kaiju: return "Dec 2026 · table twelve · first Gemini-built table"
         case .kaijuCut: return "Dec 2026 · table thirteen · Table 12's brief, built by Claude"
+        case .tableX: return "Dec 2026 · table fourteen · Claude's own table"
         }
     }
 
@@ -92,6 +95,7 @@ enum LabTable: String, CaseIterable, Identifiable {
             return "The first Gemini-built table. Giant monsters stomp a neon-noir harbor skyline — smash skyscrapers, fire the sweeping Railgun, charge the Reactor Magnet, and defend the city."
         case .kaijuCut:
             return "Table 12's design brief, built again by Claude to show what we've learned. The city's skyline shields the monster: smash a tower to open its lane. Being built now."
+        case .tableX: return TxCard.blurb
         }
     }
 
@@ -111,6 +115,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return ["Four habitats", "Catch creatures", "Field journal", "In progress"]
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
         case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
+        case .tableX: return TxCard.firsts
         }
     }
 
@@ -129,6 +134,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return Color(red: 0.56, green: 0.80, blue: 0.46)
         case .kaiju: return Color(red: 1.0, green: 0.30, blue: 0.26)
         case .kaijuCut: return Color(red: 1.0, green: 0.66, blue: 0.20)
+        case .tableX: return Color(red: 1.0, green: 0.80, blue: 0.45)
         }
     }
 
@@ -148,6 +154,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .naturalist: return nil                // grey box until the art milestone
         case .kaiju: return nil                     // grey box until the art milestone
         case .kaijuCut: return nil                  // grey box until the art milestone
+        case .tableX: return TxCard.thumbnail
         }
     }
 
@@ -161,6 +168,7 @@ struct PinballLabRoot: View {
     /// the lab).
     private static var launchTable: LabTable? {
         #if DEBUG
+        if UserDefaults.standard.string(forKey: "tableX") != nil { return .tableX }     // Table 14's own robot and poses
         switch PlayLab.launchTable ?? ShotLab.launchTable {
         case "lamplight": return .lamplight
         case "greyinvasion": return .greyInvasion
@@ -211,6 +219,8 @@ struct PinballLabRoot: View {
                 KaijuTableView(onExit: { playing = nil })
             case .some(.kaijuCut):
                 KcTableView(onExit: { playing = nil })
+            case .some(.tableX):
+                TxTableView(onExit: { playing = nil })
             case .none:
                 LabHomeView { table in playing = table }
             }

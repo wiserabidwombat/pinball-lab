@@ -1266,6 +1266,10 @@ nonisolated struct PlayFingerprint {
 
 /// One robot game.
 nonisolated struct PlayGame: Codable {
+    /// 2026-12-23: the game's place in the run's plan (1 = the first), and whether it had a launch of its own, which is
+    /// what lets tools/lab_replay_game.py play it again without the games before it.
+    var number = 0
+    var ownLaunch = false
     /// 2026-12-22: the game's fingerprint (PlayFingerprint). Equal in two runs = the same game, event for event.
     var events = 0
     var eventHash = ""
@@ -1408,6 +1412,12 @@ struct PlayLabConfig {
     /// Round 12: no robot — the lab only watches while YOU play (drains, shots, objectives, catches), and the game is
     /// labelled "you" in the report, so tools/playlab_calibrate.py can say which robot you play like.
     var recording = false
+    /// 2026-12-23: play only this game of the plan (1 = the first), as the first and only game of the launch, so that it
+    /// starts from the same state whether or not the games before it were played (`-playlab-only <n>`). tools/playlab_run.sh
+    /// plays a replayable run this way, one launch per game, and tools/lab_replay_game.py plays one of its games again.
+    var only: Int?
+    /// `-playlab-into <file on the Mac>`: the report to add this launch's game to (made if it isn't there).
+    var into: URL?
     /// Plan 2 round 20, "Watch the robots": real speed, the table's sound and camera, nothing saved.
     var watch = false
 
@@ -1484,6 +1494,8 @@ struct PlayLabConfig {
             c.explicitCap = true
             c.maxCapturesPerGame = 0
         }
+        if let n = d.string(forKey: "playlab-only").flatMap(Int.init), n > 0 { c.only = n }
+        c.into = d.string(forKey: "playlab-into").map { URL(fileURLWithPath: $0) }
         return c
     }
 }
@@ -1502,6 +1514,18 @@ struct PlayLabBuild: Codable {
     var custom: [String: String]? = PlayCustom.recorded
     /// The RNG seed this run used (re-run with `-lab-seed <seed>`).
     var seed: UInt64? = nil
+    /// 2026-12-23: the launch arguments that decide the games (skills, cap, overrides…), for tools/lab_replay_game.py.
+    var arguments: [String]? = PlayLabBuild.gameArguments
+
+    /// All but the ones that say which game to play, where things are written and how it is shown.
+    private static let gameArguments: [String] = {
+        let other: Set = ["-playlab-only", "-playlab-into", "-playlab-build", "-lab-folder", "-lab-trace", "-lab-show", "-lab-from"]
+        var out: [String] = [], skip = false
+        for a in ProcessInfo.processInfo.arguments.dropFirst() {
+            if skip { skip = false } else if other.contains(a) { skip = true } else { out.append(a) }
+        }
+        return out
+    }()
 
     static func current(fromArguments id: String?) -> PlayLabBuild {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -1550,6 +1574,8 @@ final class PlayLab {
 
     /// Whether a game has begun since launch (the headless host waits for it, so a run always starts on the same step).
     private(set) static var hasBegun = false
+    /// Seconds into the game being played (a shown replay fast-forwards on it).
+    private(set) static var gameSeconds: TimeInterval = 0
 
     /// Round 6: set by a view's "Play Lab · quick" button just before it calls the host's debugStartPlayLab(), so the
     /// hosts (which construct the lab with the default config) need no change. Consumed by init.
@@ -1562,6 +1588,8 @@ final class PlayLab {
     private unowned let host: PlayLabHost
     let config: PlayLabConfig
     let plan: [Plan]
+    /// Where this launch stops: the end of the plan, or after its only game.
+    private let end: Int
     private(set) var index = 0
     private(set) var games: [PlayGame] = []
     private(set) var current: PlayGame?
@@ -1583,7 +1611,7 @@ final class PlayLab {
     /// Round 2: the run's stamp (names the JSON and the screenshot folder), the tracks being recorded, the balls seen
     /// last frame (to follow each aimed ball), screenshots asked for by events (taken at the next frame, before the
     /// physics step) and how many were taken this game.
-    private let stamp = ISO8601DateFormatter().string(from: Date())
+    private var stamp = ISO8601DateFormatter().string(from: Date())
     private var tracks: [ActiveTrack] = []
     private var captureQueue: [(reason: String, at: TimeInterval)] = []
     private var capturesThisGame = 0
@@ -1675,27 +1703,43 @@ final class PlayLab {
             }
         }
         self.plan = plan
+        guard let only = config.only else { end = plan.count; return }
+        end = min(only, plan.count)
+        index = min(only - 1, plan.count)
+        if let into = config.into, let data = try? Data(contentsOf: into) {
+            struct Earlier: Decodable { let date: String; let games: [PlayGame] }
+            // A report that can't be read must not be written over with one game.
+            guard let earlier = try? JSONDecoder().decode(Earlier.self, from: data) else {
+                print("LAB: can't read \(into.path)")
+                exit(1)
+            }
+            stamp = earlier.date
+            games = earlier.games
+        }
+        print("LAB: game \(only) of \(plan.count)")
+        if index >= end { exit(1) }
     }
 
-    var isDone: Bool { index >= plan.count }
+    var isDone: Bool { index >= end }
 
     /// Round 20: a watched run plays with the table's sound (the hosts check this where robots play silently).
     var isWatching: Bool { config.watch }
 
     /// The physics speed for the game in progress (1 between games).
-    var physicsSpeed: CGFloat { index < plan.count && !config.nativeSpeed ? plan[index].pass.physicsSpeed : 1 }
+    var physicsSpeed: CGFloat { index < end && !config.nativeSpeed ? plan[index].pass.physicsSpeed : 1 }
 
     var progressText: String {
-        guard index < plan.count else { return "PLAY LAB DONE" }
+        guard index < end else { return "PLAY LAB DONE" }
         let p = plan[index]
         if config.recording { return "RECORDING YOU · \(p.pass.label) · play as you always do" }
+        if LabFast.show { return "REPLAY · \(p.skill.rawValue.uppercased()) · GAME \(index + 1) · \(Int(Self.gameSeconds)) s" }
         if config.watch { return "WATCHING · \(p.skill.rawValue.uppercased()) · \(p.pass.label) · Menu stops it" }
         return "PLAY LAB · \(p.skill.rawValue.uppercased()) · \(p.pass.label) · GAME \(index + 1)/\(plan.count)"
     }
 
     /// Starts the next game: the host sets the table up, the robot for this skill takes the flippers.
     func beginGame(now: TimeInterval) {
-        guard index < plan.count else { return }
+        guard index < end else { return }
         let p = plan[index]
         Self.hasBegun = true
         if !config.recording, !config.watch { LabRandom.beginLabGame(seed: config.seed, index: index) }
@@ -1710,6 +1754,9 @@ final class PlayLab {
                         seed: LabRNG.gameSeed(base: config.seed, index: index))
         current = PlayGame(skill: config.recording ? "you" : p.skill.rawValue, pass: p.pass.rawValue,
                            physicsStepMs: p.pass.stepMs, variant: label)
+        current?.number = index + 1
+        current?.ownLaunch = config.only != nil
+        Self.gameSeconds = 0
         humanCatches = 0
         humanCradle = [:]
         pendingAims.removeAll()
@@ -1785,6 +1832,7 @@ final class PlayLab {
         guard current != nil else { return nil }
         let view = numbered(given)
         lastGameNow = view.now
+        Self.gameSeconds = view.now - gameStart
         trackLit(now: view.now)
         if config.recording {
             // Round 12: only watching. The host gets no command, so the flippers stay with the player.
@@ -1813,14 +1861,14 @@ final class PlayLab {
         // first goal's shots are what the feeder tries to reach.
         let goals = host.playLabGoals
         trackGoal(goals?.first, now: view.now)
-        if let goals, !goals.isEmpty, LabOverrides.on("Lab.goals"), index < plan.count, plan[index].skill.followsGoals {
+        if let goals, !goals.isEmpty, LabOverrides.on("Lab.goals"), index < end, plan[index].skill.followsGoals {
             var wanted: [String] = []
             for s in goals.flatMap(\.shots) + view.wanted where !wanted.contains(s) { wanted.append(s) }
             seen.wanted = wanted
             seen.lit = topGoalShots
         }
         let cmd = robot.step(seen)
-        if index < plan.count { host.playLabAction(view: seen, skill: plan[index].skill, now: view.now) }
+        if index < end { host.playLabAction(view: seen, skill: plan[index].skill, now: view.now) }
         let buttons = (cmd.left ? 1.0 : 0) + (cmd.right ? 2 : 0)
         if buttons != lastButtons { fingerprint.event("flip\(Int(buttons))", at: view.now - gameStart) }
         if cmd.nudge != nil { fingerprint.event("nudge", at: view.now - gameStart) }
@@ -1849,7 +1897,7 @@ final class PlayLab {
         }
         if let target = cmd.aimedAt {
             current?.aims[target, default: [0, 0]][0] += 1
-            if let lit = host.playLabLit, index < plan.count {
+            if let lit = host.playLabLit, index < end {
                 // Playing with intent: was this flip at something the table has lit?
                 let fl = host.playLabFlippers
                 let i = cmd.aimedFrom ?? 0
@@ -2232,7 +2280,7 @@ final class PlayLab {
         index += 1
         // 2026-10-29: write the report after every game (the same file, overwritten), so a run stopped by the
         // runner's time limit keeps every finished game instead of losing them all.
-        if index < plan.count { _ = save() }
+        if index < end { _ = save() }
     }
 
     /// Stops the run (the host puts the table back); saves what was played if asked.
@@ -2240,7 +2288,7 @@ final class PlayLab {
     func stop(saving: Bool) -> String? {
         current = nil
         robot = nil
-        index = plan.count
+        index = end
         LabRandom.endLab()
         host.playLabStop()
         return saving && !games.isEmpty ? save() : nil
@@ -2290,7 +2338,7 @@ final class PlayLab {
                             capBySkill: Dictionary(config.skills.map { ($0.rawValue, config.capSeconds(for: $0)) },
                                                    uniquingKeysWith: { a, _ in a }),
                             objectives: host.playLabObjectives, flippers: flippers, games: games)
-        let name = LabFiles.write(report, prefix: "playlab", table: host.playLabTableName, stamp: stamp)
+        let name = LabFiles.write(report, prefix: "playlab", table: host.playLabTableName, stamp: stamp, to: config.into)
         if config.shareOnSave, name.hasSuffix(".json") {
             let url = LabFiles.folder.appendingPathComponent(name)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { LabFiles.share(url) }
@@ -2301,14 +2349,18 @@ final class PlayLab {
     /// Launched with `-playlab`: quit once the report is saved, so a script running the Simulator can move on.
     static func quitIfLaunchedForLab() {
         guard launchTable != nil else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }
+        // One launch per game: don't add a second to each.
+        let one = UserDefaults.standard.string(forKey: "playlab-only") != nil && !LabFast.show
+        DispatchQueue.main.asyncAfter(deadline: .now() + (one ? 0.05 : 1)) { exit(0) }
     }
 }
 
 /// Where lab reports go: ShotLab/ on the Mac from the Simulator, the app's Documents on a phone.
 enum LabFiles {
     /// ShotLab/ on the Mac from the Simulator, the app's Documents on a phone.
+    /// `-lab-folder <folder on the Mac>` sends them elsewhere (a replayed game's files don't belong among the reports).
     static var folder: URL {
+        if let other = UserDefaults.standard.string(forKey: "lab-folder") { return URL(fileURLWithPath: other) }
         if let hostHome = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] {
             return URL(fileURLWithPath: hostHome).appendingPathComponent("Documents/GreyInvasionPinball/ShotLab")
         }
@@ -2349,15 +2401,15 @@ enum LabFiles {
         }
     }
 
-    static func write<T: Encodable>(_ value: T, prefix: String, table: String, stamp: String) -> String {
+    static func write<T: Encodable>(_ value: T, prefix: String, table: String, stamp: String, to file: URL? = nil) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(value) else { return "couldn't encode" }
-        let folder = Self.folder
-        let name = fileStem(prefix: prefix, table: table, stamp: stamp) + ".json"
+        let folder = file?.deletingLastPathComponent() ?? Self.folder
+        let name = file?.lastPathComponent ?? fileStem(prefix: prefix, table: table, stamp: stamp) + ".json"
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: folder.appendingPathComponent(name))
+            try data.write(to: folder.appendingPathComponent(name), options: .atomic)
             print("LAB: saved \(folder.appendingPathComponent(name).path)")
             return name
         } catch {

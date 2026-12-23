@@ -100,19 +100,18 @@ fi
 # 2026-12-22: with HEADLESS=1 too, the same seed on the same build plays the same games again, step for step
 # (tools/playlab_replay_check.py compares two reports). That needs two things set up outside the app: Swift orders sets and
 # dictionaries differently at every launch unless told not to, and SpriteKit's physics orders its contacts by memory
-# address (tools/lab_fixed_physics.cpp). REPLAY=0 leaves both out.
+# address (tools/lab_fixed_physics.cpp).
+# 2026-12-23: each game of such a run gets a launch of its own, all adding to one report, so any game can be played again
+# without the ones before it (tools/lab_replay_game.py). REPLAY=0 leaves all of this out: one launch, not replayable. The
+# plunge sweep always runs in one launch (its powers carry on from game to game).
+ONE_BY_ONE=
 if [ -n "${SEED:-}" ]; then
   ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
   if [ "${HEADLESS:-0}" = "1" ] && [ "${REPLAY:-1}" != "0" ]; then
-    FIXED="$PWD/$DERIVED/lab_fixed_physics.dylib"; case "$DERIVED" in /*) FIXED="$DERIVED/lab_fixed_physics.dylib";; esac
-    if [ ! -f "$FIXED" ] || [ tools/lab_fixed_physics.cpp -nt "$FIXED" ]; then
-      xcrun --sdk iphonesimulator clang++ -std=c++17 -O2 -dynamiclib -target "$(uname -m)-apple-ios17.0-simulator" \
-        -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" tools/lab_fixed_physics.cpp -o "$FIXED.new"
-      codesign -f -s - "$FIXED.new" 2>/dev/null
-      mv "$FIXED.new" "$FIXED"
-    fi
+    FIXED=$(tools/lab_fixed_physics.sh "$DERIVED")
     export SIMCTL_CHILD_SWIFT_DETERMINISTIC_HASHING=1 SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$FIXED"
-    echo "▶ Replayable: same seed + same build = same games"
+    if [ "${2:-}" != "plunge" ]; then ONE_BY_ONE=1; fi
+    echo "▶ Replayable: same seed + same build = same games${ONE_BY_ONE:+; one game again: tools/lab_replay_game.py <report> <game>}"
   fi
 fi
 # 2026-12-10: EXTRA_ARGS="-tourStartAt saturn" — a table's own launch arguments, passed through as they are.
@@ -143,7 +142,24 @@ BUDGET=$(( 3 * (GAMES * NSK * NPASS * ${CAP:-480} + 600) ))
 IDLE_MIN=${IDLE_MIN:-25}
 echo "▶ Stops if nothing is written for $IDLE_MIN min (hard cap $(( BUDGET / 60 )) min); the report is saved after every game"
 # --console attaches to the app's stdout and returns when it exits; watched from here so it can be cut short.
-( xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" | grep -E "LAB:|PLAY LAB" || true ) &
+OUT="$DERIVED/launch-$TABLE-$DEV_KEY.out"
+: > "$OUT"; rm -f "$OUT.report"
+launch() { xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" "$@" | grep --line-buffered -E "LAB:|PLAY LAB" | tee -a "$OUT" || true; }
+# The report's path, from the app's own "LAB: saved …" line.
+saved() { sed -n 's/^.*LAB: saved \(.*\.json\).*$/\1/p' "$OUT" | tail -1; }
+one_by_one() {
+  local n=1 of=1 into=()
+  while [ "$n" -le "$of" ]; do
+    : > "$OUT"
+    launch -playlab-only "$n" ${into[@]+"${into[@]}"}
+    [ -n "$(saved)" ] || { echo "▶ Game $n left no record — stopping (finished games are in the report)"; break; }
+    saved > "$OUT.report"
+    into=(-playlab-into "$(cat "$OUT.report")")
+    of=$(sed -n 's/^.*LAB: game [0-9]* of \([0-9]*\).*$/\1/p' "$OUT" | tail -1)
+    n=$((n + 1))
+  done
+}
+( if [ -n "$ONE_BY_ONE" ]; then one_by_one; else launch; saved > "$OUT.report"; fi ) &
 WATCH=$!
 T_LAUNCH=$(date +%s)
 STALLED=
@@ -151,7 +167,7 @@ while kill -0 "$WATCH" 2>/dev/null; do
   sleep 20
   ELAPSED=$(( $(date +%s) - T_LAUNCH ))
   IDLE=
-  if [ "$ELAPSED" -gt $(( IDLE_MIN * 60 )) ] && [ -z "$(find ShotLab -newer "$MARKER" -mmin -"$IDLE_MIN" 2>/dev/null | head -1)" ]; then
+  if [ "$ELAPSED" -gt $(( IDLE_MIN * 60 )) ] && [ -z "$(find ShotLab "$OUT" -newer "$MARKER" -mmin -"$IDLE_MIN" 2>/dev/null | head -1)" ]; then
     IDLE=1
   fi
   if [ -n "$IDLE" ] || [ "$ELAPSED" -gt "$BUDGET" ]; then
@@ -188,6 +204,10 @@ def device(f):
     except Exception: return ''
 mine = [f for f in files if device(f) == 'simulator ' + sys.argv[1]]
 print((mine or files or [''])[0])" "$DEVICE" || true)
+# The app says which file it wrote; the search above is for a run that was cut off before it could. (The app always writes
+# to the main checkout's ShotLab/, so a run from a git worktree found nothing.)
+SAVED=$(cat "$OUT.report" 2>/dev/null || true)
+[ -n "$SAVED" ] && [ -f "$SAVED" ] && AFTER=$SAVED
 if [ -n "$AFTER" ]; then
   echo "▶ Report: $AFTER"
   STEM="${AFTER%.json}"

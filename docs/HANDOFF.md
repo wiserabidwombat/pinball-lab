@@ -891,3 +891,12 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - Disk: each booted Simulator uses about 12 GB of memory (Apple's background services), mostly swap. Shut down the ones not in use before a lab run.
 - Seen: Monsoon, a ball can come to rest at (539, 808) until the game times out, with no incident logged. 9 to Alive, one ball stuck at (564, 854).
 - Not covered: runs with a screen, the Shot Lab runner, Neon and 9 to Alive (their random calls are not routed).
+
+## Play Lab · lab plan step 1.4: replay one game (2026-12-23, committed on Aaron's OK, not pushed)
+- What: `python3 tools/lab_replay_game.py <report.json> <game>` plays one game of a report again, without the ones before it, and says whether it is the same game (every event, every ball step). `--show` draws it in the Simulator at real speed, `--from S` fast-forwards to S seconds first. No game number = the list of games. Nothing is written to ShotLab/. (tools/lab_replay.py is the older flight / replay-line viewer, unchanged.)
+- How: a game used to depend on the ones before it (clock, physics memory, the scene's state). A HEADLESS=1 SEED=… run now gives every game its own launch (`-playlab-only n -playlab-into <report>`), all adding to one report. Each game has `number` and `ownLaunch`; the build block has the launch `arguments`. `REPLAY=0`, unseeded and plunge runs are one launch, as before.
+- The same seed therefore plays different games than it did before this change (only the first game of a run is alike).
+- Needs the build that played the report (it warns if the build id differs). Reports from before this, unseeded, plunge or on-screen runs can't be replayed one game at a time.
+- Measured, seed 20261223, 12 games per table: 3 games of each replayed on their own, 2 headless + 1 drawn on screen: 15 of 15 identical (Grey Invasion, Cthulhu, Monsoon, Lamplight, Grand Tour). A run takes about as long as before (Cthulhu 12 games: 61 s both ways; the runner looks every 20 s).
+- playlab_run.sh takes the report's path from the app's own output, so a run from a git worktree finds its report. tools/lab_fixed_physics.sh builds the physics helper for both tools.
+- Seen: Monsoon, game 8 (advanced) of playlab-monsoon-2026-12-23T20-00-00Z-p27160: the ball rests at (48, 668) from 105 s until the 900 s cap, no incident logged. Watch it: `--show --from 95`.

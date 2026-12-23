@@ -36,7 +36,17 @@ nonisolated enum LabFast {
         return false
         #endif
     }()
-    static var isOn: Bool { steps > 0 || headless }
+    /// 2026-12-23, tools/lab_replay_game.py --show (`-lab-show 1`): a lab game drawn on the screen in the same 1/120 s steps as
+    /// headless, at real speed from `showFrom` seconds into the game (`-lab-from <s>`), as fast as it goes until then.
+    static let show: Bool = {
+        #if DEBUG && targetEnvironment(simulator)
+        return UserDefaults.standard.string(forKey: "lab-show") == "1"
+        #else
+        return false
+        #endif
+    }()
+    static let showFrom: Double = show ? UserDefaults.standard.double(forKey: "lab-from") : 0
+    static var isOn: Bool { steps > 0 || headless || show }
 }
 
 /// A table scene that can be drawn by the SKRenderer host: `hostView` is the touch surface when `view` is nil.
@@ -108,6 +118,7 @@ final class SceneHostView: MTKView, MTKViewDelegate {
         isPaused = false
         enableSetNeedsDisplay = false
         isMultipleTouchEnabled = true
+        isUserInteractionEnabled = !LabFast.show           // a tap would flip a flipper and change the replayed game
         let bg = scene.backgroundColor
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
         bg.getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -156,7 +167,12 @@ final class SceneHostView: MTKView, MTKViewDelegate {
         cb.addCompletedHandler { @Sendable [frameInFlight] _ in frameInFlight.signal() }   // runs off the main thread
         fitScene()
         let now = CACurrentMediaTime()
-        if LabFast.isOn {
+        #if DEBUG && targetEnvironment(simulator)
+        if LabFast.show { showSteps(now) }
+        #endif
+        if LabFast.show {
+            // stepped above
+        } else if LabFast.isOn {
             // Lab fast-forward: N updates of exactly 1/120 s per drawn frame, whatever the wall clock says.
             for _ in 0..<LabFast.steps {
                 fastClock += Self.maxStep
@@ -177,6 +193,24 @@ final class SceneHostView: MTKView, MTKViewDelegate {
         cb.present(drawable)
         cb.commit()
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// A shown replay: HeadlessLabView's steps (from the game's first, memory freed after each), as many as the time that
+    /// has passed; before `showFrom`, as many as fit in the frame.
+    private func showSteps(_ now: CFTimeInterval) {
+        guard PlayLab.hasBegun, !skScene.isPaused else { return }
+        let step = {
+            self.fastClock += Self.maxStep
+            autoreleasepool { self.renderer.update(atTime: self.fastClock) }
+        }
+        let deadline = now + 0.05
+        while PlayLab.gameSeconds < LabFast.showFrom {
+            step()
+            if CACurrentMediaTime() >= deadline { return }
+        }
+        for _ in 0..<min(Self.maxUpdatesPerFrame, Int(((now - (lastUpdate ?? now)) / Self.maxStep).rounded())) { step() }
+    }
+    #endif
 
     // MARK: Touches → the scene
 

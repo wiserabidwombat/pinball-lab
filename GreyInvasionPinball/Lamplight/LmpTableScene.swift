@@ -497,9 +497,9 @@ final class LmpTableScene: SKScene, RendererHostedScene {
         if !heldStill { cat.update(dt: dt, now: now) }
         // M6 round 3: now and then she wanders to another perch you own.
         if !isLabRunning, now >= catRoamAt {
-            catRoamAt = now + Double.random(in: LmpTableLayout.catRoamSeconds)
+            catRoamAt = now + Double.random(in: LmpTableLayout.catRoamSeconds, using: &labRandom)
             let others = LmpShop.shared.ownedPerches.filter { $0 != cat.perch }
-            if let next = others.randomElement() {
+            if let next = others.randomElement(using: &labRandom) {
                 cat.move(to: next)
                 game.catPerch = next
                 showBanner("THE CAT MOVES \(next.spot.uppercased())")
@@ -1233,10 +1233,10 @@ final class LmpTableScene: SKScene, RendererHostedScene {
         cat.reset()
         game.reset()
         // M6 round 3: she starts the evening on any perch you own.
-        let start = LmpShop.shared.ownedPerches.randomElement() ?? .shelf
+        let start = LmpShop.shared.ownedPerches.randomElement(using: &labRandom) ?? .shelf
         cat.move(to: start, animated: false)
         game.catPerch = start
-        catRoamAt = gameTime + Double.random(in: LmpTableLayout.catRoamSeconds)
+        catRoamAt = gameTime + Double.random(in: LmpTableLayout.catRoamSeconds, using: &labRandom)
         lamps.stopShow()
         eveningStart = gameTime
         request = nil

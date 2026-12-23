@@ -1291,7 +1291,7 @@ final class TableScene: SKScene, RendererHostedScene {
         if nudge.tilted { nudge.newBall(); updateFlippers() } else { nudge.newBall() }   // round 8: a tilt ends here
         launchedAt = nil
         if !rollovers.isEmpty {
-            setSkillLane(Int.random(in: 0..<rollovers.count))   // skill shot: plunge into the ringed lane
+            setSkillLane(Int.random(in: 0..<rollovers.count, using: &labRandom))   // skill shot: plunge into the ringed lane
         }
         let r = TableLayout.ballRadius
         let ball = Ball(at: CGPoint(x: TableLayout.laneCenterX, y: TableLayout.plungerRestTop + r + 2))

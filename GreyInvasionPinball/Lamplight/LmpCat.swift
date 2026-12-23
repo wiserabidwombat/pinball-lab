@@ -24,7 +24,7 @@ final class LmpCat: SKNode {
     private var swatUntil: TimeInterval = 0
     private var lastSwat: TimeInterval = -10
     private var lastHit: TimeInterval = -10
-    private var rng = SystemRandomNumberGenerator()
+    private var rng = LabRandom()
 
     private let bodyShape: SKShapeNode
     private let head: SKShapeNode

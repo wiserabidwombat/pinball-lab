@@ -97,7 +97,24 @@ fi
 # The custom skill's profile: CUSTOM="base=advanced,sigma=0.013,catch=0.86" … custom (tools/playlab_calibrate.py prints it).
 [ -n "${CUSTOM:-}" ] && ARGS+=(-playlab-custom "$CUSTOM") && echo "▶ Custom skill: $CUSTOM"
 # Deterministic seed: SEED=42 → reproducible robot RNG (recorded in build.seed).
-[ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
+# 2026-12-22: with HEADLESS=1 too, the same seed on the same build plays the same games again, step for step
+# (tools/playlab_replay_check.py compares two reports). That needs two things set up outside the app: Swift orders sets and
+# dictionaries differently at every launch unless told not to, and SpriteKit's physics orders its contacts by memory
+# address (tools/lab_fixed_physics.cpp). REPLAY=0 leaves both out.
+if [ -n "${SEED:-}" ]; then
+  ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
+  if [ "${HEADLESS:-0}" = "1" ] && [ "${REPLAY:-1}" != "0" ]; then
+    FIXED="$PWD/$DERIVED/lab_fixed_physics.dylib"; case "$DERIVED" in /*) FIXED="$DERIVED/lab_fixed_physics.dylib";; esac
+    if [ ! -f "$FIXED" ] || [ tools/lab_fixed_physics.cpp -nt "$FIXED" ]; then
+      xcrun --sdk iphonesimulator clang++ -std=c++17 -O2 -dynamiclib -target "$(uname -m)-apple-ios17.0-simulator" \
+        -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" tools/lab_fixed_physics.cpp -o "$FIXED.new"
+      codesign -f -s - "$FIXED.new" 2>/dev/null
+      mv "$FIXED.new" "$FIXED"
+    fi
+    export SIMCTL_CHILD_SWIFT_DETERMINISTIC_HASHING=1 SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$FIXED"
+    echo "▶ Replayable: same seed + same build = same games"
+  fi
+fi
 # 2026-12-10: EXTRA_ARGS="-tourStartAt saturn" — a table's own launch arguments, passed through as they are.
 [ -n "${EXTRA_ARGS:-}" ] && ARGS+=($EXTRA_ARGS) && echo "▶ Extra launch arguments: $EXTRA_ARGS"
 # Flight recorder: FLIGHT_DRAINS=1 → also dump 5-second 120 Hz micro-replays on drains (incidents always dump).

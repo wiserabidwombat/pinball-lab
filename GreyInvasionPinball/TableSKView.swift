@@ -248,10 +248,16 @@ final class HeadlessLabView: UIView {
 
     private func stepBatch() {
         guard !skScene.isPaused else { return }
+        // A Play Lab run steps from its first game on: the frames before it depended on how fast the app launched.
+        if PlayLab.launchTable != nil, !PlayLab.hasBegun { return }
         let deadline = CACurrentMediaTime() + Self.tickBudgetSeconds
-        for _ in 0..<Self.maxBatchSteps {
+        // Lab.batch: steps per timer tick (testing that a run doesn't depend on how fast the Mac is).
+        for _ in 0..<max(1, Int(LabOverrides.cg("Lab.batch", CGFloat(Self.maxBatchSteps)))) {
             fastClock += Self.fixedStep
-            renderer.update(atTime: fastClock)
+            // Memory is freed after every step, not when the timer tick ends: how many steps fit in a tick depends on the
+            // Mac's load, and a removed ball's body freed later moved the addresses of the bodies made after it, which
+            // changes the physics (tools/lab_fixed_physics.cpp).
+            autoreleasepool { renderer.update(atTime: fastClock) }
             if skScene.isPaused || CACurrentMediaTime() >= deadline { break }
         }
     }

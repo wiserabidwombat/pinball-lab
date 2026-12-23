@@ -2584,7 +2584,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         game.tilted = false                                  // T6 M11 r8: scoring back on
         setSkillLane(nil)                                    // T6 M11 r9: a new ring for every served ball
         if !isAttractMode, starResetAt == nil, !starLanes.isEmpty {
-            var ring = Int.random(in: 0..<starLanes.count)
+            var ring = Int.random(in: 0..<starLanes.count, using: &labRandom)
             #if DEBUG
             if rulesLab != nil { ring = starLanes.count - 1 }   // Rules Lab: on R, where a straight plunge lands
             #endif

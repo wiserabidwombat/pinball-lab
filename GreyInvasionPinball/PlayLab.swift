@@ -269,7 +269,7 @@ struct PlayRobotView {
         let lit: [Bool]
     }
     let now: TimeInterval
-    let balls: [Ball]
+    var balls: [Ball]
     /// The shots the table wants, most wanted first. (var: the lab puts the table's goals in front — step 2.)
     var wanted: [String]
     var lanes: Lanes? = nil
@@ -1215,8 +1215,61 @@ nonisolated struct PlayCapture: Codable {
     let at: Double                  // seconds into the game
 }
 
+/// `-lab-trace <file on the Mac>`: every step's exact ball state and every event as text, to find where two runs with the
+/// same seed part (diff the two files). About 100 MB per hour of table time, so for a game or two.
+nonisolated enum LabTrace {
+    nonisolated(unsafe) private static let file: UnsafeMutablePointer<FILE>? =
+        UserDefaults.standard.string(forKey: "lab-trace").flatMap { fopen($0, "w") }
+    static var isOn: Bool { file != nil }
+    private typealias Count = @convention(c) () -> UInt64
+    private static func helper(_ name: String) -> Count? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: Count.self) }   // RTLD_DEFAULT
+    }
+    nonisolated(unsafe) private static let order = helper("lab_fixed_physics_order"), missed = helper("lab_fixed_physics_missed")
+    /// The order of the physics objects' addresses so far, and what the helper missed (tools/lab_fixed_physics.cpp).
+    static var memory: String { order.map { "\(String($0(), radix: 16)) \(missed?() ?? 0)" } ?? "-" }
+    static func line(_ text: @autoclosure () -> String) {
+        guard let file else { return }
+        fputs(text() + "\n", file)
+    }
+}
+
+/// One robot game as two numbers (FNV-1a), to tell whether a run with the same seed played the same games again
+/// (tools/playlab_replay_check.py): what happened and when (flips, plunges, nudges, shots, objectives, banners, drains,
+/// the final score), and every ball's exact position and speed on every step.
+nonisolated struct PlayFingerprint {
+    private(set) var events = 0
+    private var eventBits: UInt64 = 0xcbf2_9ce4_8422_2325
+    private var stateBits: UInt64 = 0xcbf2_9ce4_8422_2325
+    var eventHash: String { String(eventBits, radix: 16) }
+    var stateHash: String { String(stateBits, radix: 16) }
+
+    mutating func event(_ text: String, at t: Double) {
+        events += 1
+        LabTrace.line("\(t) \(text)")
+        for b in text.utf8 { eventBits = (eventBits ^ UInt64(b)) &* 0x100_0000_01b3 }
+        eventBits = (eventBits ^ UInt64(bitPattern: Int64((t * 1000).rounded()))) &* 0x100_0000_01b3
+    }
+
+    mutating func balls(_ balls: [PlayRobotView.Ball]) {
+        if LabTrace.isOn {
+            LabTrace.line("m \(LabTrace.memory)")
+            LabTrace.line("· " + balls.map { "\($0.id):\($0.position.x),\($0.position.y),\($0.velocity.dx),\($0.velocity.dy)" }.joined(separator: " "))
+        }
+        for b in balls {
+            for v in [b.position.x, b.position.y, b.velocity.dx, b.velocity.dy] {
+                stateBits = (stateBits ^ Double(v).bitPattern) &* 0x100_0000_01b3
+            }
+        }
+    }
+}
+
 /// One robot game.
 nonisolated struct PlayGame: Codable {
+    /// 2026-12-22: the game's fingerprint (PlayFingerprint). Equal in two runs = the same game, event for event.
+    var events = 0
+    var eventHash = ""
+    var stateHash = ""
     var skill: String
     var pass: String                    // "hz120" / "hz60"
     var physicsStepMs: Double
@@ -1495,6 +1548,9 @@ final class PlayLab {
         let variant: Int
     }
 
+    /// Whether a game has begun since launch (the headless host waits for it, so a run always starts on the same step).
+    private(set) static var hasBegun = false
+
     /// Round 6: set by a view's "Play Lab · quick" button just before it calls the host's debugStartPlayLab(), so the
     /// hosts (which construct the lab with the default config) need no change. Consumed by init.
     static var nextRunIsQuick = false
@@ -1552,6 +1608,11 @@ final class PlayLab {
     private var lastReplayAt: TimeInterval = -1
     /// 5-second 120 Hz flight recorder (auto-dumped on every incident, and on drains if `-lab-flight-drains 1`).
     private let flight = FlightRecorder()
+    /// What happened in this game, as one number (`PlayGame.eventHash`), and each ball's own number: the hosts' ball ids
+    /// are memory addresses, different at every launch.
+    private var fingerprint = PlayFingerprint()
+    private var ballNumbers: [Int: Int] = [:]
+    private var lastBallNumber = 0
     private let flightDrains = UserDefaults.standard.bool(forKey: "lab-flight-drains")
     private var flightDumpCount = 0
     private var lastGameNow: TimeInterval = 0
@@ -1636,6 +1697,11 @@ final class PlayLab {
     func beginGame(now: TimeInterval) {
         guard index < plan.count else { return }
         let p = plan[index]
+        Self.hasBegun = true
+        if !config.recording, !config.watch { LabRandom.beginLabGame(seed: config.seed, index: index) }
+        fingerprint = PlayFingerprint()
+        ballNumbers.removeAll()
+        lastBallNumber = 0
         let label = host.playLabStartGame(variant: p.variant)
         robot = config.recording ? nil
             : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius,
@@ -1678,6 +1744,22 @@ final class PlayLab {
         return now - gameStart > cap
     }
 
+    /// The view with the balls numbered 1, 2, 3… in the order they came into the game, instead of by memory address.
+    private func numbered(_ view: PlayRobotView) -> PlayRobotView {
+        var view = view
+        var now: [Int: Int] = [:]
+        for i in view.balls.indices where view.balls[i].id != 0 {
+            let id = view.balls[i].id
+            if ballNumbers[id] == nil { lastBallNumber += 1 }
+            let n = ballNumbers[id] ?? lastBallNumber
+            now[id] = n
+            view.balls[i].id = n
+        }
+        ballNumbers = now
+        fingerprint.balls(view.balls)
+        return view
+    }
+
     /// One frame of play: the robot looks and decides. Returns nil between games.
     /// Round 12: catches made by a human — a lower ball resting at a flipper's cradle (within 26 pt, under 60 pt/s)
     /// for 0.3 s counts once, until the ball leaves the cradle again.
@@ -1698,9 +1780,10 @@ final class PlayLab {
         }
     }
 
-    func frame(_ view: PlayRobotView) -> PlayRobotCommand? {
+    func frame(_ given: PlayRobotView) -> PlayRobotCommand? {
         frames += 1
         guard current != nil else { return nil }
+        let view = numbered(given)
         lastGameNow = view.now
         trackLit(now: view.now)
         if config.recording {
@@ -1738,7 +1821,11 @@ final class PlayLab {
         }
         let cmd = robot.step(seen)
         if index < plan.count { host.playLabAction(view: seen, skill: plan[index].skill, now: view.now) }
-        lastButtons = (cmd.left ? 1 : 0) + (cmd.right ? 2 : 0)
+        let buttons = (cmd.left ? 1.0 : 0) + (cmd.right ? 2 : 0)
+        if buttons != lastButtons { fingerprint.event("flip\(Int(buttons))", at: view.now - gameStart) }
+        if cmd.nudge != nil { fingerprint.event("nudge", at: view.now - gameStart) }
+        if let power = cmd.plunge { fingerprint.event("plunge\(power)", at: view.now - gameStart) }
+        lastButtons = buttons
         flight.recordFrame(t: view.now - gameStart, buttons: Int(lastButtons), mode: robot.modeName, balls: view.balls)
         if let dir = cmd.nudge { flight.recordEvent(t: view.now - gameStart, kind: "nudge", text: "\(dir)") }
         if let target = cmd.aimedAt {
@@ -1874,7 +1961,7 @@ final class PlayLab {
         let count = view.balls.count
         let currentIds = Set(view.balls.map(\.id).filter { $0 != 0 })
         if !seenBallIds.isEmpty {
-            for missingId in seenBallIds where !currentIds.contains(missingId) {
+            for missingId in seenBallIds.sorted() where !currentIds.contains(missingId) {
                 logDrain(ballId: missingId, now: view.now)
             }
         } else if count < ballCount {
@@ -1911,6 +1998,7 @@ final class PlayLab {
             return
         }
         let life = now - (lastPlunge?.at ?? gameStart)
+        fingerprint.event("drain", at: now - gameStart)
         let path = lowPaths[ballId] ?? []
         let drainNum = (current?.drains.count ?? 0) + 1
         let flightFile = (flightDrains && flightDumpCount < 6) ? dumpFlight(reason: "drain-\(drainNum)", at: now - gameStart) : nil
@@ -1985,6 +2073,7 @@ final class PlayLab {
         key = String(key.map { $0.isNumber ? "#" : $0 })
         while key.contains("##") { key = key.replacingOccurrences(of: "##", with: "#") }
         if key.hasSuffix(" COMES IN") { key = "COMES IN" }
+        fingerprint.event("banner " + text, at: lastGameNow - gameStart)
         current?.banners[key, default: 0] += 1
         flight.recordEvent(t: lastGameNow - gameStart, kind: "banner", text: text)
     }
@@ -1993,6 +2082,7 @@ final class PlayLab {
     func shot(_ name: String, now: TimeInterval) {
         guard current != nil else { return }
         current?.shots[name, default: 0] += 1
+        fingerprint.event("shot " + name, at: now - gameStart)
         flight.recordEvent(t: now - gameStart, kind: "shot", text: name)
         if let w = watching, w.index < (current?.plunges.count ?? 0), current!.plunges[w.index].event.isEmpty,
            !["bumper", "sling", "dustDevil", "spinner"].contains(name) {   // round 7a: the first real event after the plunge
@@ -2053,6 +2143,7 @@ final class PlayLab {
             pendingSkill = nil
         }
         current?.objectiveCounts[name, default: 0] += 1
+        fingerprint.event("objective " + name, at: now - gameStart)
         if current?.objectives[name] == nil {
             current?.objectives[name] = (now - gameStart).rounded()
             requestCapture("objective:" + name, now: now)
@@ -2104,7 +2195,7 @@ final class PlayLab {
         finishTracks(where: { _ in true }, outcome: "miss")
         pendingAims.removeAll()
         if !seenBallIds.isEmpty {
-            for id in seenBallIds { logDrain(ballId: id, now: now) }
+            for id in seenBallIds.sorted() { logDrain(ballId: id, now: now) }
         } else if ballCount > 0 {
             logDrain(ballId: 0, now: now)
         }   // the game-ending drain: hosts stop calling frame() at game over
@@ -2115,6 +2206,10 @@ final class PlayLab {
         trackGoal(nil, now: now)
         guard var g = current else { return }
         g.score = score
+        fingerprint.event("end \(endedBy) \(score) \(ballsPlayed)", at: now - gameStart)
+        g.events = fingerprint.events
+        g.eventHash = fingerprint.eventHash
+        g.stateHash = fingerprint.stateHash
         g.seconds = (now - gameStart).rounded()
         g.endedBy = endedBy
         g.ballsPlayed = ballsPlayed
@@ -2146,6 +2241,7 @@ final class PlayLab {
         current = nil
         robot = nil
         index = plan.count
+        LabRandom.endLab()
         host.playLabStop()
         return saving && !games.isEmpty ? save() : nil
     }

@@ -879,3 +879,15 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - Measured on the same games, 24 advanced + 24 expert per table, seed 20261221: accuracy is unchanged against HEAD on all five finished tables (the "rocket" → "roc" credit was already fixed 12-08; the old rule gave Grand Tour's expert 44.8% instead of 44.4%). Without the mapping The Lamplight would read 47/52% instead of 79/89%.
 - Build stamp: the id now sits inside the app (lab-build-id.txt + the code's checksum), written by every lab build and read by playlab_run.sh; an app rebuilt by anything else reads "unstamped build". Checked: shotlab_run.sh build, then playlab_run.sh SKIP_BUILD=1.
 - Found: the same seed does not replay the same games (0 of 240 matched), so 24-game score and completion differences are noise. Running the labs from a git worktree without its own real ShotLab/ folder makes the stall watchdog end a healthy run (Neon, 12-19) and lose the report.
+
+## Play Lab · lab plan phase 1: replayable runs (2026-12-22, committed 12-23 on Aaron's OK, not pushed)
+- What: a headless, seeded `tools/playlab_run.sh` run plays the same games again (same build, seed and game list; the whole run, not one game on its own). `REPLAY=0` turns the physics helper off, `-override "Lab.seedTables=0"` the seeded table calls. Both tested 12-23 (Cthulhu, Monsoon): with either one, repeat runs differ again.
+- New LabRandom.swift: `.random(in: …, using: &labRandom)`. Lab runs get a per-game stream; normal play, Record me and Watch keep the system generator. A new table should use it for anything that can touch physics, rules or score.
+- Still unseeded, visual only: camera shake; Monsoon's lightning glow, thunder delay, bolts; Lamplight's steam, flames, sign glow; Grand Tour's sun glint, Venus cloud order, attract lamps.
+- Physics: PhysicsKit solves simultaneous contacts in an order set by memory addresses. tools/lab_fixed_physics.cpp (Simulator lab runs only, never in the app) gives its objects fixed addresses. The headless host also frees memory after every step (TableSKView.swift): a removed ball's body used to be freed at a moment that depended on the Mac's load.
+- Reports: each game has `eventHash` / `stateHash`; compare two with `tools/playlab_replay_check.py A.json B.json`. `-lab-trace <file>` writes every step, to find where two runs part.
+- Measured 2026-12-23, seed 20261222, 48 games per table, twice: 240 of 240 identical (Grey Invasion, Cthulhu, Monsoon, Lamplight, Grand Tour 48/48 each). Before the free-every-step change Cthulhu was 41/48.
+- Smoke, committed Neon and 9 to Alive on this build, 1 game per skill, unseeded and seeded: both play and save reports. 9 to Alive replayed 4/4, Neon 0/4 (its own random calls aren't routed).
+- Disk: each booted Simulator uses about 12 GB of memory (Apple's background services), mostly swap. Shut down the ones not in use before a lab run.
+- Seen: Monsoon, a ball can come to rest at (539, 808) until the game times out, with no incident logged. 9 to Alive, one ball stuck at (564, 854).
+- Not covered: runs with a screen, the Shot Lab runner, Neon and 9 to Alive (their random calls are not routed).

@@ -275,8 +275,8 @@ final class LmpShop {
     static let catGiftChance = 0.3
     /// A gift from the cat, or nil this time. A gift you already have is a duplicate: a tip, like a spare book.
     func catGift(bed: Bool) -> LmpFind? {
-        guard Double.random(in: 0..<1) < Self.catGiftChance * (bed ? 2 : 1),
-              let gift = Self.catGifts.randomElement() else { return nil }
+        guard Double.random(in: 0..<1, using: &labRandom) < Self.catGiftChance * (bed ? 2 : 1),
+              let gift = Self.catGifts.randomElement(using: &labRandom) else { return nil }
         let isNew = save.owned[gift.id] == nil
         if isNew {
             save.owned[gift.id] = LmpShopSave.Owned(firstFound: Date(), count: 1)
@@ -335,7 +335,7 @@ final class LmpShop {
         // T5 M8 v20: the window seat (cozy) doubles the chance on a lucky evening.
         let missingTreasures = Self.treasures(of: season).filter { save.owned[$0.id] == nil }
         let chance = (festival ? Self.festivalTreasureChance : Self.treasureChance) * (treasureBoost ? 2 : 1)
-        if let treasure = missingTreasures.randomElement(), Double.random(in: 0..<1) < chance {
+        if let treasure = missingTreasures.randomElement(using: &labRandom), Double.random(in: 0..<1, using: &labRandom) < chance {
             save.owned[treasure.id] = LmpShopSave.Owned(firstFound: Date(), count: 1)
             write()
             return LmpFind(book: treasure, isNew: true)
@@ -354,7 +354,7 @@ final class LmpShop {
 
         // T5 M8 v16 (economy): any book of the rarity, owned or not, so duplicates turn up (lent to a neighbour for a
         // tip) and the shelves fill over months, not days. Before, a missing book was always picked first.
-        let book = Self.books.filter { $0.rarity == rarity }.randomElement()!
+        let book = Self.books.filter { $0.rarity == rarity }.randomElement(using: &labRandom)!
         let isNew = save.owned[book.id] == nil
         if isNew {
             save.owned[book.id] = LmpShopSave.Owned(firstFound: Date(), count: 1)
@@ -369,7 +369,7 @@ final class LmpShop {
     private func rollRarity(source: LmpFindSource, lucky: Bool) -> LmpRarity {
         var w = source == .loft ? Self.loftWeights : Self.shelfWeights
         if lucky { for i in 2..<w.count { w[i] *= Self.luckyBoost } }
-        var r = Double.random(in: 0..<w.reduce(0, +))
+        var r = Double.random(in: 0..<w.reduce(0, +), using: &labRandom)
         for (i, weight) in w.enumerated() {
             if r < weight { return LmpRarity(rawValue: i) ?? .common }
             r -= weight

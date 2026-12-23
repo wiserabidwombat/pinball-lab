@@ -321,7 +321,7 @@ final class CthCampaign {
             timeLeft = Self.necronomiconTime
         case 1:
             timeLeft = Self.glyphTime
-            if !resume || litShots.isEmpty { litShots = Array(Self.glyphPool.shuffled().prefix(Self.glyphCount)) }
+            if !resume || litShots.isEmpty { litShots = Array(Self.glyphPool.shuffled(using: &labRandom).prefix(Self.glyphCount)) }
         default:
             timeLeft = 0                                        // untimed
         }

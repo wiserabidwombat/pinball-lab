@@ -117,9 +117,9 @@ final class TourModes {
         case .shots(let pool):
             lit = pool
         case .mercury:
-            lit = [["leftOrbit", "moon"].randomElement()!, ["saturn", "rightOrbit"].randomElement()!]
+            lit = [["leftOrbit", "moon"].randomElement(using: &labRandom)!, ["saturn", "rightOrbit"].randomElement(using: &labRandom)!]
         case .venus:
-            hidden = Array(Self.arrowShots.shuffled().prefix(s.need))
+            hidden = Array(Self.arrowShots.shuffled(using: &labRandom).prefix(s.need))
             lit = []
         case .mars:
             lit = ["leftOrbit", "rightOrbit"]            // M11 r2: the orbits collect the samples
@@ -130,7 +130,7 @@ final class TourModes {
         case .ringRunner:
             lit = ["saturn", "moon"]                     // M11 r4: the Moon keeps the ring spinning
         case .uranus:
-            lit = Bool.random() ? Self.leftShots : Self.rightShots
+            lit = Bool.random(using: &labRandom) ? Self.leftShots : Self.rightShots
         case .sun:
             lit = Self.floorShots
         case .pluto:

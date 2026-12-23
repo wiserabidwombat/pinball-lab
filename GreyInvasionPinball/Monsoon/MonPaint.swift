@@ -137,7 +137,7 @@ final class MonPaint {
     func addWash(at point: CGPoint, region: MonRegion, amount: CGFloat) -> MonWashStyle {
         let free = Self.maxDrops - drops.count
         var style: MonWashStyle
-        let roll = CGFloat.random(in: 0..<1)
+        let roll = CGFloat.random(in: 0..<1, using: &labRandom)
         switch roll {
         case ..<0.28: style = .bloom
         case ..<0.46: style = .streak
@@ -152,37 +152,37 @@ final class MonPaint {
             style = style == .creep ? .streak : .bloom     // no map of this region yet (the upper table's art is M9)
         }
 
-        var near = CGPoint(x: point.x + .random(in: -25...25), y: point.y + .random(in: -25...25))
+        var near = CGPoint(x: point.x + .random(in: -25...25, using: &labRandom), y: point.y + .random(in: -25...25, using: &labRandom))
         // M9 v1: a shot far from its region (the orbit is in the sky, the saguaros' standups aren't on a cactus) starts
         // its wash at the nearest part of that region instead, so it's always seen.
         if let r = regionAt(near), r != region, let closest = nearestPoint(in: region, to: near) { near = closest }
         near = freshStart(region, near: near)                  // M10 v2: start on paper, next to the color already there
         switch style {
         case .bloom:
-            lay(region, from: near, to: near, width: .random(in: 0.85...1.2), amount: amount)
+            lay(region, from: near, to: near, width: .random(in: 0.85...1.2, using: &labRandom), amount: amount)
         case .streak:
-            let angle = CGFloat.random(in: 0..<(2 * .pi))
-            let length = CGFloat.random(in: 60...140)
+            let angle = CGFloat.random(in: 0..<(2 * .pi), using: &labRandom)
+            let length = CGFloat.random(in: 60...140, using: &labRandom)
             let end = CGPoint(x: near.x + length * cos(angle), y: near.y + length * sin(angle))
-            lay(region, from: near, to: end, width: .random(in: 0.55...0.8), amount: amount * 0.85)
+            lay(region, from: near, to: end, width: .random(in: 0.55...0.8, using: &labRandom), amount: amount * 0.85)
         case .creep:
             let goal = freshRandomPoint(in: region) ?? near
-            lay(region, from: near, to: clipped(goal, from: near, max: 240), width: .random(in: 0.6...0.85), amount: amount * 0.85)
+            lay(region, from: near, to: clipped(goal, from: near, max: 240), width: .random(in: 0.6...0.85, using: &labRandom), amount: amount * 0.85)
         case .join:
             let others = drops.filter { $0.region == region }
             let other = others.min(by: { hypot($0.a.x - near.x, $0.a.y - near.y) > hypot($1.a.x - near.x, $1.a.y - near.y) })!
             // toward the farthest earlier patch's middle, so two patches link up
             let mid = CGPoint(x: (other.a.x + other.b.x) / 2, y: (other.a.y + other.b.y) / 2)
-            lay(region, from: near, to: clipped(mid, from: near, max: 300), width: .random(in: 0.6...0.8), amount: amount * 0.85)
+            lay(region, from: near, to: clipped(mid, from: near, max: 300), width: .random(in: 0.6...0.8, using: &labRandom), amount: amount * 0.85)
         case .scatter:
-            let count = Int.random(in: 2...3)
+            let count = Int.random(in: 2...3, using: &labRandom)
             for _ in 0..<count {
                 let p = freshRandomPoint(in: region) ?? near
-                lay(region, from: p, to: p, width: .random(in: 0.8...1.1), amount: amount / CGFloat(count) * 1.2)
+                lay(region, from: p, to: p, width: .random(in: 0.8...1.1, using: &labRandom), amount: amount / CGFloat(count) * 1.2)
             }
         case .elsewhere:
             let p = freshRandomPoint(in: region) ?? near
-            lay(region, from: p, to: p, width: .random(in: 0.85...1.2), amount: amount)
+            lay(region, from: p, to: p, width: .random(in: 0.85...1.2, using: &labRandom), amount: amount)
         }
         dirty = true
         return style
@@ -227,7 +227,7 @@ final class MonPaint {
             dirty = true
         } else if Self.maxDrops - drops.count >= 2 {
             let start = freshStart(region, near: nearestPoint(in: region, to: point) ?? point)
-            lay(region, from: start, to: start, width: .random(in: 0.85...1.1), amount: amount)
+            lay(region, from: start, to: start, width: .random(in: 0.85...1.1, using: &labRandom), amount: amount)
             dirty = true
         }
     }
@@ -345,7 +345,7 @@ final class MonPaint {
         let covered = coveredSamples(region)
         let ids = regionSamples[region.rawValue]
         let fresh = ids.indices.filter { !covered[$0] }
-        guard let k = fresh.randomElement() else { return randomPoint(in: region) }
+        guard let k = fresh.randomElement(using: &labRandom) else { return randomPoint(in: region) }
         let i = ids[k]
         return CGPoint(x: CGFloat(sampleX[i]), y: CGFloat(sampleY[i]))
     }
@@ -388,8 +388,8 @@ final class MonPaint {
     }
 
     private func newSeed() {
-        seed = vector_float4(Float.random(in: 0..<2), Float.random(in: 0..<2),
-                             Bool.random() ? 1 : -1, Bool.random() ? 1 : -1)
+        seed = vector_float4(Float.random(in: 0..<2, using: &labRandom), Float.random(in: 0..<2, using: &labRandom),
+                             Bool.random(using: &labRandom) ? 1 : -1, Bool.random(using: &labRandom) ? 1 : -1)
         refreshSampleNoise()
         for shader in shaders { shader.uniformNamed("u_seed")?.vectorFloat4Value = seed }
     }
@@ -476,8 +476,8 @@ final class MonPaint {
         guard !maps.isEmpty else { return nil }
         let want = UInt8(region.rawValue)
         for _ in 0..<80 {
-            let m = maps[Int.random(in: 0..<maps.count)]
-            let x = Int.random(in: 0..<m.width), y = Int.random(in: 0..<m.height)
+            let m = maps[Int.random(in: 0..<maps.count, using: &labRandom)]
+            let x = Int.random(in: 0..<m.width, using: &labRandom), y = Int.random(in: 0..<m.height, using: &labRandom)
             guard m.index[y * m.width + x] == want else { continue }
             return CGPoint(x: m.rect.minX + (CGFloat(x) + 0.5) / CGFloat(m.width) * m.rect.width,
                            y: m.rect.maxY - (CGFloat(y) + 0.5) / CGFloat(m.height) * m.rect.height)

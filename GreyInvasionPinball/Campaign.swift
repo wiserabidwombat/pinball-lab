@@ -303,7 +303,7 @@ final class Campaign {
         switch wave {
         case 1:
             timeLeft = Self.scoutSeconds
-            litShots = Set(Shot.allCases.shuffled().prefix(Self.scoutCount))
+            litShots = Set(Shot.allCases.shuffled(using: &labRandom).prefix(Self.scoutCount))
         case 2:
             timeLeft = 0
             fightersDown = false

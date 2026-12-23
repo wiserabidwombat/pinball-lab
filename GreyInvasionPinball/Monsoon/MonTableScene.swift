@@ -406,10 +406,10 @@ final class MonTableScene: SKScene, RendererHostedScene {
         let gap: ClosedRange<Double>? = monsoonOn ? MonTableLayout.lightningGapMonsoon
             : (target > 0 ? MonTableLayout.lightningGapLit : nil)
         guard let gap else { nextLightningAt = nil; return }
-        guard let due = nextLightningAt else { nextLightningAt = now + .random(in: gap); return }
+        guard let due = nextLightningAt else { nextLightningAt = now + .random(in: gap, using: &labRandom); return }
         guard now >= due else { return }
-        nextLightningAt = now + .random(in: gap)
-        lightning(bolt: monsoonOn && Bool.random(), strength: monsoonOn ? 1 : 0.6)
+        nextLightningAt = now + .random(in: gap, using: &labRandom)
+        lightning(bolt: monsoonOn && Bool.random(using: &labRandom), strength: monsoonOn ? 1 : 0.6)
     }
 
     /// One lightning flash in the sky: a glow lighting a cloud from inside (a quick double flicker), maybe a bolt,
@@ -1819,7 +1819,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         balls.append(ball)
         servedBall = ball
         launchedAt = nil
-        setSkillLane(rollovers.isEmpty ? nil : Int.random(in: 0..<rollovers.count))
+        setSkillLane(rollovers.isEmpty ? nil : Int.random(in: 0..<rollovers.count, using: &labRandom))
     }
 
     private func removeBall(_ ball: MonBall) {

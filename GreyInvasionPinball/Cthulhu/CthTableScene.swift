@@ -724,7 +724,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     /// A finished tome's mystery award: the kickback, +1 multiplier or 50,000 × cycle. Returns its name.
     private func mysteryAward() -> String {
-        switch Int.random(in: 0..<3) {
+        switch Int.random(in: 0..<3, using: &labRandom) {
         case 0 where !kickbackLit:
             kickbackLit = true
             return "KICKBACK LIT"
@@ -979,7 +979,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
             if now >= magnetReleaseAt {
                 held.position = c
                 body.affectedByGravity = true
-                let angle = CGFloat.random(in: 40...140) * .pi / 180
+                let angle = CGFloat.random(in: 40...140, using: &labRandom) * .pi / 180
                 body.velocity = CGVector(dx: cos(angle) * CthTableLayout.magnetFlingSpeed,
                                          dy: sin(angle) * CthTableLayout.magnetFlingSpeed)
                 magnetBall = nil
@@ -990,7 +990,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
                 rampHaptic.impactOccurred()
                 sfx(.magnetFling)
             } else {
-                held.position = CGPoint(x: c.x + .random(in: -1.2...1.2), y: c.y + .random(in: -1.2...1.2))  // shiver
+                held.position = CGPoint(x: c.x + .random(in: -1.2...1.2, using: &labRandom), y: c.y + .random(in: -1.2...1.2, using: &labRandom))  // shiver
             }
             return
         }
@@ -1472,7 +1472,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         balls.append(ball)
         servedBall = ball
         launchedAt = nil
-        setSkillLane(rollovers.isEmpty ? nil : Int.random(in: 0..<rollovers.count))
+        setSkillLane(rollovers.isEmpty ? nil : Int.random(in: 0..<rollovers.count, using: &labRandom))
     }
 
     private func removeBall(_ ball: CthBall) {

@@ -85,3 +85,13 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | Double bass, piano, cello, trumpet and violin notes | TableX/Sounds/tx_*.wav | tonejs-instruments by Nicholas Brosowsky (github.com/nbrosowsky/tonejs-instruments), via the npm packages tonejs-instrument-contrabass, -piano, -cello, -trumpet, -violin; trimmed, levelled and resampled by tools/tx_make_sounds.py | Creative Commons Attribution 3.0 (credit required); npm packages MIT |
 | All other sounds | TableX/Sounds/tx_*.wav | Synthesized for this table (tools/tx_make_sounds.py) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
+## Table 15
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Table art (playfield, parts, lights) | Assets.xcassets/TyArt/ | Modelled and rendered in Blender for this table (tools/ty_render_museum.py) | Original, no license needed |
+| Card and How to Play pictures | Assets.xcassets/TyArt/ty_thumb*, ty_howto_* | Simulator captures of the table (tools/ty_howto.py) | Original, no license needed |
+| Double bass, piano, trumpet and violin notes in the music | TableY/Sounds/ty_part_*.m4a, ty_rewind.wav | tonejs-instruments by Nicholas Brosowsky (github.com/nbrosowsky/tonejs-instruments), the same notes as Table 14, arranged and mixed by tools/ty_make_sounds.py | Creative Commons Attribution 3.0 (credit required); npm packages MIT |
+| The tune, the drums, the vibraphone and all other sounds | TableY/Sounds/ty_*.wav, ty_part_*.m4a | Written and synthesized for this table (tools/ty_make_sounds.py) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |

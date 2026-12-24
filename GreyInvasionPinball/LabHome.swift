@@ -6,7 +6,7 @@ import Foundation
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
 enum LabTable: String, CaseIterable, Identifiable {
-    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut, tableX
+    case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut, tableX, tableY
 
     var id: String { rawValue }
 
@@ -26,6 +26,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return 12
         case .kaijuCut: return 13
         case .tableX: return 14
+        case .tableY: return 15
         }
     }
 
@@ -45,6 +46,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return "Kaiju Protocol"
         case .kaijuCut: return "Kaiju Protocol: Claude Cut"
         case .tableX: return TxCard.title
+        case .tableY: return TyCard.title
         }
     }
 
@@ -64,6 +66,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return "Dec 2026 · table twelve · first Gemini-built table"
         case .kaijuCut: return "Dec 2026 · table thirteen · Table 12's brief, built by Claude"
         case .tableX: return "Dec 2026 · table fourteen · Claude's own table"
+        case .tableY: return "Dec 2026 · table fifteen · Claude's second table"
         }
     }
 
@@ -96,6 +99,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaijuCut:
             return "Table 12's design brief, built again by Claude to show what we've learned. The city's skyline shields the monster: smash a tower to open its lane. Being built now."
         case .tableX: return TxCard.blurb
+        case .tableY: return TyCard.blurb
         }
     }
 
@@ -116,6 +120,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
         case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
         case .tableX: return TxCard.firsts
+        case .tableY: return TyCard.firsts
         }
     }
 
@@ -135,6 +140,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return Color(red: 1.0, green: 0.30, blue: 0.26)
         case .kaijuCut: return Color(red: 1.0, green: 0.66, blue: 0.20)
         case .tableX: return Color(red: 1.0, green: 0.80, blue: 0.45)
+        case .tableY: return Color(red: 0.35, green: 0.80, blue: 0.68)
         }
     }
 
@@ -155,6 +161,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju: return nil                     // grey box until the art milestone
         case .kaijuCut: return nil                  // grey box until the art milestone
         case .tableX: return TxCard.thumbnail
+        case .tableY: return TyCard.thumbnail
         }
     }
 
@@ -169,6 +176,7 @@ struct PinballLabRoot: View {
     private static var launchTable: LabTable? {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "tableX") != nil { return .tableX }     // Table 14's own robot and poses
+        if UserDefaults.standard.string(forKey: "tableY") != nil { return .tableY }     // and Table 15's
         switch PlayLab.launchTable ?? ShotLab.launchTable {
         case "lamplight": return .lamplight
         case "greyinvasion": return .greyInvasion
@@ -221,6 +229,8 @@ struct PinballLabRoot: View {
                 KcTableView(onExit: { playing = nil })
             case .some(.tableX):
                 TxTableView(onExit: { playing = nil })
+            case .some(.tableY):
+                TyTableView(onExit: { playing = nil })
             case .none:
                 LabHomeView { table in playing = table }
             }

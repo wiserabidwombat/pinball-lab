@@ -131,6 +131,7 @@ extension LabTable {
                 LabStat(label: "Testing", value: "Shot Lab (0/80 stuck), Play Lab (0 incidents), and 75/75 Rules Lab (100% rulesheet coverage)"),
             ]
         case .tableX: return TxCard.stats
+        case .tableY: return TyCard.stats
         case .kaijuCut:
             // T13 M1: the grey box's floor. The side-by-side comparison with Table 12 fills in at the end (M11).
             return [
@@ -253,6 +254,7 @@ extension LabTable {
                 LabNote(title: "Kaiju Jaw Magnet & Hex-Shield", detail: "An upper-center electromagnetic jaw lock and a pop-up center shield post powered by the right-wall Power Grid."),
             ]
         case .tableX: return TxCard.newNotes
+        case .tableY: return TyCard.newNotes
         case .kaijuCut:
             return [
                 LabNote(title: "Same brief, built again", detail: "Table 12's design doc, rebuilt by Claude so the two tables can be measured side by side."),
@@ -344,6 +346,7 @@ extension LabTable {
                 LabNote(title: "Interlocking toys first", detail: "Built all five physical toys in the grey box so Shot Lab and Rules Lab validate every lane and interaction before art."),
             ]
         case .tableX: return TxCard.learned
+        case .tableY: return TyCard.learned
         case .kaijuCut:
             return [
                 LabNote(title: "Start from the proven floor", detail: "The flippers, slings and angled inlane feeds are the ones testers already liked, so the new work goes into the upper table."),
@@ -619,6 +622,13 @@ struct LabCreditsView: View {
                         credit("Recorded sounds", "tonejs-instruments · Nicholas Brosowsky", "CC BY 3.0, trimmed and levelled for the table")
                     }
                     credit("Pinball Machines (flippers, targets, holes, plunger, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                }
+                Section("Table 15 · \(TyCard.title)") {
+                    credit("Table art and parts", "Modelled and rendered in Blender for this table", "Original")
+                    credit("Recorded instruments", "tonejs-instruments · Nicholas Brosowsky", "CC BY 3.0, retuned and arranged for the table")
+                    credit("Other sounds", "Synthesized for this table", "Original")
+                    credit("Pinball Machines (flippers, targets, plunger, ball roll)",
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                 }
                 Section {

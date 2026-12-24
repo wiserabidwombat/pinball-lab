@@ -926,3 +926,12 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - That A/B: feedPolicy on 0.54 drains/min, off 1.09; no measurable score difference.
 - Resting-ball check, 12 games per skill, seed 20261226: Lamplight, Cthulhu, Grand Tour 0 of 48 each, Grey Invasion 4 of 48. No false alarms, so no exclusions were added.
 - Found, not fixed (table code): Grey Invasion's four are real, the ball stays until the game's cap. Three behind the upper flipper at (542, 810), one inside the left slingshot at (126, 331): the same pockets Monsoon had until T4 M11 v9. Report: playlab-grey-invasion-2026-12-24T14-55-58Z-p63483, games 2, 33, 36, 43.
+
+## Table 02 Grey Invasion · Lab v10: stuck balls (2026-12-24, committed on Aaron's OK, not pushed)
+- Two causes. (1) As on Monsoon, a fast ball went through a thin wall into a closed pocket: behind the upper flipper (540, 810), inside the slingshots (126, 331) and mirror, and between two standing fighter targets (462, 547), (464, 583). In 2,249 saved games: 38 / 6 / 5 rests. (2) Two or three multiball balls came down an inlane together and locked at the lane guide's bend, (64, 335) + (80, 342) or mirrored: the lane is 34 wide, two balls are 36.
+- Fixed: solid blocks behind the same outside lines (TableLayout "Solid blocks", `addBlock`, the core in Slingshot.swift). A ball at a target that is down now bounces 15 pt sooner. The jam: `freeInlaneJams`: when two or more balls are still there for 1 s, all but the lowest get a 350 pt/s push up the lane. `-override "Gi.blocks=0"` turns all of it off (labs, to compare).
+- Balls fired along the recorded paths, 400 each, old walls vs new: upper flipper 17 stuck vs 0, slingshots 60 vs 0. The bank didn't reproduce that way (0 vs 0), so its block rests on the saved games and Monsoon's result.
+- 60 advanced + 60 expert games, seed 20261228: old walls 5 games stuck (all upper flipper); blocks without the jam fix 0 in pockets, 2 jams. Those two games replayed with the jam fix are identical up to the jam, then play on. Final version, fresh seed 20261229: 0 at rest; one jam happened (game 74) and freed itself.
+- Median scores, seed 20261228, old walls vs new: advanced 4.8M vs 5.3M, expert 32.0M vs 26.7M; drains/min 1.05 vs 1.17 and 1.20 vs 1.28. A stuck game has no drains, so some rise is expected.
+- Rules Lab 250/0, 19/19. Health check: all OK. Debug and Release build.
+- Check on the phone: tag Lab v10; shots at the fighter bank, orbit shots onto the upper flipper, slingshot hits and multiball should feel the same.

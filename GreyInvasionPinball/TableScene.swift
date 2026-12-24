@@ -25,6 +25,8 @@ final class TableScene: SKScene, RendererHostedScene {
     /// Table text that grows with the camera zoom (M10 v5).
     private let tableLabels = TableLabels()
     private var buildTag: SKLabelNode?
+    /// When two balls came to rest together at an inlane's bend (true: the right one), see `freeInlaneJams`.
+    private var inlaneStillSince: [Bool: TimeInterval] = [:]
     /// M10 v9 (Aaron: the tag was hard to read over the GREY INVASION art): a dark box behind it.
     private var buildTagBack: SKShapeNode?
     /// M10 v3: the tag's text is redrawn at most 4 times a second (a label re-renders on every text change).
@@ -291,7 +293,7 @@ final class TableScene: SKScene, RendererHostedScene {
         replay.isHidden = true
         addChild(replay)
         drainReplay = replay
-        addWall(points: TableLayout.upperFlipperGuide)
+        addBlock(TableLayout.upperFlipperPocket, insteadOf: TableLayout.upperFlipperGuide)
 
         addPlunger()
         addGate()
@@ -332,7 +334,8 @@ final class TableScene: SKScene, RendererHostedScene {
             dropTargets.append(target)
         }
         addWall(points: TableLayout.fighterBankBackWall)
-        addWall(points: TableLayout.fighterBankCap)
+        addBlock(TableLayout.fighterBankTop, insteadOf: TableLayout.fighterBankCap)
+        addBlock(TableLayout.fighterBankBack)
 
         addLamps()
     }
@@ -888,6 +891,27 @@ final class TableScene: SKScene, RendererHostedScene {
         addChild(node)
     }
 
+    /// Lab v10: a solid convex block, for a wall with a pocket behind it. `-override "Gi.blocks=0"` (labs) puts the thin wall
+    /// back, to compare. Draws nothing: the rails are in the playfield art.
+    private func addBlock(_ points: [CGPoint], insteadOf wall: [CGPoint]? = nil) {
+        guard LabOverrides.on("Gi.blocks") else {
+            if let wall { addWall(points: wall) }
+            return
+        }
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        path.closeSubpath()
+        let body = SKPhysicsBody(polygonFrom: path)
+        body.isDynamic = false
+        body.friction = TableLayout.wallFriction
+        body.restitution = TableLayout.wallRestitution
+        body.categoryBitMask = PhysicsCategory.wall
+        body.collisionBitMask = PhysicsCategory.ball
+        let node = SKNode()
+        node.physicsBody = body
+        addChild(node)
+    }
+
     private func addPlunger() {
         let size = TableLayout.plungerSize
         let node = SKShapeNode(rectOf: size, cornerRadius: 4)
@@ -1003,7 +1027,7 @@ final class TableScene: SKScene, RendererHostedScene {
         let mb = multiballActive ? " · MULTIBALL" : " · locks \(lockedBalls)"
         // Two lines: the frame rate on top, the build tag underneath.
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        var text = "\(fps)Lab v9 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
+        var text = "\(fps)Lab v10 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -1813,6 +1837,7 @@ final class TableScene: SKScene, RendererHostedScene {
     }
 
     override func didSimulatePhysics() {
+        if LabOverrides.on("Gi.blocks") { freeInlaneJams() }
         for ball in balls {
             updateRampLayer(ball)
             guard let body = ball.physicsBody else { continue }
@@ -1831,6 +1856,27 @@ final class TableScene: SKScene, RendererHostedScene {
                 body.velocity = CGVector(dx: v.dx * scale, dy: v.dy * scale)
             }
             ball.updateLook()                            // M8: highlight + shadow stay put as it rolls
+        }
+    }
+
+    /// Lab v10: two or more balls still for a second at the bend of an inlane are jammed (`TableLayout.inlaneJamZone`): all but
+    /// the lowest get a push back up the lane, and the lowest rolls out to the flipper.
+    private func freeInlaneJams() {
+        for right in [false, true] {
+            let still = balls.filter { ball in
+                guard ball.isOnFloor, ball.heldIn == nil, let v = ball.physicsBody?.velocity, hypot(v.dx, v.dy) < 20 else { return false }
+                return TableLayout.inlaneJamZone.contains(right ? TableLayout.mirrored(ball.position) : ball.position)
+            }
+            guard still.count > 1 else { inlaneStillSince[right] = nil; continue }
+            guard let since = inlaneStillSince[right] else { inlaneStillSince[right] = gameTime; continue }
+            guard gameTime - since >= TableLayout.inlaneJamSeconds else { continue }
+            inlaneStillSince[right] = nil
+            for ball in still.sorted(by: { $0.position.y < $1.position.y }).dropFirst() {
+                ball.physicsBody?.velocity = CGVector(dx: 0, dy: TableLayout.inlaneJamPush)
+            }
+            #if DEBUG
+            print("GI inlane jam freed: \(right ? "right" : "left"), \(still.count) balls, at \(String(format: "%.1f", gameTime))")
+            #endif
         }
     }
 

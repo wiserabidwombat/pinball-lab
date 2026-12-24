@@ -419,6 +419,31 @@ enum TableLayout {
         return [wall, end]
     }
 
+    // MARK: Solid blocks (Lab v10)
+    // A fast ball moves more than its radius in one physics step, so it could go through a thin wall (or in between two
+    // drop targets) and stay behind it until the game was stuck. As on Monsoon (T4 M11 v9), the closed pockets are solid
+    // behind the same outside lines. Each block is convex. The slingshots' insides are in Slingshot.swift.
+
+    /// The upper flipper's guide, down between its pivot and the wall (balls rested at (540, 810)).
+    static var upperFlipperPocket: [CGPoint] {
+        let wall = upperFlipperGuide[0], end = upperFlipperGuide[1]
+        return [CGPoint(x: 538, y: 792), CGPoint(x: laneWallX - 0.5, y: 792), CGPoint(x: laneWallX - 0.5, y: wall.y),
+                end, CGPoint(x: 534, y: 800)]
+    }
+    /// The fighter bank's cap, down to the top target.
+    static let fighterBankTop = [CGPoint(x: 456, y: 603), CGPoint(x: 475.5, y: 603), CGPoint(x: 476, y: 621),
+                                 CGPoint(x: 454, y: 613)]
+    /// Behind the bank's targets, up to their wall, 3 pt back from their faces: a ball could squeeze in between two of them
+    /// (rests at (462, 547) and (464, 583)). A ball at a target that's down now bounces off this instead of the wall 15 pt on.
+    static let fighterBankBack = [CGPoint(x: 461, y: 495), CGPoint(x: 475.5, y: 495), CGPoint(x: 475.5, y: 603),
+                                  CGPoint(x: 461, y: 603)]
+
+    /// Two balls coming down an inlane together can lock side by side at the lane guide's bend (the lane is 34 wide, two
+    /// balls are 36). Where that happens on the left (the right mirrors it), and how the upper one is freed.
+    static let inlaneJamZone = CGRect(x: laneGuideX, y: 325, width: 34, height: 50)
+    static let inlaneJamSeconds: TimeInterval = 1
+    static let inlaneJamPush: CGFloat = 350
+
     /// One continuous wall: left wall (from below the bottom edge, with the bulge) → arched top →
     /// right wall → plunger lane floor → inner plunger lane wall (also the outside of the right
     /// outlane, with its own bulge).

@@ -95,6 +95,20 @@ Proven on earlier tables (use from the start):
 Cost rules: keep shaders on small sprites (ball, reflection, inserts, flasher pools), never one per-pixel shader over the
 whole table every frame; share one SKShader per effect and vary it per node with SKAttribute.
 
+### The realism path, round by round (added at M2 v2; one effect per round, each with a frame-rate low read on the phone)
+Aaron (2026-12-12): "the most realistic table with the most advanced graphics we've done yet."
+1. M2 v1 ✓ lower table bake + chrome ball. M2 v2 ✓ rendered flippers + plunger (with normal maps).
+2. M2 v3: **chrome ball rim light** (effect 1): one shared SKShader, Fresnel rim tinted by the nearest light (SKAttribute).
+3. M2 v4: **the ball's reflection in the clear coat** (effect 2) + the gloss/AO mask bake (kc_masks.png, data in RGB only).
+4. M2 v5: **live light on the parts**: an SKLightNode rig in the table's colours lighting the normal-mapped flippers,
+   plunger and posts (the _n maps from M2 v2), so a flash reads on the hardware.
+5. M2 v6: **inserts that glow and bloom** (effect 3): crisp cap + pre-blurred halo, overdrive toward white.
+6. M2 v7: **flashers that light the table** (effect 4): baked light pools added on fire + the SKLightNode.
+7. M2 v8: **GI moods** (effect 5): normal / red alert / blackout bakes cross-faded by the modes.
+8. Later, in the art rounds once the upper table and toys exist (M9): **clear plastics and ramps** with tinted
+   refraction (6), **toys with rendered damage stages** (7), **wipes and reveals** from the mask's B channel (8),
+   **glow and vignette** without SKEffectNode (9).
+
 ## Milestones (the proven order)
 1. **M1** Lab card + grey box, CHOMP!'s proven real-scale lower table copied under `Kc`.
 2. **M2** Look development on the lower table: the table bake, the ball, then effects 1–5 above, one per round.
@@ -176,3 +190,32 @@ whole table every frame; share one SKShader per effect and vary it per node with
   texture added). The flippers are still grey-box (rendered flippers next).
 - Next options: rendered flippers + plunger; then the plan's effects 1–5 one per round (ball rim tint shader,
   clear-coat reflection, insert bloom, flasher light pools, GI moods).
+
+### M2 v2 (tag "T13 M2 v2") — rendered flippers and plunger; committed 2026-12-24 on Aaron's OK ("Kaiju looks good")
+- Aaron (2026-12-12): "Let's do that. … I want this to be the most realistic table with the most advanced graphics
+  we've done yet." → the realism path above.
+- **Render** (`tools/kc_render_parts.py`, Blender 5.3.1 on the Mac: `/Applications/Blender.app/Contents/MacOS/Blender -b
+  -P tools/kc_render_parts.py -- floor.png out_dir 128`, ~1 min on 12 CPUs; then `python3 tools/kc_parts_feather.py
+  out_dir`). The lower bake's light exactly (cool moonlit key from the upper left, warm sodium fill from the right, the
+  same soft boxes and world); the chrome reflects the table's own floor painting (an unseen plane under the parts);
+  each part's soft shadow baked in through a shadow catcher; the feather step fades the last 3 pt of every sprite so a
+  shadow never ends in a hard line. A normal map (`_n`, linear, n/2 + 1/2, Grand Tour's method) for every sprite.
+- **Flippers** (`kc_flipper_left/right`, 6 px/pt, box `KcTableLayout.flipperArtBox` x −22…102, y −24…20 round the
+  pivot, mirrored for the right): ivory clear-coated bat with a raised spine, a tall amber rubber band whose outer edge
+  is the physics outline (pivot r 12, tip r 6, 80 long), chrome pivot cap with a hex nut. Straight down, no lean: they
+  rotate, so a baked lean would swing round with them (as on Grand Tour).
+- **Plunger**, in the table's lean (K 0.404), boxes relative to the block's rest centre (570.5, 95): black rubber tip
+  with a chrome ferrule and collar (`kc_plunger_tip`) and the polished rod (`kc_plunger_rod`) ride on the physics block;
+  the chrome shooter housing on the lane plate (`kc_plunger_housing`) and the spring stay put; the spring has 7 frames
+  (`kc_plunger_spring_0…6`, pull 0, 10 … 60 pt), so it visibly compresses as you pull.
+- **Swift** (Kc files only): KcFlipper draws the render in flipperArtBox (scaled per flipper length / pivot radius);
+  KcTableScene `addPlungerArt(on:)` (block drawn clear; rod z 0.1 < spring 0.2 < tip 0.3 < housing 0.4) and
+  `updatePlungerSpring()` in didFinishUpdate (frame from the block's position, so the release snap-back shows too).
+  KcTableView: DEBUG-only `-kcAutoPlay` starts a game a second after the table opens (Simulator look checks).
+  Physics shapes unchanged. Tag "T13 M2 v2". The _n maps are in the bundle but unused until the live-light round.
+- **Build:** Simulator BUILD SUCCEEDED, no errors or warnings in KaijuCut/. Screenshot `build/kc_m2v2/sim2.png`
+  (`-playlab kaijucut -kcAutoPlay`): flippers and plunger show; 60 fps · low 58 (the Simulator's 60 Hz). Preview
+  composite over the bake at rest and full pull: `build/kc_m2v2/preview_m2v2.png`. Backups `build/kc_m2v2/bak/`.
+- **To check (⌘R "T13 M2 v2"):** the flippers' look as they swing (ivory, amber rubber, chrome cap; the shadow turns
+  with them); pull the plunger slowly: the tip and rod slide down and the spring compresses in steps, then snaps back on
+  release; the housing at the bottom of the lane (Top-Down camera shows it all); fps · low on the 120 Hz phone.

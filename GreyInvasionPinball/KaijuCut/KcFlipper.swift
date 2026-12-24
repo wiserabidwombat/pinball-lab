@@ -390,13 +390,14 @@ final class KcFlipper: SKNode {
            let sprite = KcTableLayout.artSprite("kc_flipper_upper", box: KcTableLayout.upperFlipperArtBox) {
             addChild(sprite)
         } else if UIImage(named: imageName) != nil {
+            // T13 M2 v2: the Blender flippers (tools/kc_render_parts.py) in KcTableLayout.flipperArtBox round the pivot
+            // (mirrored for the right flipper), scaled to THIS flipper's length and thickness (T3 M3 v2's lesson).
+            let box = KcTableLayout.flipperArtBox
+            let sx = len / KcTableLayout.flipperLength, sy = r0 / KcTableLayout.flipperPivotRadius
             let sprite = SKSpriteNode(imageNamed: imageName)
-            // T3 M3 v2 (Aaron: the ball passed through the upper flipper near its end): the image is drawn
-            // for the 96-long main flipper, so scale it to THIS flipper's length and thickness. Drawn at full
-            // size, the 64-long upper flipper's picture ran 32 pt past its physics tip.
-            sprite.size = CGSize(width: 132 * len / KcTableLayout.flipperLength,
-                                 height: 36 * r0 / KcTableLayout.flipperPivotRadius)
-            sprite.anchorPoint = CGPoint(x: side == .left ? 18.0 / 132 : 114.0 / 132, y: 0.5)
+            sprite.size = CGSize(width: box.width * sx, height: box.height * sy)
+            let ax = -box.minX / box.width
+            sprite.anchorPoint = CGPoint(x: side == .left ? ax : 1 - ax, y: -box.minY / box.height)
             addChild(sprite)
         } else {
             let shape = SKShapeNode(path: path)

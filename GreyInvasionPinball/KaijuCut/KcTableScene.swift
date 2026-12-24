@@ -90,7 +90,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M2 v1"
+    static let buildTagText = "T13 M2 v2"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -249,6 +249,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         node.fillColor = SKColor(white: 0.65, alpha: 1)
         node.strokeColor = .clear
         node.position = KcTableLayout.plungerRestPosition
+        addPlungerArt(on: node)
         let body = SKPhysicsBody(rectangleOf: size)
         body.isDynamic = false
         body.friction = 0.2
@@ -258,6 +259,45 @@ final class KcTableScene: SKScene, RendererHostedScene {
         node.physicsBody = body
         addChild(node)
         plunger = node
+    }
+
+    /// T13 M2 v2: the Blender plunger (tools/kc_render_parts.py). The black rubber tip and the chrome rod ride on the
+    /// physics block (now drawn clear); the shooter housing and the spring stay put at the rest position, and the
+    /// spring's frame follows the pull (updatePlungerSpring). Rod under spring under tip under housing.
+    private func addPlungerArt(on node: SKShapeNode) {
+        let L = KcTableLayout.self
+        guard let tip = L.artSprite("kc_plunger_tip", box: L.plungerTipArtBox),
+              let rod = L.artSprite("kc_plunger_rod", box: L.plungerRodArtBox),
+              let housing = L.artSprite("kc_plunger_housing", box: L.plungerHousingArtBox),
+              let spring = L.artSprite("kc_plunger_spring_0", box: L.plungerSpringArtBox) else { return }
+        node.fillColor = .clear
+        rod.zPosition = 0.1
+        tip.zPosition = 0.3
+        node.addChild(rod)
+        node.addChild(tip)
+        plungerSpringFrames = (0..<L.plungerSpringFrames).map { SKTexture(imageNamed: "kc_plunger_spring_\($0)") }
+        SKTexture.preload(plungerSpringFrames) { }
+        for (sprite, z) in [(spring, CGFloat(0.2)), (housing, CGFloat(0.4))] {
+            sprite.position = L.plungerRestPosition
+            sprite.zPosition = z
+            addChild(sprite)
+        }
+        plungerSpring = spring
+    }
+
+    private var plungerSpring: SKSpriteNode?
+    private var plungerSpringFrames: [SKTexture] = []
+    private var plungerSpringFrame = 0
+
+    /// The spring frame nearest the plunger's pull (from where the block is, so the release's snap-back shows too).
+    private func updatePlungerSpring() {
+        guard let spring = plungerSpring, let node = plunger, !plungerSpringFrames.isEmpty else { return }
+        let pull = KcTableLayout.plungerRestPosition.y - node.position.y
+        let last = plungerSpringFrames.count - 1
+        let frame = min(max(Int((pull / 10).rounded()), 0), last)
+        guard frame != plungerSpringFrame else { return }
+        plungerSpringFrame = frame
+        spring.texture = plungerSpringFrames[frame]
     }
 
     /// The one-way flap at the top of the shooter lane: solid only for a ball above it (KcBall.launchGateSolid).
@@ -684,6 +724,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     override func didFinishUpdate() {
         guard isBuilt, !isPaused else { return }
         cameraRig.update(viewSize: size, ball: focusBall, mode: effectiveCameraMode, dt: lastStep)
+        updatePlungerSpring()
         placeBuildTag()
     }
 

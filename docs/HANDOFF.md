@@ -858,6 +858,10 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
   when the ball leaves the upper layer; windowSeat lamp off for that ball). Then re-run `tools/playlab_run.sh lamplight 1 120`.
 - Watch: cradle bookshelf aims low (0/4, 1/2) vs the Shot Lab's 97%; mail 0/2. Watchdog: 0 incidents.
 
+## Table 13 (Kaiju Protocol: Claude Cut)
+- 2026-12-11: M2 v1 (Blender-rendered lower table, harbour-city floor, chrome ball) committed as 6eb097b, not pushed. Details: docs/TABLE13-KAIJU-CLAUDE-CUT.md.
+- 2026-12-12: M2 v2 (Blender flippers + plunger with a compressing spring, normal maps for all) Aaron OK'd it 2026-12-24 ("Kaiju looks good"), committed, not pushed; the realism path (effects 1–9, one per round) is in the Table 13 doc.
+
 ## Table 09 Quest & Flipper · T9 M4 v1: How to Play (2026-12-11, uncommitted, waiting on Aaron's ⌘R)
 - New QuestFlipper/QfHowToPlay.swift (Grand Tour's screen with the forest's map and rules): numbered map (qf_howto_map.jpg, 12 spots), The Treant (bark, trunk + roots, Forest Gate), The Lantern Witch, More Monsters (wisps/glade, ghosts), Searching the Forest (scoops, Graveyard), Your HP. Every number from QfTableLayout / QfRunState / QfGameState / QfTableScene.
 - QfTableView: "How to Play" on the menu and the pause card; gamepad A closes it. DEBUG `-questHowTo` opens it at launch.

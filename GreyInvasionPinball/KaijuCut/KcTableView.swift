@@ -59,6 +59,12 @@ struct KcTableView: View {
         .onAppear {
             // Game controller: A = Play / Resume / Play Again, Menu = pause (flippers and plunger: the scene)
             LabGamepad.shared.claim("kaijuCut", onA: { gamepadA() }, onMenu: { gamepadMenu() })
+            #if DEBUG
+            // T13 M2 v2: -kcAutoPlay starts a game a second after the table opens (Simulator look checks, no taps needed).
+            if ProcessInfo.processInfo.arguments.contains("-kcAutoPlay") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if screen == .menu { startGame() } }
+            }
+            #endif
         }
         .onDisappear { LabGamepad.shared.release("kaijuCut") }
         .onChange(of: scenePhase) { _, phase in

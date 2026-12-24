@@ -24,6 +24,17 @@ enum KcTableLayout {
     // MARK: Art (grey box for now; Blender look development is M2)
     static let oblique: CGFloat = 0.4040
     static let upperFlipperArtBox = CGRect(x: -76, y: -15, width: 91, height: 30)
+    /// T13 M2 v2: the rendered flippers (tools/kc_render_parts.py, 6 px/pt): the left flipper's image round its pivot,
+    /// pointing +x, with room for its baked shadow (the right flipper's is the mirror: x −102…22).
+    static let flipperArtBox = CGRect(x: -22, y: -24, width: 124, height: 44)
+    /// T13 M2 v2: the rendered plunger, boxes relative to the physics block's REST centre (plungerRestPosition), with
+    /// the table's lean and baked shadows. Tip and rod ride on the block; housing and spring stay put (the spring's
+    /// frame follows the pull: kc_plunger_spring_0…6 at 0, 10 … 60 pt).
+    static let plungerTipArtBox = CGRect(x: -22, y: -16, width: 44, height: 54)
+    static let plungerRodArtBox = CGRect(x: -10, y: -112, width: 20, height: 132)
+    static let plungerHousingArtBox = CGRect(x: -22, y: -178, width: 44, height: 94)
+    static let plungerSpringArtBox = CGRect(x: -22, y: -112, width: 44, height: 130)
+    static let plungerSpringFrames = 7
     static let rampTopHeight: CGFloat = 40
     static func artSprite(_ name: String, box: CGRect) -> SKSpriteNode? {
         guard UIImage(named: name) != nil else { return nil }

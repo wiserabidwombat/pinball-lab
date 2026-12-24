@@ -71,6 +71,7 @@ final class NlCellFloor: SKNode {
     func build() {
         typealias C = NlCellLayout
         addGridFloor()
+        column?.decorateCell(index, floor: self)     // T8 M9: a table's own art for the cell, under the walls
         addWall(points: C.outerWall, friction: NlTableLayout.railFriction, restitution: NlTableLayout.railRestitution)
         for pts in [C.laneGuideLeft, C.laneGuideRight, C.outlaneWallLeft, C.outlaneWallRight,
                     C.outlanePostRailLeft, C.outlanePostRailRight, C.topLaneWallLeft, C.topLaneWallRight] {
@@ -219,13 +220,16 @@ final class NlCellFloor: SKNode {
 
     // MARK: - Building the kit
 
+    /// T8 M9: the column's wall / post colour for this cell (NlColumn.cellColors; grey-box green by default).
+    private var wallColor: SKColor { column?.cellColors(index).wall ?? S.wallColor }
+
     /// The floor inside the outer wall, with a faint 50 pt grid (the neon look's grid floor, in grey-box form).
     private func addGridFloor() {
         let path = CGMutablePath()
         path.addLines(between: NlCellLayout.outerWall)
         path.closeSubpath()
         let floor = SKShapeNode(path: path)
-        floor.fillColor = neon ? NlNeon.void : S.floorColor
+        floor.fillColor = neon ? NlNeon.void : (column?.cellColors(index).floor ?? S.floorColor)
         floor.strokeColor = .clear
         floor.zPosition = -20
         addChild(floor)
@@ -291,7 +295,7 @@ final class NlCellFloor: SKNode {
             path.addLines(between: points)
         }
         let node = SKShapeNode(path: path)
-        node.strokeColor = S.wallColor
+        node.strokeColor = wallColor
         node.lineWidth = 3
         node.lineCap = .round
         node.lineJoin = .round
@@ -313,7 +317,7 @@ final class NlCellFloor: SKNode {
         let post = SKShapeNode(circleOfRadius: r)
         post.position = p
         post.fillColor = fill
-        post.strokeColor = S.wallColor
+        post.strokeColor = wallColor
         post.lineWidth = 1.5
         post.zPosition = -19
         if neon {                                  // a dark disc with a cyan rim

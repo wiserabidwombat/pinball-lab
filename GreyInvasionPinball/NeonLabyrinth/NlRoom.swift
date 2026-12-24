@@ -76,6 +76,9 @@ protocol NlRoom: AnyObject {
     /// Play Lab: the shots lit right now (before filler) and the room's goals most important first.
     func robotLit(saveNeeds: [String]) -> Set<String>
     func robotGoals(saveNeeds: [String]) -> [PlayGoal]
+    /// T8 M9: How to Play captures: put the room in a state that shows its goal (a protocol requirement so a room's
+    /// own pose runs through `any NlRoom`; the extension's default leaves the room as it starts).
+    func debugPose()
     #endif
 }
 
@@ -87,5 +90,6 @@ extension NlRoom {
     var rightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { [] }
     func robotLit(saveNeeds: [String]) -> Set<String> { Set(robotWanted(saveNeeds: saveNeeds)) }
     func robotGoals(saveNeeds: [String]) -> [PlayGoal] { [] }
+    func debugPose() {}
 }
 #endif

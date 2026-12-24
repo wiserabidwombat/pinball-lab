@@ -77,6 +77,21 @@ struct NlColumn {
     /// T8 M7 v1 (DEBUG labs): one room of each type the table can have, for the robot's shots and the objectives
     /// (a generated maze may lack a type). nil = the column's own rooms.
     var labRooms: (() -> [NlRoom])? = nil
+    /// T8 M9 (for 9 to Alive's art): each cell's floor fill and wall / post colour (nil = the grey-box colours; Neon's
+    /// cells use the neon look), and art a table adds to a cell's floor once, after the fill and before the walls.
+    var cellColors: ((_ cell: Int) -> (floor: SKColor, wall: SKColor))? = nil
+    var cellDecor: ((_ cell: Int, _ floor: SKNode) -> Void)? = nil
+    /// T8 M9 (for 9 to Alive's sounds): a table's own clips for the theme's events (MonSound names) and each one's gain.
+    /// Set, the column plays its machine sounds from the shared kit and these for the rest; nil = Monsoon's sounds.
+    /// `bedLoops`: looping layers played under a running game.
+    var themeClips: [MonSound: (clip: String, gain: Float)]? = nil
+    var bedLoops: [(clip: String, gain: Float)]? = nil
+
+    #if DEBUG
+    /// T8 M9 (for 9 to Alive's Rules Lab): a table on this engine brings its own Rules Lab scripts, cannons, actions,
+    /// flags, values and start cell. Nil = Neon's own.
+    var rulesHooks: NlRulesHooks? = nil
+    #endif
 
     /// T8 M4 v1: a cell's name on the grid (column letter, row number from the bottom: A1 is the bottom-left).
     func cellName(_ i: Int) -> String {
@@ -202,6 +217,9 @@ final class NlTableScene: SKScene, RendererHostedScene {
     private let settings: GameSettings
     private let cameraRig = NlCameraRig()
     private let sound = MonSoundPlayer()
+    /// T8 M9: the shared kit player, for a column with its own theme sounds (NlColumn.themeClips / bedLoops).
+    private lazy var kit = KitSoundPlayer()
+    private var lastSpinnerSound: TimeInterval = -1
     /// The touch surface when the SKRenderer host draws the scene (devices); `view` is nil then.
     weak var hostView: UIView?
     private var buildTag: SKLabelNode?
@@ -351,6 +369,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
             guard isAttractMode != oldValue else { return }
             physicsWorld.speed = isAttractMode ? 0 : 1
             if isAttractMode { releaseAllControls() }
+            if isAttractMode, usesKit { kit.stopLoops() }    // T8 M9: the bed stops at the Menu
             // T8 M7 v2 (review): back at the Menu with this maze played: build the next one now, behind the Menu, so
             // Play doesn't rebuild it.
             if isAttractMode, !mazeReady, column.nextMaze != nil, !floors.isEmpty { buildNextMazeAt = gameTime }
@@ -365,6 +384,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     var isGamePaused = false {
         didSet {
             if isGamePaused { releaseNonTouchControls() }
+            if usesKit { kit.holdLoops(isGamePaused) }       // T8 M9: the bed pauses where it is
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -1106,7 +1126,45 @@ final class NlTableScene: SKScene, RendererHostedScene {
         if shotLab != nil { return }
         if playLab != nil, playLab?.isWatching != true { return }   // the robot plays silently unless watched
         #endif
+        if usesKit { themeSfx(s); return }
         sound.play(s, volume: Float(settings.soundVolume))
+    }
+
+    // MARK: - T8 M9: a column's own theme sounds (NlColumn.themeClips / bedLoops) on the shared kit
+
+    private var usesKit: Bool { column.themeClips != nil || column.bedLoops != nil }
+
+    private func themeSfx(_ s: MonSound) {
+        let v = Float(settings.soundVolume)
+        let clips = column.themeClips ?? [:]
+        kit.preload(clips.values.map(\.clip))               // no-op once loaded
+        switch s {
+        case .flipper: kit.play(.flipper, volume: v * 0.32)
+        case .sling: kit.play(.sling, volume: v * 0.6)
+        case .bumper: kit.play(.bumper, volume: v * 0.65)
+        case .standup, .captiveKnock: kit.play(.standup, volume: v * 0.6)
+        case .spinner:                                     // one tick per 50 ms at most
+            guard gameTime - lastSpinnerSound >= 0.05 else { return }
+            lastSpinnerSound = gameTime
+            kit.play(.spinner, volume: v * 0.5)
+        case .kickback, .upKick, .scoopOut: kit.play(.kickout, volume: v * 0.7)
+        case .gate: kit.play(.rollover, volume: v * 0.4)
+        default:
+            if let c = clips[s] { kit.play(clip: c.clip, volume: v * c.gain) }
+        }
+    }
+
+    /// The bed: every layer while a game runs. Silent at game over, for a robot nobody watches and in the Rules Lab.
+    private func stepBed(_ dt: CGFloat) {
+        #if DEBUG
+        if playLab != nil, playLab?.isWatching != true { kit.stopLoops(); return }
+        if rulesLab != nil { kit.stopLoops(); return }
+        #endif
+        guard let layers = column.bedLoops, !layers.isEmpty else { return }
+        kit.preloadLoops(layers.map(\.clip))
+        let v = Float(settings.soundVolume)
+        for l in layers { kit.setLoop(l.clip, target: game.isGameOver ? 0 : v * l.gain) }
+        kit.stepLoops(dt: Float(dt))
     }
 
     // MARK: - Input
@@ -1241,6 +1299,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
         }
         updateRides(dt)
         floors.forEach { $0.room.update(dt) }
+        if usesKit { stepBed(dt) }
         // T10 M3 v1: during a move between floors the ball's cell is the one it's going to.
         if let tick = column.tick, !game.isGameOver, let banner = tick(dt, pendingArrival?.floor ?? activeFloor) {
             showBanner(banner)
@@ -1484,7 +1543,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
                 game.add(NlPoints.slingshot)
                 hitHaptic.impactOccurred(intensity: 0.6)
                 sparkBurst(in: ballNode.parent ?? self, at: ballNode.position,
-                           color: column.neon ? NlNeon.cyan : Self.wallColor)
+                           color: column.neon ? NlNeon.cyan : cellColors((ballNode.parent as? NlCellFloor)?.index ?? 0).wall)
                 sfx(.sling)
             }
         case NlPhysicsCategory.target:
@@ -1535,6 +1594,12 @@ extension NlTableScene {
     /// T8 M7 v3: a Core breach (from NlCoreRoom). On a generated 3 × 3 maze, in a player's game, the first one unlocks
     /// 4 × 4 mazes (saved; from the next maze built) and says so after the breach banner. Robot games and the hand-made
     /// test maze (Shot Lab) never unlock.
+    /// T8 M9: a cell's colours and art (NlColumn.cellColors / cellDecor), for its floor (NlCellFloor).
+    func cellColors(_ cell: Int) -> (floor: SKColor, wall: SKColor) {
+        column.cellColors?(cell) ?? (Self.floorColor, Self.wallColor)
+    }
+    func decorateCell(_ cell: Int, floor: SKNode) { column.cellDecor?(cell, floor) }
+
     func coreBreached() {
         guard column.mazeSeed != nil, column.width == 3, !game.isRobot, NlColumn.neonGridSize == 3 else { return }
         NlColumn.setNeonGridSize(4)
@@ -1663,7 +1728,49 @@ extension NlTableScene: ShotLabHost {
         labEvent("debugSkip")
     }
 
+    /// T8 M8 v6: a room's short name (NlWordRoom → Word).
+    static func debugRoomName(_ room: NlRoom) -> String {
+        var s = String(describing: type(of: room))
+        for p in ["Nta", "Nl"] where s.hasPrefix(p) { s.removeFirst(p.count); break }
+        if s.hasSuffix("Room") { s.removeLast(4) }
+        return s
+    }
+
+    /// T8 M9: the How to Play pose: no build tag or minimap, one ball resting on the left flipper, the room in its
+    /// pose state (NlRoom.debugPose), the scene paused. Prints the floor → screen mapping (points) for the picture script.
+    /// `floor`: the floor (cell) to pose on.
+    func debugPose(floor poseFloor: Int = 0) {
+        guard floors.indices.contains(poseFloor) else { return }
+        buildTag?.isHidden = true
+        buildTagBack?.isHidden = true
+        minimapNode?.isHidden = true
+        removeAllBalls()
+        nextBallAt = nil
+        pendingArrival = nil
+        setActiveFloor(poseFloor)
+        if let cradle = shotLabFlippers.first?.cradle { shotLabPlaceBall(at: cradle) }
+        room.debugPose()
+        game.banner = nil
+        game.status = nil
+        refreshCamera()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            self.isGamePaused = true
+            let a = self.poseScreen(.zero), b = self.poseScreen(CGPoint(x: 600, y: 1060))
+            print("NLPOSE \(Self.debugRoomName(self.room)) map \(a.x),\(a.y) \(b.x),\(b.y) view \((self.view ?? self.hostView)?.bounds.size ?? .zero)")
+        }
+    }
+
+    /// A point on the active floor → screen points (the camera has no rotation).
+    private func poseScreen(_ p: CGPoint) -> CGPoint {
+        let sp = floor.convert(p, to: self)
+        guard let cam = camera, let v = view ?? hostView else { return .zero }
+        let s = cam.xScale
+        return CGPoint(x: v.bounds.midX + (sp.x - cam.position.x) / s, y: v.bounds.midY - (sp.y - cam.position.y) / s)
+    }
+
     func debugStartShotLab() {
+        kit.stopLoops()
         stopPlayLab(saving: true)                  // a Shot Lab started mid Play Lab ends that run first
         isAttractMode = false
         removeAllBalls()
@@ -1995,6 +2102,19 @@ extension NlTableScene: PlayLabHost {
     }
 }
 
+/// T8 M9: another table's Rules Lab on Neon's engine (NlColumn.rulesHooks). Each closure gets the scene; the scene's
+/// `rulesLabGo(toCell:)` brings a ball up from below on a cell.
+@MainActor
+struct NlRulesHooks {
+    var scripts: [String: [RulesStep]]
+    var cannon: (_ name: String, _ scene: NlTableScene) -> (CGPoint, CGVector)?
+    var act: (_ name: String, _ scene: NlTableScene) -> Void
+    var flags: (_ scene: NlTableScene) -> Set<String> = { _ in [] }
+    var value: (_ key: String, _ scene: NlTableScene) -> Int? = { _, _ in nil }
+    /// The cell each script starts on (the scene has already reset the game and every room).
+    var startCell: (_ scene: NlTableScene) -> Int = { _ in 0 }
+}
+
 extension NlTableScene: RulesLabHost {
     static let rulesScripts: [String: [RulesStep]] = {
         let cal: [(String, String)] = [
@@ -2034,7 +2154,8 @@ extension NlTableScene: RulesLabHost {
 
     func debugStartRulesLab(_ script: String) {
         isAttractMode = false
-        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        guard let lab = RulesLab.make(host: self, scripts: column.rulesHooks?.scripts ?? Self.rulesScripts,
+                                      requested: script) else { exit(1) }
         rulesLab = lab
         rulesLabResetForNextScript()
     }
@@ -2048,7 +2169,21 @@ extension NlTableScene: RulesLabHost {
         if floor?.kickbackLit == true { f.insert("kickbackLit") }
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
+        if let h = column.rulesHooks { f.formUnion(h.flags(self)) }
         return f
+    }
+    func rulesLabValue(_ key: String) -> Int? {
+        if let h = column.rulesHooks, let v = h.value(key, self) { return v }   // nil: the scene's own keys
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        default: return nil
+        }
+    }
+    /// T8 M9: takes every ball off and brings one up from below on `cell` (for Rules Lab actions).
+    func rulesLabGo(toCell cell: Int) {
+        guard floors.indices.contains(cell) else { return }
+        removeAllBalls()
+        arrive(.fromBelow, on: cell, newBall: false)
     }
     var rulesLabBalls: [PlayRobotView.Ball] {
         balls.map {
@@ -2086,10 +2221,14 @@ extension NlTableScene: RulesLabHost {
         visited = []
         coreReached = false
         game.reset()
-        arrive(.fromBelow, on: vaultCell, newBall: true)
+        var start = column.rulesHooks?.startCell(self) ?? vaultCell
+        if !floors.indices.contains(start) { start = 0 }
+        newBallCell = start
+        arrive(.fromBelow, on: start, newBall: true)
     }
 
     func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        if let h = column.rulesHooks { return h.cannon(name, self) }
         switch name {
         case "block1", "block2", "block3", "block4":
             let i = Int(String(name.last!))! - 1
@@ -2136,6 +2275,7 @@ extension NlTableScene: RulesLabHost {
     }
 
     func rulesLabAct(_ action: String) {
+        if let h = column.rulesHooks { h.act(action, self); return }
         switch action {
         case "goSwitchyard":
             if let idx = floors.firstIndex(where: { $0.room is NlSwitchyardRoom }) {

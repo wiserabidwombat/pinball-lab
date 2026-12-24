@@ -131,10 +131,13 @@ final class QfRunMap {
 
     func canBuy(_ item: QfShopItem) -> Bool {
         guard here == .merchant, run.gold >= item.price, !isOver else { return false }
-        if item.once && bought.contains(item.id) { return false }
+        if item.once && owns(item) { return false }
         if item.id == "potion" && run.hp >= run.maxHP { return false }
         return true
     }
+
+    /// Bought here, or found in the forest (T9 M6 v1: the Old Well finds the same gear).
+    func owns(_ item: QfShopItem) -> Bool { bought.contains(item.id) || run.loot.contains(item.name) }
 
     func buy(_ item: QfShopItem) {
         guard canBuy(item) else { return }

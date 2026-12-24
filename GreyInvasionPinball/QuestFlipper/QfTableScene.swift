@@ -151,6 +151,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private var scoops: [Scoop] = []
     private var spinnerFlash: SKShapeNode?
     private var digSpins: CGFloat = 0
+    /// T9 M6 v1: the search spots that already gave their find this visit (QfLoot).
+    private var searched: Set<QfSearchSpot> = []
     private var lastSpinAt: TimeInterval = 0
     private var hpLostLast = 0
     private var ramps: [QfRamp] = []
@@ -270,7 +272,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M5 v1"
+    static let buildTagText = "T9 M6 v1"
     /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
     var poseTopDown = false
 
@@ -995,8 +997,10 @@ final class QfTableScene: SKScene, RendererHostedScene {
             witch.banishPending = true                         // banished in update()
         } else {
             showBanner("WITCH −\(damage) · \(witch.hp) HP LEFT")
-            witch.moveAt = gameTime + QfTableLayout.witchFleeAfterHit
-            witch.fleeing = true
+            if !game.run.loot.contains(QfLoot.mothCharm) {         // T9 M6 v1: the Moth Charm holds her in place
+                witch.moveAt = gameTime + QfTableLayout.witchFleeAfterHit
+                witch.fleeing = true
+            }
         }
         updateStatus()
     }
@@ -1302,6 +1306,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         targetLastHit = [:]
         treantHP = QfMonsterHP.treant
         digSpins = 0
+        searched = []
         defeats = 0
         removeAction(forKey: "gateBanner")
         setExitLit(false)
@@ -1642,9 +1647,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 if witch.active {
                     witchLanternHit(0, damage: max(1, Int((QfTableLayout.witchWellDamage * game.run.ballStrength).rounded())))
                 } else {
-                    showBanner("OLD WELL · SEARCHED")
+                    search(.well, "OLD WELL")
                 }
-            case .log: showBanner("HOLLOW LOG · SEARCHED")
+            case .log: search(.log, "HOLLOW LOG")
             }
             labEvent(scoops[i].kind == .well ? "well" : "log")
             return
@@ -1674,6 +1679,19 @@ final class QfTableScene: SKScene, RendererHostedScene {
                           release: CGVector(dx: 0, dy: -QfTableLayout.inlaneReleaseSpeed), hidden: true)
             }
         }
+    }
+
+    /// T9 M6 v1: a search spot's find, once per visit; after that it's just searched.
+    private func search(_ spot: QfSearchSpot, _ name: String) {
+        guard !searched.contains(spot) else {
+            showBanner("\(name) · SEARCHED")
+            return
+        }
+        searched.insert(spot)
+        let found = QfLoot.search(spot, run: &game.run)
+        showBanner("\(name) · FOUND \(found)")
+        cameraRig.shake(strength: 2, duration: 0.2)
+        updateStatus()
     }
 
     // MARK: - The Treant's bark
@@ -2284,7 +2302,11 @@ final class QfTableScene: SKScene, RendererHostedScene {
                     spinnerFlash?.strokeColor = .white
                     game.add(QfPoints.spin * Int(spins.rounded()))
                     sfx(.spinner)
-                    showBanner("GRAVEYARD · DIG \(Int(digSpins))")
+                    if !searched.contains(.graveyard), digSpins >= QfLoot.digNeeded {   // T9 M6 v1: unearthed
+                        search(.graveyard, "GRAVEYARD")
+                    } else {
+                        showBanner("GRAVEYARD · DIG \(Int(digSpins))")
+                    }
                     labEvent("spinner")
                 }
                 // The Graveyard orbit made: crossing the line along the top of the arch going right.

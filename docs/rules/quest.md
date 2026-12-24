@@ -36,7 +36,7 @@ An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight 
 - **[QF-MOD-01]** *Wisps in the Glade* — Hitting any of the 3 drifting Wisps bursts it (+500, +5 gold) and lowers the upper diverter once all 3 are down. `covers: wisps`
 - **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: plungeGhostRoots`
 - **[QF-MOD-03]** *Treant Roots Grab & Knockback* — During the Treant fight, Roots rise on the right sling: slow balls are grabbed and held (`THE ROOTS GRAB YOU`), fast hits knock them back (`ROOTS KNOCKED BACK`). `covers: plungeGhostRoots`
-- **[QF-MOD-04]** *Scoops & Graveyard* — `well` searches and subways to the left inlane; `log` searches and ejects to the left flipper; `spinner` builds Dig spins; `orbit` scores Graveyard Orbit. `covers: calibrate`
+- **[QF-MOD-04]** *Scoops & Graveyard* — `well` searches and subways to the left inlane; `log` searches and ejects to the left flipper; `spinner` builds Dig spins; `orbit` scores Graveyard Orbit. Each search spot finds one thing per visit (`QfLoot`, T9 M6): the log's first catch (herb +5 HP or 10 gold), the Graveyard at 25 dig spins (herb +10 HP or 25 gold), the well's first catch (gear not yet owned: Bark Shield, Lantern Ball, Iron Ring, Moth Charm; else 40 gold) — `… · FOUND …`, then `… · SEARCHED`. `covers: calibrate`
 
 ## Multiballs
 

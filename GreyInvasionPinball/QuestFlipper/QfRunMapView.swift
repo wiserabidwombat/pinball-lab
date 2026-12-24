@@ -83,6 +83,16 @@ struct QfRunMapView: View {
                     .foregroundStyle(Self.gold)
                     .accessibilityLabel("Lantern Ball")
             }
+            if map.run.loot.contains(QfLoot.ironRing) {                 // T9 M6 v1: gear found in the forest
+                Image(systemName: "circle.circle.fill")
+                    .foregroundStyle(.white.opacity(0.8))
+                    .accessibilityLabel("Iron Ring")
+            }
+            if map.run.loot.contains(QfLoot.mothCharm) {
+                Image(systemName: "moon.stars.fill")
+                    .foregroundStyle(Color(red: 0.75, green: 0.65, blue: 1.0))
+                    .accessibilityLabel("Moth Charm")
+            }
             Spacer()
             Text(map.run.className)
                 .font(.orbitron(12, .bold))
@@ -263,7 +273,7 @@ struct QfRunMapView: View {
                         Button {
                             map.buy(item)
                         } label: {
-                            Text(item.once && map.bought.contains(item.id) ? "Owned" : "\(item.price)")
+                            Text(item.once && map.owns(item) ? "Owned" : "\(item.price)")
                                 .font(.orbitron(13, .bold))
                                 .monospacedDigit()
                                 .frame(minWidth: 56)

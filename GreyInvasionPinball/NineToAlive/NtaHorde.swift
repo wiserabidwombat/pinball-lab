@@ -15,13 +15,15 @@ import Observation
 final class NtaHorde {
     // MARK: Tuning (T10 M3 v1; the Play Lab will tell)
     /// Seconds per floor at the start of a stay on a floor (the first building).
-    static let floorSeconds: Double = 60
+    /// T10 B1 v2: 60 → 75 (Play Lab 12-24: advanced and expert robots climbed 2–3 of the 7 floors; 1 of 80 games reached
+    /// the Roof).
+    static let floorSeconds: Double = 75
     /// T10 Roof round 3 (Aaron 2026-12-03 "faster in each new building"): each building after the first takes this many
-    /// seconds off a floor (60 → 50 → 40 …), down to `fastestFloorSeconds`.
+    /// seconds off a floor (75 → 65 → 55 …), down to `fastestFloorSeconds`.
     static let buildingSpeedUp: Double = 10
     static let fastestFloorSeconds: Double = 30
     /// The climb's speed goes up by its starting speed every this many seconds on the same floor (2× after 60 s,
-    /// 3× after 120 s). From a fresh start the horde takes ~44 s to climb a floor.
+    /// 3× after 120 s). From a fresh start the horde takes ~52 s to climb a floor (it was ~44 s at 60 s per floor).
     static let rampSeconds: Double = 60
     /// T10 M3 v4: a barricade (B·A·R on a floor) boards up the stairwell: the horde stops climbing, and the pace clock
     /// stops too, for this long. Another barricade adds the same again, up to `barricadeMaxSeconds`.
@@ -155,6 +157,23 @@ final class NtaHorde {
     func name(_ floor: Int) -> String {
         floor == 0 ? "L" : floor == floorCount - 1 ? "R" : "\(floor + 1)"
     }
+
+    #if DEBUG
+    /// T10 B1 Rules Lab: put the horde on a floor (−1 = the basement), at the foot of the next flight.
+    func rulesSet(level n: Int) {
+        level = max(-1, n)
+        progress = 0
+    }
+    /// T10 B1 Rules Lab: run the horde's clock this long with the ball on `floor`.
+    func rulesRun(seconds: Double, ballFloor floor: Int) {
+        var left = seconds
+        while left > 0 {
+            let dt = min(0.05, left)
+            _ = tick(CGFloat(dt), ballFloor: floor)
+            left -= dt
+        }
+    }
+    #endif
 
     /// For the debug build tag.
     var tagText: String {

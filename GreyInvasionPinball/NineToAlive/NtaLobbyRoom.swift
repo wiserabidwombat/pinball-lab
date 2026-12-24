@@ -41,6 +41,10 @@ final class NtaLobbyRoom: NlRoom {
     // MARK: Tuning (T10 M1 v1)
     /// Spins of the revolving door that open the stairs (proposal: ~15–25 spins per good door shot, so 2–3 shots).
     static let spinsToOpen = 40
+    /// T10 L1 (Aaron 12-24: one door shot opening the stairs "feels a bit easy. Maybe it should take 2 or 3 times"): one
+    /// shot's spins count at most this many toward opening (every spin still scores), so it takes two shots. Three
+    /// (15) kept 22 of 40 Play Lab robots on the Lobby (playlab-alive-2026-12-24T17-04-21Z; 8 of 40 before).
+    static let spinsPerShot = 20
     /// A floor ball crossing into the stairs' mouth going up at least this fast is taken up (the Switchyard's ramp rule).
     static let stairsMinSpeed: CGFloat = 400
     static let stairsRideScale: CGFloat = 0.7
@@ -55,6 +59,8 @@ final class NtaLobbyRoom: NlRoom {
     private weak var cell: NlCellFloor?
     private var spinner: NtaSpinner?
     private var spins = 0
+    /// T10 L1: the spins counted from the door's current spin (it starts over when the door stops).
+    private var shotSpins = 0
     private var stairsOpen = false
     private var deskHit: Set<String> = []
     private var barricades = 0
@@ -130,6 +136,7 @@ final class NtaLobbyRoom: NlRoom {
     func newGame() {
         horde?.reset()                  // T10 M3 v1: every floor's room calls it; resetting twice is harmless
         spins = 0
+        shotSpins = 0
         stairsOpen = false
         deskHit = []
         barricades = 0
@@ -157,6 +164,7 @@ final class NtaLobbyRoom: NlRoom {
         if let spinner {
             let n = spinner.update(dt: dt)
             if n > 0 { addSpins(n) }
+            if !spinner.isSpinning { shotSpins = 0 }       // T10 L1: the door stopped, the next shot counts afresh
         }
         if !stairsOpen {                           // the spin lamps' next lamp blinks: shoot the door
             blink += dt
@@ -223,7 +231,7 @@ final class NtaLobbyRoom: NlRoom {
         cell.haptic(1)
     }
 
-    var tagText: String { "T10 M3 v5 · \(horde?.tagText ?? "no horde") · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)\(zombieCrew.map { $0.spot > 0 ? " · \($0.name) \($0.isBlocking ? "BLOCKS" : "out")" : "" }.joined())" }
+    var tagText: String { "T10 F1 LOBBY · \(horde?.tagText ?? "no horde") · spins \(spins)/\(Self.spinsToOpen)\(stairsOpen ? " · OPEN" : "") · bar \(barricades) · bonk \(bonks)\(zombieCrew.map { $0.spot > 0 ? " · \($0.name) \($0.isBlocking ? "BLOCKS" : "out")" : "" }.joined())" }
 
     var status: String? {
         stairsOpen ? "STAIRS OPEN ▲  ·  GO UP!" : "REVOLVING DOOR \(min(spins, Self.spinsToOpen))/\(Self.spinsToOpen)"
@@ -319,7 +327,9 @@ final class NtaLobbyRoom: NlRoom {
             // Aaron (11-29): zombies come out only while the horde is right below the ball's floor, never on the Lobby:
             // they're the horde's warning sign. A zombie at home waits only while that holds (its wait starts over
             // when the horde falls back); one already out keeps going until it's bonked.
-            let hordeClose = (horde?.ballFloor ?? 0) > 0 && (horde?.isAtTheDoor ?? false)
+            // T10 B1 v2 (the Lobby is the only floor with zombies, so they never came out): from the second building
+            // on they come out on the Lobby too (the horde's always right below it); the first building's Lobby stays calm.
+            let hordeClose = (horde?.ballFloor ?? 0) > 0 ? (horde?.isAtTheDoor ?? false) : (horde?.building ?? 0) > 0
             if z.spot == 0, !hordeClose { z.timer = 0; continue }
             // Play Lab (playlab-alive-2026-11-29T14-08-07Z, waits 15/20 s, both out together): the door was blocked so
             // often the stairs hardly opened (door shots 70 → 1 a run). One zombie out at a time, longer waits.
@@ -327,7 +337,7 @@ final class NtaLobbyRoom: NlRoom {
             z.timer += dt
             guard z.timer >= (z.spot == 0 ? z.wait : z.step), spotIsClear(z, z.spot + 1) else { continue }
             place(z, at: z.spot + 1, tween: true)
-            cell.sfx(.gate)
+            cell.sfx(.saguaros)                             // T10 S1: a groan (nta_sfx_groan via NtaColumn's theme clips)
             if z.isBlocking {
                 cell.showBanner("\(z.name) BLOCKS THE \(z.lane)! BONK \(z.name == "GARY" ? "HIM" : "HER")!")
                 cell.haptic(0.6)
@@ -364,7 +374,9 @@ final class NtaLobbyRoom: NlRoom {
 
     private func addSpins(_ n: Int) {
         guard let cell, !cell.isTilted else { return }     // a tilted table's door counts nothing
-        spins += n
+        let counted = min(n, max(0, Self.spinsPerShot - shotSpins))
+        shotSpins += counted
+        spins += counted
         cell.score(NtaPoints.spin * n)
         if tickCooldown == 0 {
             cell.sfx(.spinner)
@@ -486,6 +498,7 @@ final class NtaLobbyRoom: NlRoom {
                 eye.strokeColor = .clear
                 head.addChild(eye)
             }
+            NtaZombieArt.dress(head, size: 34, variant: z.name == "GARY" ? 0 : 4)   // T10 F1
             cell.addChild(head)
             zombieHeads[z.name] = head
         }
@@ -612,3 +625,20 @@ final class NtaLobbyRoom: NlRoom {
     }
     #endif
 }
+
+// T10 B1: the Rules Lab hooks (NtaRules).
+#if DEBUG
+extension NtaLobbyRoom: NtaRulesRoom {
+    var rulesCell: NlCellFloor? { cell }
+    func rulesAct(_ name: String) -> Bool {
+        if name == "open" { shotSpins = 0; spins = Self.spinsToOpen - 1; addSpins(1); return true }
+        if name.hasPrefix("spins="), let n = Int(name.dropFirst(6)) { spinner?.stop(); shotSpins = 0; spins = n; refreshLook(); return true }
+        if name == "zombieOut", let z = zombieCrew.first {         // T10 H1 (How to Play): GARY out blocking the door lane
+            place(z, at: z.spots.count - 1, tween: false); return true
+        }
+        return false
+    }
+    func rulesValue(_ key: String) -> Int? { key == "spins" ? spins : nil }
+    func rulesFlags() -> Set<String> { stairsOpen ? ["stairsOpen"] : [] }
+}
+#endif

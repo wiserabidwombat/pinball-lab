@@ -20,8 +20,8 @@ enum NtaRoofLayout {
     /// Each flare's block, H, E, L, P (closed: last point = first).
     static let flareBlocks: [[CGPoint]] = [
         [
-            CGPoint(x: 96.0, y: 710.8), CGPoint(x: 63.4, y: 695.5), CGPoint(x: 4.2, y: 822.4),
-            CGPoint(x: 36.8, y: 837.6), CGPoint(x: 96.0, y: 710.8),
+            CGPoint(x: 63.4, y: 695.5), CGPoint(x: 96.0, y: 710.8), CGPoint(x: 36.8, y: 837.6),
+            CGPoint(x: 20.0, y: 861.9), CGPoint(x: 20.0, y: 788.6), CGPoint(x: 63.4, y: 695.5),
         ],
         [
             CGPoint(x: 139.1, y: 933.6), CGPoint(x: 104.2, y: 924.9), CGPoint(x: 70.3, y: 1060.7),
@@ -33,7 +33,7 @@ enum NtaRoofLayout {
         ],
         [
             CGPoint(x: 536.6, y: 695.5), CGPoint(x: 504.0, y: 710.8), CGPoint(x: 563.2, y: 837.6),
-            CGPoint(x: 595.8, y: 822.4), CGPoint(x: 536.6, y: 695.5),
+            CGPoint(x: 580.0, y: 861.9), CGPoint(x: 580.0, y: 788.6), CGPoint(x: 536.6, y: 695.5),
         ],
     ]
 

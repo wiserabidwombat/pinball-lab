@@ -17,6 +17,10 @@ struct NtaTableView: View {
     @State private var horde: NtaHorde
     @State private var screen: Screen = .menu
     @State private var isPaused = false
+    /// T10 H1: How to Play (menu and pause card; NtaHowToPlay.swift).
+    @State private var showHowTo = false
+    /// T10 H1 (DEBUG): a How to Play capture hides the HUD.
+    @State private var cleanShot = false
     @Environment(\.scenePhase) private var scenePhase
 
     /// Zombie green, the table's accent.
@@ -41,7 +45,7 @@ struct NtaTableView: View {
             TableSKView(scene: scene, preferredFramesPerSecond: DisplayRate.max)   // 120 or the screen's 60; SKRenderer on devices (iPad pacing)
                 .ignoresSafeArea()
 
-            if screen == .playing {
+            if screen == .playing && !cleanShot {
                 playingOverlay
             }
 
@@ -54,6 +58,10 @@ struct NtaTableView: View {
                 gameOverOverlay
             default:
                 EmptyView()
+            }
+
+            if showHowTo {                                  // T10 H1
+                NtaHowToPlayView { showHowTo = false }
             }
         }
         .background(Color.black)
@@ -68,11 +76,60 @@ struct NtaTableView: View {
             #if DEBUG
             // `-playlab alive` (tools/playlab_run.sh alive) starts the Play Lab at once; `-shotlab alive`
             // (tools/shotlab_run.sh alive) the Shot Lab. The app quits when the run is done.
-            if PlayLab.launchTable == "alive" || (PlayLab.launchTable == nil && ShotLab.launchTable == "alive") {
+            if let goal = NtaRules.poseGoal, let pose = NtaRules.poses[goal] {   // T10 H1: tools/nta_pose_shots.sh
+                Task { @MainActor in
+                    while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    startGame()
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    guard let box = NtaRules.poseBox else { print("NTAPOSE no column"); return }
+                    guard let i = box.rooms.firstIndex(where: { NtaRules.name($0) == pose.floor }) else { return }
+                    NtaRules.act("go:\(pose.floor)", box, scene)  // a real arrival, so the room knows the ball is there
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    cleanShot = true
+                    scene.debugPose(floor: i)                      // (it pauses the scene 0.6 s later)
+                    let known = pose.acts.filter { (box.rooms[i] as? NtaRulesRoom)?.rulesAct($0) == true }
+                    print("NTAPOSE \(goal) floor \(i) acts \(known.count)/\(pose.acts.count)")
+                    if let cell = (box.rooms[i] as? NtaRulesRoom)?.rulesCell {   // target centres, for the picture script
+                        for t in cell.targets {
+                            let b = t.face.path?.boundingBox ?? .zero
+                            let c = cell.convert(CGPoint(x: b.midX, y: b.midY), from: t.face)
+                            print("NTATARGET \(t.name) \(Int(c.x)) \(Int(c.y))")
+                        }
+                        // T10 F1 (full art): every shape on the floor, in cell points, for tools/nta_art_render.py.
+                        cell.enumerateChildNodes(withName: "//*") { node, _ in
+                            guard let sh = node as? SKShapeNode, let path = sh.path, !sh.isHidden else { return }
+                            var pts: [String] = []
+                            path.applyWithBlock { e in
+                                let el = e.pointee
+                                let n = [CGPathElementType.moveToPoint: 1, .addLineToPoint: 1, .addQuadCurveToPoint: 2,
+                                         .addCurveToPoint: 3][el.type] ?? 0
+                                if el.type == .moveToPoint { pts.append("M") }
+                                for k in 0..<n {
+                                    let q = cell.convert(el.points[k], from: sh)
+                                    pts.append("\(Int(q.x.rounded())),\(Int(q.y.rounded()))")
+                                }
+                                if el.type == .closeSubpath { pts.append("Z") }
+                            }
+                            func rgba(_ c: SKColor) -> String {
+                                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                                c.getRed(&r, green: &g, blue: &b, alpha: &a)
+                                return "\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255)),\(Int(a * 255))"
+                            }
+                            print("NTASHAPE \(node.name ?? "-") z \(sh.zPosition) lw \(sh.lineWidth) s \(rgba(sh.strokeColor)) f \(rgba(sh.fillColor)) p \(pts.joined(separator: " "))")
+                        }
+                    }
+                }
+            } else if PlayLab.launchTable == "alive" || (PlayLab.launchTable == nil && ShotLab.launchTable == "alive") {
                 let shot = PlayLab.launchTable == nil
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
                     try? await Task.sleep(for: .milliseconds(500))
+                    if shot && NtaRules.isLaunched {          // T10 B1: the Rules Lab (tools/shotlab_run.sh alive ruleslab)
+                        startGame()
+                        scene.debugStartRulesLab(UserDefaults.standard.string(forKey: "ruleslab-script") ?? "lobbyLocked")
+                        return
+                    }
                     screen = .playing
                     setPaused(false)
                     if shot { scene.debugStartShotLab() } else { scene.debugStartPlayLab() }
@@ -104,6 +161,7 @@ struct NtaTableView: View {
     }
 
     private func gamepadA() {
+        guard !showHowTo else { showHowTo = false; return }   // T10 H1: A closes How to Play
         switch screen {
         case .menu:
             startGame()
@@ -113,7 +171,7 @@ struct NtaTableView: View {
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver else { return }
+        guard !showHowTo, screen == .playing, !game.isGameOver else { return }
         setPaused(!isPaused)
     }
 
@@ -241,6 +299,7 @@ struct NtaTableView: View {
                 Spacer()
 
                 overlayButton("Play", prominent: true, action: startGame)
+                overlayButton("How to Play") { showHowTo = true }       // T10 H1
 
                 Text("Touch left or right to flip · climb before the horde catches up: a drain drops you a floor, but on the Lobby or onto the horde it costs a ball")
                     .font(.system(.footnote))
@@ -280,8 +339,14 @@ struct NtaTableView: View {
             overlayButton("Resume", prominent: true) { setPaused(false) }
                 .padding(.top, 8)
             volumeRow
+            overlayButton("How to Play") { showHowTo = true }   // T10 H1
             #if DEBUG
             // T10 Roof round 2: straight to the Roof (no ball lost), to test it without climbing seven floors.
+            // T10 Floors round 1: up one floor from the ball's (no ball lost), to test the floors in turn.
+            overlayButton("Skip up a floor") {
+                scene.debugSkip(to: min(horde.ballFloor + 1, NtaColumn.floorCount - 1))
+                setPaused(false)
+            }
             overlayButton("Skip to the Roof") {
                 scene.debugSkip(to: NtaColumn.floorCount - 1)
                 setPaused(false)

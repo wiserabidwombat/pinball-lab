@@ -15,7 +15,7 @@
 //     waits, and no drain costs a ball (NtaHorde.isEscaping).
 //   THE NEXT BUILDING: when one ball is left (or none), the multiball is over: NEXT BUILDING bonus (250,000 × the
 //     building number), the run starts over in the Lobby of a fresh building (NlTableScene.restartColumn, the hook in
-//     Neon's engine), and the horde climbs faster there (60 → 50 → 40 … s per floor, NtaHorde.startBuilding).
+//     Neon's engine), and the horde climbs faster there (75 → 65 → 55 … s per floor since T10 B1 v2, NtaHorde.startBuilding).
 // The Roof has no exits: nothing is above it.
 import SpriteKit
 import CoreGraphics
@@ -230,7 +230,7 @@ final class NtaRoofRoom: NlRoom {
         phase = .flying
         phaseTime = 0
         helicopter?.position = Self.flyInFrom
-        cell.sfx(.lanesComplete)
+        cell.sfx(.dustDevil)                                // T10 S1: the rotor (nta_sfx_rotor via NtaColumn's theme clips)
         cell.haptic(1)
         cell.labEvent("help")
         refreshLook()
@@ -294,7 +294,7 @@ final class NtaRoofRoom: NlRoom {
     func ballLeft(by exit: NlExit) {}
 
     var tagText: String {
-        "T10 R3 v1 · \(horde?.tagText ?? "no horde") · \(letters) · \(phase)\(escapes > 0 ? " · escapes \(escapes)" : "")\(jackpots > 0 ? " · jackpots \(jackpots)" : "")"
+        "T10 R3 v2 · \(horde?.tagText ?? "no horde") · \(letters) · \(phase)\(escapes > 0 ? " · escapes \(escapes)" : "")\(jackpots > 0 ? " · jackpots \(jackpots)" : "")"
     }
 
     var status: String? {
@@ -500,3 +500,35 @@ final class NtaRoofRoom: NlRoom {
     }
     #endif
 }
+
+// T10 B1: the Rules Lab hooks (NtaRules).
+#if DEBUG
+extension NtaRoofRoom: NtaRulesRoom {
+    var rulesCell: NlCellFloor? { cell }
+    func rulesValue(_ key: String) -> Int? {
+        switch key {
+        case "jackpots": return jackpots
+        case "flares": return lit.count
+        default: return nil
+        }
+    }
+    func rulesFlags() -> Set<String> { ["phase:\(phase)"] }
+    /// T10 H1 (How to Play): "helpLit" lights H · E · L; "ladder" lights all four and lands the helicopter at once.
+    func rulesAct(_ name: String) -> Bool {
+        switch name {
+        case "helpLit": lit = ["H", "E", "L"]; refreshLook(); return true
+        case "ladder":
+            lit = Set(Y.flares.map(\.name)); phase = .ladderDown; phaseTime = Self.ladderDropSeconds; swingTime = 0
+            helicopter?.position = Self.hoverPoint; ladder?.yScale = 1; refreshLook(); return true
+        default: return false
+        }
+    }
+    /// "ladder": from below the ladder's bottom rung where it is now, straight up through it.
+    func rulesCannon(_ name: String) -> (CGPoint, CGVector)? {
+        guard name == "ladder" else { return nil }
+        let t = swingAngle, L = Y.ladderLength
+        let c = CGPoint(x: Y.ladderPivot.x + L * sin(t), y: Y.ladderPivot.y - L * cos(t))
+        return (CGPoint(x: c.x, y: c.y - 70), CGVector(dx: 0, dy: 1000))
+    }
+}
+#endif

@@ -51,6 +51,20 @@ def flare_block(f):
     """A closed block from the flare's face back to the wall behind it (so nothing passes behind)."""
     name, a, b, n, c = f
     back = 140.0                    # runs past the wall: the part in play is flush with it
+    if name in ("H", "P"):
+        # T10 R3 v2 (Play Lab 2026-12-23, flight ...-g3-incident-stuck-1: a ball rested at (564, 854) for good): the
+        # side blocks' tops sloped DOWN into the side wall, a cradle for a ball falling down the wall. Now the top
+        # rises toward the wall (55 deg), so a ball on it rolls back into play; the lower side stops at the wall.
+        # Drop test (60 balls along both walls): 2 stuck before, 0 after. The face doesn't move.
+        wx = WALL_R if name == "P" else WALL_L
+        # the face's end nearer the middle (P: b, H: a) carries the block's inner top corner; the other end's side
+        # runs back to the wall
+        top_end, low_end = (b, a) if name == "P" else (a, b)
+        inner = add(top_end, n, -back)
+        t = (wx - low_end[0]) / (-n[0])
+        low = (wx, low_end[1] - n[1] * t)
+        pts = [low_end, top_end, inner, (wx, inner[1] + 24.3), low]
+        return pts + [pts[0]]
     return [a, b, add(b, n, -back), add(a, n, -back), a]
 
 def room_parts():

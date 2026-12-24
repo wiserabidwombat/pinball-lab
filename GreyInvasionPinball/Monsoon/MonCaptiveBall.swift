@@ -127,6 +127,20 @@ final class MonCaptiveBall: SKNode {
         return (p.x - mouth.x) * axis.dx + (p.y - mouth.y) * axis.dy
     }
 
+    /// T4 M11 v9: the player's ball can't be in the channel, but a fast one (over 1,700 pt/s) went between the mouth posts in
+    /// one physics step and stayed. Call after the physics: a ball inside is put back at the mouth, where the posts stop
+    /// it, and leaves slowly. (The captive ball has had its knock by then.)
+    func keepOut(_ body: SKPhysicsBody, of ball: SKNode, length: CGFloat, halfWidth: CGFloat) {
+        let dx = ball.position.x - mouth.x, dy = ball.position.y - mouth.y
+        let along = dx * axis.dx + dy * axis.dy, across = dy * axis.dx - dx * axis.dy
+        guard along > -4, along < length, abs(across) < halfWidth else { return }
+        ball.position = CGPoint(x: mouth.x - axis.dx * 8, y: mouth.y - axis.dy * 8)
+        let v = body.velocity
+        let speed = v.dx * axis.dx + v.dy * axis.dy             // up the channel
+        let out = -max(60, abs(speed) * 0.2)
+        body.velocity = CGVector(dx: axis.dx * out, dy: axis.dy * out)
+    }
+
     /// Call every frame: true once when the captive ball reaches the far end (then not again for 0.5 s).
     func reachedTop(at time: TimeInterval, length: CGFloat) -> Bool {
         if time > targetLitUntil { target.fillColor = SKColor(red: 0.42, green: 0.55, blue: 0.40, alpha: 1) }

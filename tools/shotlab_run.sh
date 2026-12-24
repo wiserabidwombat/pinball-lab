@@ -68,6 +68,7 @@ ARGS=(-shotlab "$TABLE")
 [ -n "$FLIPPERS" ] && ARGS+=(-shotlab-flippers "$FLIPPERS")
 [ -n "$START" ] && ARGS+=(-shotlab-start "$START")
 [ -n "${DROPS:-}" ] && ARGS+=(-shotlab-drops "$DROPS")
+[ -n "${PATHS:-}" ] && ARGS+=(-shotlab-paths "$PATHS") && echo "▶ Drops along: $PATHS"   # scatter: "x,y,vx,vy;…" instead of all over
 # 2026-11-21: 120 Hz only by default; HZ=60 or HZ=both for the old 60 Hz pass.
 [ -n "${HZ:-}" ] && ARGS+=(-shotlab-hz "$HZ")
 # Plan 2 round 18: OVERRIDE="Mon.ragingPush=2000,Mon.calmBend=0.0009" — what-if tunables (GreyInvasionPinball/LabOverrides.swift).

@@ -395,6 +395,29 @@ enum MonTableLayout {
         return [CGPoint(x: 36.5, y: 694), corner]                                                      // wall x at y 694
     }
     static let helixCenter = CGPoint(x: 468, y: 1064)
+
+    /// T4 M11 v9: thin walls as solid blocks. A fast ball moves more than its radius in one physics step, so it went
+    /// through these thin walls into a closed pocket behind and stayed there: 1 robot game in 25. Each block has its old
+    /// wall's line as its outside face and fills the pocket. Each is convex.
+    /// The captive channel's top guard (`captiveTopGuard`) and what is under it; then the gap between the channel and the
+    /// left wall below that, which balls shot up the channel's outside squeezed through (rest at (48, 668)).
+    static let captivePocket = [CGPoint(x: 30, y: 656), CGPoint(x: 49.4, y: 658.7), CGPoint(x: 67.2, y: 668.5),
+                                CGPoint(x: 36.5, y: 694), CGPoint(x: 30, y: 699)]
+    static let captiveGap = [CGPoint(x: 30, y: 645), CGPoint(x: 55.9, y: 645), CGPoint(x: 48.6, y: 657.6),
+                             CGPoint(x: 30, y: 657.6)]
+    /// The upper flipper's guide (`upperFlipperGuide`), down between its pivot and the wall (rest at (539, 808)).
+    static var upperFlipperPocket: [CGPoint] {
+        let wall = upperFlipperGuide[0], end = upperFlipperGuide[1]
+        return [CGPoint(x: 538, y: 792), CGPoint(x: laneWallX - 0.5, y: 792), CGPoint(x: laneWallX - 0.5, y: wall.y),
+                end, CGPoint(x: 534, y: 800)]
+    }
+    /// The saguaro bank's cap (`standupBankCap`), down to the top target (rest at (467, 609)).
+    static let standupBankTop = [CGPoint(x: 456, y: 603), CGPoint(x: 475.5, y: 603), CGPoint(x: 476, y: 621),
+                                 CGPoint(x: 454, y: 613)]
+    /// Behind the bank's targets, up to their wall, 3 pt back from their faces (a ball squeezed in between two of them:
+    /// rest at (464, 572)).
+    static let standupBankBack = [CGPoint(x: 461, y: 519), CGPoint(x: 475.5, y: 519), CGPoint(x: 475.5, y: 603),
+                                  CGPoint(x: 461, y: 603)]
     static let helixRadius: CGFloat = 48
 
     // MARK: Ramps and holes (used by the copied MonRamp / MonScoop; the upper table's own numbers come in M3–M4)

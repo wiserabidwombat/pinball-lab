@@ -1092,7 +1092,7 @@ extension PlayRobot {
 
 /// Something the watchdog caught.
 nonisolated struct PlayIncident: Codable {
-    let kind: String        // "stuck", "offTable", "heldTooLong"
+    let kind: String        // "stuck", "offTable", "heldTooLong", "atRest" (PlayLab.watchRests: its time is when it stopped)
     let x: Double
     let y: Double
     let upper: Bool
@@ -1634,6 +1634,9 @@ final class PlayLab {
     /// Round 21: the replay frames of the game in progress, and when the last was taken (table time).
     private var replayFrames: [String] = []
     private var lastReplayAt: TimeInterval = -1
+    /// 2026-12-23: how long each ball has sat still where nothing holds it (watchRests).
+    private var rests: [Int: (at: CGPoint, since: TimeInterval, still: TimeInterval, last: TimeInterval)] = [:]
+    private static let restLimit: TimeInterval = 10
     /// 5-second 120 Hz flight recorder (auto-dumped on every incident, and on drains if `-lab-flight-drains 1`).
     private let flight = FlightRecorder()
     /// What happened in this game, as one number (`PlayGame.eventHash`), and each ball's own number: the hosts' ball ids
@@ -1771,6 +1774,7 @@ final class PlayLab {
         lowPaths.removeAll()
         replayFrames.removeAll()
         lastReplayAt = -1
+        rests.removeAll()
         flight.reset()
         flightDumpCount = 0
         lastGameNow = now
@@ -1827,6 +1831,34 @@ final class PlayLab {
         }
     }
 
+    /// A ball that has sat still for 10 s is logged as an "atRest" incident, once per stop, on every table: Monsoon had no
+    /// watchdog of its own, and its stuck balls ran games to their cap unreported. Not counted: a ball the table holds, one
+    /// on the plunger, and the time a flipper it lies on is held up. (No flight file: the last 5 s are a ball lying still.
+    /// tools/lab_replay_game.py --from shows how it got there.)
+    private func watchRests(_ view: PlayRobotView) {
+        var now: [Int: (at: CGPoint, since: TimeInterval, still: TimeInterval, last: TimeInterval)] = [:]
+        for b in view.balls where b.id != 0 && !b.isHeld && !b.onPlunger {
+            guard var r = rests[b.id], hypot(b.position.x - r.at.x, b.position.y - r.at.y) < 4 else {
+                now[b.id] = (b.position, view.now, 0, view.now)
+                continue
+            }
+            let onRaised = host.playLabFlippers.contains { f in
+                Int(lastButtons) & (f.rightButton ? 2 : 1) != 0
+                    && hypot(b.position.x - f.pivot.x, b.position.y - f.pivot.y) < f.length + 2 * host.playLabBallRadius
+            }
+            let before = r.still
+            if !onRaised { r.still += view.now - r.last }
+            r.last = view.now
+            if before < Self.restLimit, r.still >= Self.restLimit {
+                current?.incidents.append(PlayIncident(kind: "atRest", x: Double(r.at.x).rounded(), y: Double(r.at.y).rounded(),
+                                                       upper: b.isUpper, time: (r.since - gameStart).rounded()))
+                requestCapture("incident:atRest", now: view.now)
+            }
+            now[b.id] = r
+        }
+        rests = now
+    }
+
     func frame(_ given: PlayRobotView) -> PlayRobotCommand? {
         frames += 1
         guard current != nil else { return nil }
@@ -1848,6 +1880,7 @@ final class PlayLab {
             return nil
         }
         guard let robot else { return nil }
+        watchRests(view)
         takeQueuedCaptures()
         stepTracks(view)
         noteDrains(view, mode: robot.modeName)

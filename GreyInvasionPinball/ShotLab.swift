@@ -286,9 +286,23 @@ final class ShotLab {
             // Random drops over the whole 600 × 1300 world (every table's), any direction, 0–600 pt/s. A point inside a
             // wall or outside the table just drains or rests out of reach; the tool checks rests against the Play Lab's
             // replays to tell real traps from those.
+            // 2026-12-23, `-shotlab-paths "x,y,vx,vy[,spread];…"` (PATHS=… tools/shotlab_run.sh): drops along these paths instead, each
+            // a little off (± 5 pt, ± 3°, ± 10 % speed; times `spread`) — to fire at a spot where a game's ball got stuck.
+            let paths = (UserDefaults.standard.string(forKey: "shotlab-paths") ?? "").split(separator: ";")
+                .map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count >= 4 }
             for speed in Self.passes {
-                for _ in 0..<Self.launchDrops {
+                for i in 0..<Self.launchDrops {
                     plan.append((0, 0, speed))
+                    if !paths.isEmpty {
+                        let p = paths[i % paths.count]
+                        let w = p.count > 4 ? p[4] : 1
+                        let turn = Double.random(in: -0.052...0.052, using: &rng) * w, k = 1 + Double.random(in: -0.1...0.1, using: &rng) * w
+                        scatterDrops.append((CGPoint(x: p[0] + Double.random(in: -5...5, using: &rng) * w,
+                                                     y: p[1] + Double.random(in: -5...5, using: &rng) * w),
+                                             CGVector(dx: (p[2] * cos(turn) - p[3] * sin(turn)) * k,
+                                                      dy: (p[2] * sin(turn) + p[3] * cos(turn)) * k)))
+                        continue
+                    }
                     let a = CGFloat.random(in: 0..<(2 * .pi), using: &rng), v = CGFloat.random(in: 0...600, using: &rng)
                     var pt = CGPoint(x: CGFloat.random(in: 15...585, using: &rng), y: CGFloat.random(in: 60...1285, using: &rng))
                     for _ in 0..<200 {

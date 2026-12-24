@@ -325,7 +325,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         replay.zPosition = 48.5                         // Monsoon's dimmer is 48 (over the wires): stay above it, under the banners
         addChild(replay)
         drainReplay = replay
-        addWall(points: MonTableLayout.upperFlipperGuide)
+        addBlock(MonTableLayout.upperFlipperPocket, insteadOf: MonTableLayout.upperFlipperGuide)
 
         addPlunger()
         addLaunchGate()
@@ -586,6 +586,30 @@ final class MonTableScene: SKScene, RendererHostedScene {
         addChild(node)
     }
 
+    /// T4 M11 v9: a solid convex block, for a wall with a pocket behind it. `-override "Mon.blocks=0"` (labs) puts the thin
+    /// wall back, to compare.
+    private func addBlock(_ points: [CGPoint], insteadOf wall: [CGPoint]? = nil) {
+        guard LabOverrides.on("Mon.blocks") else {
+            if let wall { addWall(points: wall) }
+            return
+        }
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        path.closeSubpath()
+        let node = SKShapeNode(path: path)          // under the baked art, like the walls
+        node.fillColor = Self.wallColor
+        node.strokeColor = .clear
+        node.zPosition = -19.5
+        let body = SKPhysicsBody(polygonFrom: path)
+        body.isDynamic = false
+        body.friction = MonTableLayout.wallFriction
+        body.restitution = MonTableLayout.wallRestitution
+        body.categoryBitMask = MonPhysicsCategory.wall
+        body.collisionBitMask = MonPhysicsCategory.ball
+        node.physicsBody = body
+        addChild(node)
+    }
+
     private func addPlunger() {
         let size = MonTableLayout.plungerSize
         let node = SKShapeNode(rectOf: size, cornerRadius: 4)
@@ -766,7 +790,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
             standups.append(target)
         }
         addWall(points: MonTableLayout.standupBankBackWall)
-        addWall(points: MonTableLayout.standupBankCap)
+        addBlock(MonTableLayout.standupBankTop, insteadOf: MonTableLayout.standupBankCap)
 
         // Markers for what's still to come: dashed outlines with a name.
         let devil = MonDustDevil(at: MonTableLayout.dustDevilCenter, radius: MonTableLayout.dustDevilRadius)
@@ -776,7 +800,11 @@ final class MonTableScene: SKScene, RendererHostedScene {
                                  length: MonTableLayout.captiveLength, halfWidth: MonTableLayout.captiveHalfWidth)
         addChild(cap)
         captive = cap
-        addWall(points: MonTableLayout.captiveTopGuard)
+        addBlock(MonTableLayout.captivePocket, insteadOf: MonTableLayout.captiveTopGuard)
+        if LabOverrides.on("Mon.blocks") {
+            addBlock(MonTableLayout.captiveGap)
+            addBlock(MonTableLayout.standupBankBack)
+        }
         rampHaptic.prepare()
     }
 
@@ -1740,7 +1768,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T4 M11 v8")
+        let label = SKLabelNode(text: "T4 M11 v9")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1791,7 +1819,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
             let which = ball.ride != nil ? "helix" : (ball.activeRamp === arroyoWire ? "low wire" : "high wire")
             level = ball.layer == .rampUp ? "\(which) up" : which
         }
-        var text = "\(fps)T4 M11 v8 \(effectiveCameraMode.tag) · \(level) · \(speed)"
+        var text = "\(fps)T4 M11 v9 \(effectiveCameraMode.tag) · \(level) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -2358,6 +2386,9 @@ final class MonTableScene: SKScene, RendererHostedScene {
                 leftFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
                 rightFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
                 upperFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
+                if LabOverrides.on("Mon.blocks") {
+                    captive?.keepOut(body, of: ball, length: MonTableLayout.captiveLength, halfWidth: MonTableLayout.captiveHalfWidth)
+                }
             }
             let v = body.velocity
             let speed = hypot(v.dx, v.dy)

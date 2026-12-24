@@ -77,6 +77,30 @@ final class MonSlingshot: SKNode {
         sideBody.collisionBitMask = MonPhysicsCategory.ball
         physicsBody = sideBody
 
+        // T4 M11 v9: the inside is solid. The sides and the face are thin lines, and a fast ball could go through one and
+        // stay in the triangle (rest at (441, 330)). 4 pt in from the lines, so a normal hit only touches those.
+        if LabOverrides.on("Mon.blocks") {
+            func gap(_ p: CGPoint, _ q: CGPoint) -> CGFloat { hypot(p.x - q.x, p.y - q.y) }
+            let a = gap(corner, tip), b = gap(top, tip), c = gap(top, corner), around = a + b + c
+            let middle = CGPoint(x: (a * top.x + b * corner.x + c * tip.x) / around, y: (a * top.y + b * corner.y + c * tip.y) / around)
+            let turn = (corner.x - top.x) * (tip.y - top.y) - (corner.y - top.y) * (tip.x - top.x)
+            let shrink = 1 - 4 / (abs(turn) / around)          // the inner circle's radius is |turn| / around
+            let core = CGMutablePath()
+            core.addLines(between: (turn > 0 ? [top, corner, tip] : [top, tip, corner]).map {     // counterclockwise
+                CGPoint(x: middle.x + ($0.x - middle.x) * shrink, y: middle.y + ($0.y - middle.y) * shrink)
+            })
+            core.closeSubpath()
+            let coreBody = SKPhysicsBody(polygonFrom: core)
+            coreBody.isDynamic = false
+            coreBody.friction = MonTableLayout.wallFriction
+            coreBody.restitution = MonTableLayout.slingPostRestitution
+            coreBody.categoryBitMask = MonPhysicsCategory.wall
+            coreBody.collisionBitMask = MonPhysicsCategory.ball
+            let solid = SKNode()
+            solid.physicsBody = coreBody
+            addChild(solid)
+        }
+
         // The dead upper end of the face (kick end → top), as its own wall.
         let upperDead = SKNode()
         let upperBody = SKPhysicsBody(edgeFrom: kickEnd, to: top)

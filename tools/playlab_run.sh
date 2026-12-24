@@ -152,6 +152,13 @@ one_by_one() {
   while [ "$n" -le "$of" ]; do
     : > "$OUT"
     launch -playlab-only "$n" ${into[@]+"${into[@]}"}
+    # Once in a few hundred launches the Simulator doesn't start the app at all: try that game again.
+    for _ in 1 2 3; do
+      grep -q "LAB: game" "$OUT" && break
+      sleep 3
+      echo "▶ Game $n didn't launch — again"
+      launch -playlab-only "$n" ${into[@]+"${into[@]}"}
+    done
     [ -n "$(saved)" ] || { echo "▶ Game $n left no record — stopping (finished games are in the report)"; break; }
     saved > "$OUT.report"
     into=(-playlab-into "$(cat "$OUT.report")")

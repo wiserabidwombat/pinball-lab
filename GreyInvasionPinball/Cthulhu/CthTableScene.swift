@@ -2635,6 +2635,7 @@ extension CthTableScene: RulesLabHost {
                       + [.shot("library"), .expect("TOME III: SEA CAPTAIN'S LOG"), .assertValue("tomeTenths", 0...0),
                          .shot("rightRamp"), .expect("event:rightRamp"), .forbid("READ", 1.0),    // seals first
                          .forbid("PAGES CLOSE", 55), .assertValue("phase", 4...4),               // no clock
+                         .act("raiseSigils"),               // the ramp ball sometimes knocks one down on its way
                          .markScore] + sigil(0) + sigil(1) + sigil(2) + [.forbid("SEALS", 0.5),
                          .shot("sigil3"), .expect("SEALS BROKEN · SHOOT THE RAMP"),
                          .assertScoreRange(55_000...55_000)]                 // (4 × 250 + 5,000 bank + 5,000 seals) × 5X
@@ -2646,6 +2647,26 @@ extension CthTableScene: RulesLabHost {
             "tomeMystery": [.act("noSkill"), .act("skipTome"), .act("kickbackOff"), .assertFlag("kickbackLit", false), .assertMultiplier(1),
                             .act("mark:none"), .markScore, .act("skipTome"), .expect("NECRONOMICON READ · "),
                             .assertScoreRange(25_000...75_000), .assertValue("mysteryKinds", 1...1)],
+
+            // CTH-MOD-01, each award in turn: the seeds draw the kickback, the multiplier and the points.
+            "tomeAwards": [.act("noSkill"), .act("kickbackOff"), .act("skipTome"), .markScore,
+                           .seed(119), .act("skipTome"), .expect("NECRONOMICON READ · KICKBACK LIT"),
+                           .assertScoreRange(25_000...25_000), .assertFlag("kickbackLit", true), .assertMultiplier(1),
+                           .act("kickbackOff"), .act("skipTome"), .markScore,
+                           .seed(232), .act("skipTome"), .expect("PNAKOTIC READ · 2X"),
+                           .assertScoreRange(50_000...50_000), .assertFlag("kickbackLit", false), .assertMultiplier(2),
+                           .act("skipTome"), .markScore,
+                           .seed(89), .act("skipTome"), .expect("CAPTAIN'S LOG READ · 50,000"),
+                           .assertScoreRange(250_000...250_000),       // (75,000 + 50,000) × 2X
+                           .assertFlag("kickbackLit", false), .assertMultiplier(2)],
+            // CTH-SKL-01, CTH-MOD-01 and CTH-MOD-02, the draws: each lane, each award (always the points in place of
+            // one that can't be given) and each pair of glyph shots as often as the others.
+            "chance": [.assertRate("skillLane", seed: 2, trials: 3_000, chances: ["0": 1.0 / 3, "1": 1.0 / 3, "2": 1.0 / 3]),
+                       .assertRate("mystery", seed: 2, trials: 10_000, chances: ["KICKBACK LIT": 1.0 / 3, "2X": 1.0 / 3, "50,000": 1.0 / 3]),
+                       .assertRate("mysteryKickbackLit", seed: 2, trials: 10_000, chances: ["2X": 1.0 / 3, "50,000": 2.0 / 3]),
+                       .assertRate("mysteryAt5X", seed: 2, trials: 10_000, chances: ["KICKBACK LIT": 1.0 / 3, "50,000": 2.0 / 3]),
+                       .assertRate("mysteryBoth", seed: 2, trials: 1_000, chances: ["50,000": 1]),
+                       .assertRate("glyphs", seed: 2, trials: 20_000, chances: RulesLab.evenPairs(CthCampaign.glyphPool.map(\.rawValue)))],
 
             // CTH-MOD-02: the finishing glyph's points (5,000 glyph + 50,000 tome; + the forced 50,000 mystery)
             "tome2Finish": [.act("noSkill"), .act("skipTome"), .act("skipTome"), .assertValue("tomesDone", 1...1),
@@ -2804,6 +2825,25 @@ extension CthTableScene: RulesLabHost {
         case "lane0", "lane1", "lane2": return CthPoints.laneLit
         case "tomeLit": return rulesLabBase(campaign.litShots.first?.rawValue ?? "")
         default: return 0                                               // cthulhu: no points of his own
+        }
+    }
+
+    /// Chance rules (`.assertRate`): each go runs the table's own code.
+    func rulesLabTrial(_ name: String) -> String? {
+        switch name {
+        case "skillLane":                                       // a served ball's ring
+            removeAllBalls(); placeBallOnPlunger()
+            return skillLane.map(String.init) ?? "none"
+        case "glyphs":                                          // Tome II's two lit shots
+            let c = CthCampaign()
+            for _ in 0..<3 { _ = c.debugSkip() }                 // Library lit, Tome I read, Library lit
+            _ = c.libraryCaught()
+            return c.litShots.map(\.rawValue).sorted().joined(separator: "+")
+        case "mystery", "mysteryKickbackLit", "mysteryAt5X", "mysteryBoth":
+            kickbackLit = name == "mysteryKickbackLit" || name == "mysteryBoth"
+            game.multiplier = name == "mysteryAt5X" || name == "mysteryBoth" ? CthGameState.maxMultiplier : 1
+            return mysteryAward()
+        default: return nil
         }
     }
 
@@ -2998,6 +3038,7 @@ extension CthTableScene: RulesLabHost {
         case "endMultiball": handle(campaign.multiballEnded())
         // Setup / measuring only (the rules under test still run on real shots, drains and clocks):
         case "kickbackOff": kickbackLit = false              // the tome mystery can then light it
+        case "raiseSigils": bankResetAt = nil; dropTargets.forEach { $0.raise() }
         case "noSkill": setSkillLane(nil)                       // no skill-shot ring on the served ball
         case "maxMultiplier":                                   // 5X + kickback lit: the tome mystery is always points
             while game.raiseMultiplier() {}

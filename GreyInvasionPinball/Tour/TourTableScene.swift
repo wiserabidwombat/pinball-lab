@@ -161,6 +161,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     private var rulesLab: RulesLab?
     private var rulesHold = false
+    private var rulesFreeRing = false        // Rules Lab: the skill ring's own draw, for its chance check
     #endif
 
     /// The menu: physics stopped, whole-table camera, touches ignored.
@@ -2586,7 +2587,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         if !isAttractMode, starResetAt == nil, !starLanes.isEmpty {
             var ring = Int.random(in: 0..<starLanes.count, using: &labRandom)
             #if DEBUG
-            if rulesLab != nil { ring = starLanes.count - 1 }   // Rules Lab: on R, where a straight plunge lands
+            if rulesLab != nil, !rulesFreeRing { ring = starLanes.count - 1 }   // Rules Lab: on R, where a straight plunge lands
             #endif
             setSkillLane(ring)
         }
@@ -4206,6 +4207,13 @@ extension TourTableScene: RulesLabHost {
                            .wait(1.0), .assertFlag("rocketPostUp", false),
                            .shot("centerDrain"), .forbid("ROCKET POST SAVE", 1.5)],
             // GT-NEG-01: three nudges tilt: dead flippers, no ball save, no end-of-ball bonus; the next ball is clean.
+            // GT-SKL-01, GT-MOD-01, GT-MOD-02 and GT-MOD-06, the draws: the ring's lane, Mercury's shot on each side,
+            // Venus's three hidden shots and Uranus's first side.
+            "chance": [.assertRate("skillLane", seed: 2, trials: 3_000, chances: ["0": 0.25, "1": 0.25, "2": 0.25, "3": 0.25]),
+                       .assertRate("mercury", seed: 2, trials: 10_000, chances: [
+                           "leftOrbit+saturn": 0.25, "leftOrbit+rightOrbit": 0.25, "moon+saturn": 0.25, "moon+rightOrbit": 0.25]),
+                       .assertRate("venus", seed: 2, trials: 20_000, chances: RulesLab.evenGroups(TourModes.arrowShots, of: 3)),
+                       .assertRate("uranus", seed: 2, trials: 10_000, chances: ["leftOrbit+moon": 0.5, "rightOrbit+saturn": 0.5])],
             "tilt": [.wait(0.4), .shot("moon"), .expect("event:moon")] + rampDone + [
                      .shot("leftOrbit"), .expect("event:leftOrbit"), .wait(2.0), .assertValue("ballShots", 2...2),
                      .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false),
@@ -4278,6 +4286,24 @@ extension TourTableScene: RulesLabHost {
         return f
     }
     /// Rules audit (2026-12-10): the table state the scripts check with `.assertValue`.
+    /// Chance rules (`.assertRate`): each go runs the table's own code.
+    func rulesLabTrial(_ name: String) -> String? {
+        switch name {
+        case "skillLane":                                       // a served ball's ring (S-T-A-R)
+            rulesFreeRing = true
+            defer { rulesFreeRing = false }
+            removeAllBalls(); placeBallOnPlunger()
+            return skillLane.map(String.init) ?? "none"
+        case "mercury", "venus", "uranus":                      // the shots a stop picks
+            let m = TourModes()
+            m.debugSkip(to: name)
+            _ = m.start(now: 0)
+            while m.reveal() != nil {}
+            return m.lit.sorted().joined(separator: "+")
+        default: return nil
+        }
+    }
+
     func rulesLabValue(_ key: String) -> Int? {
         let order = TourModes.tour.map(\.planet) + [TourModes.pluto.planet]
         switch key {

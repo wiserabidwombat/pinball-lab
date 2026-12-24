@@ -26,6 +26,13 @@ enum RulesStep {
     case assertFlag(String, Bool)       // verify host.rulesLabFlags.contains(flag) == expected
     case assertValue(String, ClosedRange<Int>) // verify host.rulesLabValue(key) (ballsLeft, timers, counters…) is in range
     case assert(String, () -> Bool)     // custom state assertion with a readable label
+    /// The table's chance rules draw from this seed from here on (0: the system generator again; each script starts there).
+    /// Set it right before the shot that draws, so nothing else uses up its numbers.
+    case seed(UInt64)
+    /// Runs `host.rulesLabTrial(name)` (the table's own rule code) this many times from `seed` and checks each outcome's
+    /// share against the documented chance, within 4 standard deviations. An outcome that isn't listed fails, and a
+    /// chance of 1 allows no exception. The seed makes the counts the same every run.
+    case assertRate(String, seed: UInt64, trials: Int, chances: [String: Double])
 }
 
 @MainActor
@@ -36,6 +43,9 @@ protocol RulesLabHost: AnyObject {
     var rulesLabFlags: Set<String> { get }
     /// Named table state for `.assertValue` (ballsLeft, a mode's seconds left, counters…); nil = unknown key.
     func rulesLabValue(_ key: String) -> Int?
+    /// One go at a chance rule for `.assertRate`: sets the state up, runs the rule's own code, names what came out
+    /// (nil = unknown trial). It may leave the state changed, so a script does its trials last or resets after them.
+    func rulesLabTrial(_ name: String) -> String?
     var rulesLabTableName: String { get }
     var rulesLabBallRadius: CGFloat { get }
     var rulesLabFlippers: [PlayRobotFlipper] { get }
@@ -61,6 +71,7 @@ extension RulesLabHost {
     var rulesLabMultiplier: Int { 1 }
     var rulesLabFlags: Set<String> { [] }
     func rulesLabValue(_ key: String) -> Int? { nil }
+    func rulesLabTrial(_ name: String) -> String? { nil }
     var rulesLabTableName: String { "Table" }
     var rulesLabBallRadius: CGFloat { 15 }
     var rulesLabFlippers: [PlayRobotFlipper] { [] }
@@ -137,6 +148,15 @@ final class RulesLab {
         print("RULES start \(trimmed) (\(pairs.count) script\(pairs.count == 1 ? "" : "s"), \(totalSteps) steps)")
         return lab
     }
+
+    /// Every group of `size` of these ("a+b", sorted), each as likely as the others: for `.assertRate`.
+    static func evenGroups(_ names: [String], of size: Int) -> [String: Double] {
+        var groups: [[String]] = [[]]
+        for n in names.sorted() { groups += groups.filter { $0.count < size }.map { $0 + [n] } }
+        let full = groups.filter { $0.count == size }
+        return Dictionary(uniqueKeysWithValues: full.map { ($0.joined(separator: "+"), 1 / Double(full.count)) })
+    }
+    static func evenPairs(_ names: [String]) -> [String: Double] { evenGroups(names, of: 2) }
 
     init(host: RulesLabHost, name: String, steps: [RulesStep]) {
         self.host = host
@@ -246,6 +266,7 @@ final class RulesLab {
                 holdSuspendedUntil = 0
                 scriptStart = now
                 flight.reset()
+                LabRandom.seedRules(nil)
                 host.rulesLabResetForNextScript()
                 markedScore = host.rulesLabScore
                 waitUntil = now + 0.6
@@ -380,6 +401,31 @@ final class RulesLab {
                 scriptPass += 1; totalPass += 1
             } else {
                 recordFail("\(tag): assert(\(label))", now: now)
+            }
+            index += 1
+        case .seed(let seed):
+            LabRandom.seedRules(seed == 0 ? nil : seed)
+            index += 1
+        case .assertRate(let name, let seed, let trials, let chances):
+            var seen: [String: Int] = [:]
+            LabRandom.seeded(seed) {
+                for _ in 0..<trials { seen[host.rulesLabTrial(name) ?? "nil (unknown trial)", default: 0] += 1 }
+            }
+            var wrong = seen.keys.filter { chances[$0] == nil }.sorted().map { "\($0) ×\(seen[$0]!) not expected" }
+            var shown: [String] = []
+            for (outcome, chance) in chances.sorted(by: { $0.key < $1.key }) {
+                let share = Double(seen[outcome] ?? 0) / Double(trials)
+                let slack = 4 * (chance * (1 - chance) / Double(trials)).squareRoot()
+                shown.append(String(format: "%@ %.1f%% (%.1f%%)", outcome, share * 100, chance * 100))
+                if abs(share - chance) > slack + 1e-9 {
+                    wrong.append(String(format: "%@ %.2f%%, expected %.2f ± %.2f%%", outcome, share * 100, chance * 100, slack * 100))
+                }
+            }
+            if wrong.isEmpty {
+                print("RULES PASS \(tag): \(name) ×\(trials): \(shown.joined(separator: ", "))")
+                scriptPass += 1; totalPass += 1
+            } else {
+                recordFail("\(tag): \(name) ×\(trials): \(wrong.joined(separator: "; "))", now: now)
             }
             index += 1
         case .forbid(let text, let duration):

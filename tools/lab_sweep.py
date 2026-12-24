@@ -3,8 +3,12 @@
 
 Builds the Debug simulator app once, then fans out `-override` variants across `--jobs N`
 parallel headless Simulators on the same RNG seed, ranks every variant, compares each with the baseline
-per skill (resampled 95% intervals), and saves a summary JSON in ShotLab/. A seed gives the same rates, not the
-same games; use 12+ games per skill before reading a difference.
+per skill (resampled 95% intervals), and saves a summary JSON in ShotLab/. Game n of every variant is played from the same
+seed, so the comparison is paired: game n against game n. Don't expect it to save games: the two part ways within a minute
+of play (Lamplight expert, 60 pairs, Lab.feedPolicy on/off: half had split by 28 s, and the scores no longer went
+together at all, so 34 games paired did what 36 did unpaired). What does save games is the measure: drains/min needs about
+a fifth of the games mean score does. The report prints the games needed for each. Use 12+ per skill before reading a
+difference.
 
 Examples:
     # 1D grid sweep on Monsoon's Dust Devil push force (4 variants across 4 parallel Simulators):
@@ -13,7 +17,7 @@ Examples:
     # 2D grid sweep (2 x 2 = 4 variants) with an explicit baseline included:
     python3 tools/lab_sweep.py neon --param Nl.coreInnerGap=95,110,125 --include-baseline --jobs 4
 
-    # Paired A/B test on robot tuning or table switches:
+    # Paired A/B test on robot tuning or table switches (two saved reports from the same seed: --reports A.json B.json):
     python3 tools/lab_sweep.py chomp --variant base="" --variant tight="Lab.tipLead=0.04" --variant loose="Lab.tipLead=0.07" --jobs 3
 
     # ShotLab window optimization for a specific shot:
@@ -132,7 +136,8 @@ def extract_play_metrics(report_path):
     per_game = {}
     for g in d.get("games", []):
         per_game.setdefault(g.get("skill", "?"), []).append(
-            [g.get("score", 0), round(g.get("seconds", 0), 1), len(g.get("drains", [])), g.get("ballsPlayed", 0)])
+            [g.get("score", 0), round(g.get("seconds", 0), 1), len(g.get("drains", [])), g.get("ballsPlayed", 0),
+             g.get("number", 0)])     # 2026-12-24: the game's number in the run, which decides its seed (for the pairs)
     return {
         "per_game": per_game,
         "file": os.path.basename(report_path),
@@ -263,22 +268,52 @@ def _stats(games):
             statistics.median(g[1] / max(g[3], 1) for g in games))
 
 
-def skill_differences(base_games, var_games, n=2000, seed=7):
+MEASURES = ("mean score", "drains/min", "s/ball")
+WORTH = 0.10       # the change the "games needed" line is worked out for: 10% of the baseline
+
+
+def pair_games(base_games, var_games):
+    """[(baseline game, variant game)] with the same number, so the same seed. [] when either side has no numbers (saved
+    before 2026-12-24) or a number twice (two physics passes)."""
+    def by_number(games):
+        d = {g[4]: g for g in games if len(g) > 4 and g[4]}
+        return d if len(d) == len(games) else {}
+    a, b = by_number(base_games), by_number(var_games)
+    return [(a[k], b[k]) for k in sorted(a) if k in b]
+
+
+def skill_differences(base_games, var_games, paired=True, n=2000, seed=7):
     """95% bootstrap intervals of (variant − baseline) for mean score, drains/min and median s/ball, for one skill.
-    Returns [(name, lo, hi, differs)] — `differs` only when the interval excludes zero."""
+    Paired: whole pairs are resampled, so what the two games of a pair have in common cancels out. Otherwise each side is
+    resampled on its own. Returns [(name, lo, hi, differs)] — `differs` only when the interval excludes zero."""
     import random
     rng = random.Random(seed)
+    pairs = pair_games(base_games, var_games) if paired else []
     diffs = []
     for _ in range(n):
-        a = _stats([rng.choice(base_games) for _ in base_games])
-        b = _stats([rng.choice(var_games) for _ in var_games])
+        if pairs:
+            draw = [rng.choice(pairs) for _ in pairs]
+            a, b = _stats([p[0] for p in draw]), _stats([p[1] for p in draw])
+        else:
+            a = _stats([rng.choice(base_games) for _ in base_games])
+            b = _stats([rng.choice(var_games) for _ in var_games])
         diffs.append([y - x for x, y in zip(a, b)])
     out = []
-    for i, name in enumerate(("mean score", "drains/min", "s/ball")):
+    for i, name in enumerate(MEASURES):
         col = sorted(dv[i] for dv in diffs)
         lo, hi = col[int(0.025 * n)], col[int(0.975 * n) - 1]
         out.append((name, lo, hi, lo > 0 or hi < 0))
     return out
+
+
+def games_needed(base_games, var_games):
+    """{measure: (paired, unpaired)}: games per arm until the 95% interval is ± WORTH of the baseline, from the width of
+    each kind of interval on the games there are (the width shrinks with the square root of the games)."""
+    pairs = pair_games(base_games, var_games)
+    base = _stats([p[0] for p in pairs])
+    both = [skill_differences([p[0] for p in pairs], [p[1] for p in pairs], paired=k) for k in (True, False)]
+    return {name: tuple(max(1, round(len(pairs) * ((d[i][2] - d[i][1]) / 2 / (WORTH * base[i])) ** 2)) for d in both)
+            for i, name in enumerate(MEASURES) if base[i]}
 
 
 def print_skill_comparison(results, base):
@@ -288,7 +323,8 @@ def print_skill_comparison(results, base):
     if not bg:
         print("\n  (no per-game data for a per-skill comparison: no baseline, or a summary saved before 2026-12-10)")
         return None
-    print("\n  Per skill, variant − baseline (95% interval from resampling the games; ● = the interval excludes zero):")
+    print("\n  Per skill, variant − baseline (95% interval from resampling the games, in pairs from the same seed where it says so;"
+          "\n  ● = the interval excludes zero):")
     thin = False
     for r in results:
         vg = (r.get("metrics") or {}).get("per_game")
@@ -305,7 +341,12 @@ def print_skill_comparison(results, base):
                 fmt = (lambda v: f"{v:+,.0f}") if name != "drains/min" else (lambda v: f"{v:+.2f}")
                 cells.append(f"{name} {fmt(lo)} … {fmt(hi)}{' ●' if differs else ''}")
                 found[r["label"]] += differs
-            print(f"      {sk:13} n {len(bg[sk])} vs {len(vg[sk])}   " + "   ".join(cells))
+            pairs = pair_games(bg[sk], vg[sk])
+            count = f"{len(pairs)} pairs" if pairs else f"{len(bg[sk])} vs {len(vg[sk])}, not paired"
+            print(f"      {sk:13} n {count}   " + "   ".join(cells))
+            if len(pairs) >= MIN_GAMES:
+                print(f"        games per arm to see a {WORTH:.0%} change (paired / unpaired): " + ", ".join(
+                    f"{name} {p} / {u}" for name, (p, u) in games_needed(bg[sk], vg[sk]).items()))
     if thin:
         print(f"    ! fewer than {MIN_GAMES} games per skill in an arm: treat every line above as a smoke test.")
     return found
@@ -463,7 +504,23 @@ def main():
     ap.add_argument("--skip-build", action="store_true", help="reuse the existing simulator build")
     ap.add_argument("--dry-run", action="store_true", help="print variant matrix without running Simulators")
     ap.add_argument("--reanalyze", metavar="JSON", help="re-rank a previously saved ShotLab/sweep-ab-*.json")
+    ap.add_argument("--reports", nargs=2, metavar=("BASE", "VARIANT"),
+                    help="compare two saved Play Lab reports of the same table, seed, skills and games; no run")
     args = ap.parse_args()
+
+    if args.reports:
+        base, other = (json.load(open(f)) for f in args.reports)
+        same = [(d["table"], (d.get("build") or {}).get("seed"), [(g["number"], g["skill"]) for g in d["games"]][:12])
+                for d in (base, other)]
+        if same[0] != same[1] or same[0][1] is None:
+            raise SystemExit("These two reports aren't pairs: they need the same table, seed, skills and games.")
+        def overrides(d):
+            return ",".join(f"{k}={v:g}" for k, v in ((d.get("build") or {}).get("overrides") or {}).items())
+        results = [dict(label=("base " if i == 0 else "variant ") + overrides(d), override=overrides(d), is_baseline=i == 0,
+                        error=None, minutes=0, metrics=extract_play_metrics(f))
+                   for i, (f, d) in enumerate(zip(args.reports, (base, other)))]
+        print_report(dict(table=base["table"], mode="play", results=results), metric=args.metric)
+        return
 
     if args.reanalyze:
         data = json.load(open(args.reanalyze))

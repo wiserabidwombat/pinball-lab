@@ -26,7 +26,7 @@ A 3-ball watercolor-painting desert table. Every shot lays real-time washes of c
 
 ## Skill Shots
 
-- **[MON-SKL-01]** *Ringed Top Lane Skill Shot* — Plunging straight into the ringed top lane awards 10,000 pts. `covers: skillAndKickback` `asserted: full`
+- **[MON-SKL-01]** *Ringed Top Lane Skill Shot* — Plunging straight into the ringed top lane awards 10,000 pts. `covers: skillAndKickback,chance` `asserted: full`
 
 ## Core Progression & Modes
 

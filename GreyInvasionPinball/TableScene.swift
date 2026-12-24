@@ -2349,6 +2349,9 @@ extension TableScene: RulesLabHost {
                           .wait(1.5), .assertBalls(2...4), .assertFlag("multiball", true), .assertValue("locks", 0...0),
                           .markScore, .shot("rightRamp"), .expect("JACKPOT"),
                           .assertScoreRange(52_500...52_800)],               // 50,000 + 2,500 ramp
+            // GI-SKL-01 and GI-MOD-01, the draws: each U-F-O lane is ringed as often, and so is each pair of Wave 1's shots.
+            "chance": [.assertRate("skillLane", seed: 2, trials: 3_000, chances: ["0": 1.0 / 3, "1": 1.0 / 3, "2": 1.0 / 3]),
+                       .assertRate("scouts", seed: 2, trials: 20_000, chances: RulesLab.evenPairs(Shot.allCases.map(\.rawValue)))],
             // GI-SKL-01: the ringed lane right after launch is 10,000 (+ the 500 lane); any other lane is no skill shot.
             "skillShot": [.act("armSkill"), .markScore, .shot("lane0"), .expect("SKILL SHOT"),
                           .assertScoreRange(10_500...10_700),
@@ -2398,6 +2401,21 @@ extension TableScene: RulesLabHost {
         if game.isGameOver { f.insert("gameOver") }
         return f
     }
+    /// Chance rules (`.assertRate`): each go runs the table's own code.
+    func rulesLabTrial(_ name: String) -> String? {
+        switch name {
+        case "skillLane":                                       // a served ball's ring
+            removeAllBalls(); placeBallOnPlunger()
+            return skillLane.map(String.init) ?? "none"
+        case "scouts":                                          // Wave 1's two lit shots
+            let c = Campaign()
+            c.debugSkipWave()
+            _ = c.shotMade(.hangar, canStart: true)
+            return c.litShots.map(\.rawValue).sorted().joined(separator: "+")
+        default: return nil
+        }
+    }
+
     func rulesLabValue(_ key: String) -> Int? {
         switch key {
         case "ballsLeft": return game.ballsLeft

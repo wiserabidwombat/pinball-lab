@@ -2985,6 +2985,16 @@ extension LmpTableScene: RulesLabHost {
         // own banner/event: the RulesLab parks every ball the moment it matches, so the cannon ball has no time to pick
         // up incidental points first.
         let bank: [RulesStep] = [.shot("book0"), .shot("book1"), .shot("book2"), .shot("book3"), .expect("FIREPLACE OPEN")]
+        /// The cat by the kettle, asleep (seed 2412: she sits about 4–5 s, then naps 4 s or more), hit with `seed` for the draws.
+        func wakeCat(_ seed: UInt64) -> [RulesStep] {
+            [.seed(2412), .act("catKettle"), .wait(5.6), .assertValue("catNapping", 1...1),
+             .markScore, .seed(seed), .shot("cat")]
+        }
+        /// What a find turns out to be, from its rarity weights: a season's treasure first, 12% of the time.
+        func finds(_ w: [Double]) -> [String: Double] {
+            let names = ["common", "uncommon", "rare", "veryRare", "ultraRare"], all = w.reduce(0, +)
+            return Dictionary(uniqueKeysWithValues: zip(names, w.map { 0.88 * $0 / all }) + [("treasure", 0.12)])
+        }
         return [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
             // LMP-PRG-01: three of four panels keep the fireplace shut; the fourth opens it (100 + bank 1,000); the
@@ -3125,6 +3135,29 @@ extension LmpTableScene: RulesLabHost {
                              .markScore, .shot("cat"), .expect("MRRP"),
                              .assertScoreRange(500...500), .assertValue("ballFinds", 3...3),
                              .assertValue("catNapping", 0...0)],
+            // LMP-MOD-05, gift or book: she's woken four times. Seed 2412 draws under 0.3 (a gift anyway), 290 between 0.3
+            // and 0.6 (a gift only with the cat bed), 28 over 0.6 (a book even with it).
+            "catGift": wakeCat(290) + [.expect("MRRP?!"), .forbid("GIFT", 0.5), .assertScoreRange(500...500),
+                                       .assertValue("giftsOwned", 0...0), .assertValue("booksOwned", 1...1)]
+                       + wakeCat(2412) + [.expect("MRRP! · A GIFT FROM THE CAT"), .assertScoreRange(500...500),
+                                          .assertValue("giftsOwned", 1...1), .assertValue("booksOwned", 1...1)]
+                       + [.act("equipCatBed")]
+                       + wakeCat(28) + [.expect("MRRP?!"), .forbid("GIFT", 0.5), .assertScoreRange(500...500),
+                                        .assertValue("giftsOwned", 1...1), .assertValue("booksOwned", 2...2)]
+                       + wakeCat(290) + [.expect("MRRP! · A GIFT FROM THE CAT"), .assertScoreRange(500...500),
+                                         .assertValue("giftsOwned", 2...2), .assertValue("booksOwned", 2...2),
+                                         .assertValue("ballFinds", 4...4)],
+            // The draws. LMP-MOD-05: the cat's 30% and 60%. LMP-SKL-01, LMP-MOD-06: 12% of finds are the season's
+            // treasure, the rest 60/25/10/4/1 by rarity (the loft 40/30/18/9/3), rare and better × 1.5 on a lucky evening.
+            // LMP-MOD-01…04: the four kinds of request come in equally often.
+            "chance": [.assertRate("catGift", seed: 2, trials: 20_000, chances: ["gift": 0.3, "book": 0.7]),
+                       .assertRate("catGiftBed", seed: 2, trials: 20_000, chances: ["gift": 0.6, "book": 0.4]),
+                       .assertRate("find", seed: 2, trials: 20_000, chances: finds([60, 25, 10, 4, 1])),
+                       .assertRate("findLucky", seed: 2, trials: 20_000, chances: finds([60, 25, 15, 6, 1.5])),
+                       .assertRate("findLoft", seed: 2, trials: 20_000, chances: finds([40, 30, 18, 9, 3])),
+                       .assertRate("findLoftLucky", seed: 2, trials: 20_000, chances: finds([40, 30, 27, 13.5, 4.5])),
+                       .assertRate("requestKind", seed: 2, trials: 10_000,
+                                   chances: ["book": 0.25, "tea": 0.25, "favor": 0.25, "chat": 0.25])],
             // LMP-SAV-01: the clock's 8 s save — a drain inside it comes back (ballsLeft kept), once per ball; a drain
             // after it has run out (real time) costs the ball.
             // Without the clock (and outside the Rush/Festival) there is no ball save at all: an early drain costs the ball.
@@ -3220,6 +3253,23 @@ extension LmpTableScene: RulesLabHost {
         catRoamAt = .infinity
     }
 
+    /// Chance rules (`.assertRate`): each go runs the table's own code.
+    func rulesLabTrial(_ name: String) -> String? {
+        switch name {
+        case "catGift", "catGiftBed":
+            guard LmpShop.shared.isSandboxed else { return nil }
+            return LmpShop.shared.catGift(bed: name == "catGiftBed") == nil ? "book" : "gift"
+        case "find", "findLucky", "findLoft", "findLoftLucky":  // a new collection each go: no pity find
+            guard LmpShop.shared.isSandboxed else { return nil }
+            LmpShop.shared.endSandbox(); LmpShop.shared.beginSandbox()
+            let f = LmpShop.shared.find(from: name.hasPrefix("findLoft") ? .loft : .shelf, lucky: name.hasSuffix("Lucky"))
+            return f.book.id.hasPrefix("season.") ? "treasure" : "\(f.book.rarity)"
+        case "requestKind":
+            return "\(LmpRegulars.next(after: nil).kind)"
+        default: return nil
+        }
+    }
+
     func rulesLabValue(_ key: String) -> Int? {
         func seconds(_ until: TimeInterval) -> Int {
             until.isFinite ? max(0, Int((until - gameTime).rounded(.up))) : 999
@@ -3242,6 +3292,8 @@ extension LmpTableScene: RulesLabHost {
         case "loftFindsTonight": return game.loftFindsTonight
         case "ballFinds": return ballFinds
         case "ballRegulars": return ballRegulars
+        case "giftsOwned": return LmpShop.catGifts.filter { LmpShop.shared.owns($0) }.count
+        case "booksOwned": return LmpShop.shared.booksOwned
         case "ballLoops": return ballLoops
         case "booksDown": return bookTargets.filter(\.isDown).count
         case "fireplaceOpen": return bookTargets.allSatisfy(\.isDown) ? 1 : 0

@@ -21,6 +21,17 @@ nonisolated struct LabRandom: RandomNumberGenerator {
     }
 
     static func endLab() { stream = nil }
+
+    /// Rules Lab: the tables draw from `seed` from here on (nil: the system generator again).
+    static func seedRules(_ seed: UInt64?) { stream = seed.map { LabRNG(seed: $0) } }
+
+    /// Rules Lab: `body` with the tables drawing from `seed`; what was on before carries on where it was.
+    static func seeded<T>(_ seed: UInt64, _ body: () -> T) -> T {
+        let before = stream
+        defer { stream = before }
+        stream = LabRNG(seed: seed)
+        return body()
+    }
     #endif
 
     mutating func next() -> UInt64 {

@@ -26,17 +26,17 @@ A cozy 3-ball bookshop table with an upper loft flipper, persistent shop/friends
 
 ## Skill Shots
 
-- **[LMP-SKL-01]** *Full Plunge to Loft (Lucky Evening)* — A full plunge reaching the loft awards a Lucky Evening (improved rare-book odds until closing). `covers: plungeAndCat` `asserted: full`
+- **[LMP-SKL-01]** *Full Plunge to Loft (Lucky Evening)* — A full plunge reaching the loft awards a Lucky Evening (rare and better finds × 1.5 in the draw until closing). `covers: plungeAndCat,chance` `asserted: full`
 
 ## Core Progression & Modes
 
 - **[LMP-PRG-01]** *Fire Screen Opens Fireplace* — Knocking down all 4 `book0`–`book3` targets lights and opens the Fireplace (`FIREPLACE OPEN`), and shooting `fireplace` collects the Fireplace award. `covers: fireplace` `asserted: full`
-- **[LMP-MOD-01]** *Regular Requests (Book)* — Completing `book0`–`book3` followed by `leftLoop` or `rightLoop` fulfills a Book request, awarding points, tips, and +1X bonus multiplier. `covers: requests` `asserted: full`
+- **[LMP-MOD-01]** *Regular Requests (Book)* — Completing `book0`–`book3` followed by `leftLoop` or `rightLoop` fulfills a Book request, awarding points, tips, and +1X bonus multiplier. `covers: requests,chance` `asserted: full`
 - **[LMP-MOD-02]** *Regular Requests (Tea)* — Making `ramp` followed by `kettle` fulfills a Tea request. `covers: requests` `asserted: full`
 - **[LMP-MOD-03]** *Regular Requests (Favor)* — Shooting `mail` fulfills a Favor request. `covers: requests` `asserted: full`
 - **[LMP-MOD-04]** *Regular Requests (Chat)* — Getting the ball up to the loft fulfills a Chat request. `covers: requests,plungeAndCat` `asserted: full`
-- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk; waking her from a nap pays 500 plus a book, or (30% chance, 60% with the cat bed) a Cat Gift for the collection instead. `covers: plungeAndCat` `asserted: full`
-- **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft` `asserted: full`
+- **[LMP-MOD-05]** *Shop Cat & Cat Gift* — Interacting with the shop cat at her nightly perch triggers her perch perk; waking her from a nap pays 500 plus a book, or (30% chance, 60% with the cat bed) a Cat Gift for the collection instead. `covers: plungeAndCat,catGift,chance` `asserted: full`
+- **[LMP-MOD-06]** *Window Seat & Loft Finds* — Shooting `windowSeat` from the loft flipper awards a loft find and increments `loftFindsTonight`. `covers: loft,chance` `asserted: full`
 
 ## Multiballs
 

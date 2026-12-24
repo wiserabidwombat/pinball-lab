@@ -247,3 +247,18 @@ new `starMultiplier` (S-T-A-R → 2X, then O-R-B-T → 3X); `tilt` now asserts a
 
 Grey Invasion's and Cthulhu Rising's finales are finished by most advanced and expert Play Lab robots. Accepted as is:
 "They are early tables." This is a decision, not a finding to fix; no tuning change is planned for either finale.
+
+## Chance rules, 2026-12-24
+
+Two Rules Lab steps: `.seed(n)` fixes what the table's chance rules draw next (0 = random again; every script starts
+random), and `.assertRate(trial, seed:trials:chances:)` runs the table's own rule code thousands of times and checks each
+outcome's share against the documented chance, within 4 standard deviations. Scripts: `chance` on all five tables,
+`catGift` (The Lamplight), `tomeAwards` (Cthulhu Rising).
+
+- **LMP-3 closed (LMP-MOD-05):** four real wake-ups on fixed seeds give book, gift, book with the cat bed, gift with it;
+  over 20,000 draws each the gift comes 30% of the time, 60% with the bed.
+- **A Lucky Evening's odds are asserted** (LMP-SKL-01): rare and better finds weigh 1.5 times as much.
+- **CTH-4 closed (CTH-MOD-01):** the rulesheet lists the mystery award, and each of the three awards is asserted through a
+  real tome finish, plus the thirds, and the points standing in for an award that can't be given.
+- Also asserted: Tome II's glyph pairs, Wave 1's shot pairs, the skill lanes, Mercury, Venus, Uranus, the kinds of request.
+- Not asserted (not in the rulesheets): festival nights' treasure odds, the pity finds, where the cat starts the night.

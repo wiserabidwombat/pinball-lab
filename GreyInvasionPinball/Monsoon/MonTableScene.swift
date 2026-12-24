@@ -3055,6 +3055,8 @@ extension MonTableScene: RulesLabHost {
                    // super jackpot × cycle 2: 2,500 + 150,000
                    .markScore, .shot("mesaRamp"), .expect("SUPER JACKPOT 150,000"), .assertScoreRange(152_500...152_500)],
 
+            // MON-SKL-01, the draw: each top lane is ringed as often as the others.
+            "chance": [.assertRate("skillLane", seed: 2, trials: 3_000, chances: ["0": 1.0 / 3, "1": 1.0 / 3, "2": 1.0 / 3])],
             // MON-SKL-01, MON-SAV-02 (kickback).
             "skillAndKickback":
                 // a real plunge (Play Lab's lane-1 power) into the ringed lane: 10,000 + the lane (500)
@@ -3161,6 +3163,16 @@ extension MonTableScene: RulesLabHost {
     }
 
     /// Table state for `.assertValue`. Region washes are × 100 (a half wash = 50).
+    /// Chance rules (`.assertRate`): each go runs the table's own code.
+    func rulesLabTrial(_ name: String) -> String? {
+        switch name {
+        case "skillLane":                                       // a served ball's ring
+            removeAllBalls(); placeBallOnPlunger()
+            return skillLane.map(String.init) ?? "none"
+        default: return nil
+        }
+    }
+
     func rulesLabValue(_ key: String) -> Int? {
         let regions: [String: MonRegion] = ["sky": .sky, "mesas": .mesas, "saguaros": .saguaros,
                                             "arroyo": .arroyo, "desert": .desert]

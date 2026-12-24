@@ -27,13 +27,13 @@ A 3-ball classic alien-invasion campaign table. Light the Hangar to launch four 
 
 ## Skill Shots
 
-- **[GI-SKL-01]** *Pulsing U-F-O Lane Skill Shot* — Plunging directly into the pulsing top lane awards 10,000 pts. `covers: skillShot` `asserted: full`
+- **[GI-SKL-01]** *Pulsing U-F-O Lane Skill Shot* — Plunging directly into the pulsing top lane awards 10,000 pts. `covers: skillShot,chance` `asserted: full`
 
 ## Core Progression & Modes
 
 - **[GI-PRG-01]** *Light Hangar via Ramps* — Making 3 ramps (`leftRamp` or `rightRamp`) during `.building` lights the Hangar for the next wave. `covers: hangarRamps` `asserted: full`
 - **[GI-PRG-02]** *Light Hangar via U-F-O Lanes* — Completing all 3 U-F-O lanes (`lane0`–`lane2`) immediately lights the Hangar if building. `covers: hangarLanes` `asserted: full`
-- **[GI-MOD-01]** *Wave 1: Scout Saucers* — Shooting lit `hangar` starts a 30 s wave with 2 random lit shots; each hit pays `5,000 + 250/s` left; clearing both pays +25,000 wave clear bonus. `covers: waves` `asserted: full`
+- **[GI-MOD-01]** *Wave 1: Scout Saucers* — Shooting lit `hangar` starts a 30 s wave with 2 random lit shots; each hit pays `5,000 + 250/s` left; clearing both pays +25,000 wave clear bonus. `covers: waves,chance` `asserted: full`
 - **[GI-MOD-02]** *Wave 1 Timeout Retry* — Letting the 30 s Wave 1 timer expire ends the wave failed and keeps the Hangar lit for retry. `covers: waveTimeout` `asserted: full`
 - **[GI-MOD-03]** *Wave 2: Fighter Squadron* — Untimed wave: knock down all 4 `fighter0`–`fighter3` targets, then shoot `leftRamp` (Defense Cannon) for 10,000 + 50,000 wave clear bonus and light Extra Ball at `hangar`. `covers: waves` `asserted: full`
 - **[GI-MOD-04]** *Wave 3: Abductors* — Save 3 cows via `abduction` or `rightRamp` (20 s per cow, 7,500 each + 75,000 wave clear bonus); scoop does not lock balls while active. `covers: waves` `asserted: full`

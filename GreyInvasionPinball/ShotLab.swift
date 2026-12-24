@@ -162,6 +162,8 @@ final class ShotLab {
         var start: String = "cradle"     // round 15: every trial in a file shares one start
         var overrides: [String: Double]? = LabOverrides.recorded   // round 18: what-if overrides this run used
         var seed: UInt64? = nil
+        var build: String? = UserDefaults.standard.string(forKey: "playlab-build")   // the commit that measured (tools/lab_build_id.sh)
+        var layout: LabLayout? = nil      // 2026-12-24: the table as it was measured
     }
 
     // MARK: Settings
@@ -244,6 +246,7 @@ final class ShotLab {
     }
 
     private unowned let host: ShotLabHost
+    private let layout: LabLayout?
     private let flippers: [FlipperSpec]
     private let majorEvents: Set<String>
     private var plan: [(flipper: Int, delay: Double, speed: Double)] = []
@@ -274,6 +277,8 @@ final class ShotLab {
          start: StartKind = ShotLab.launchStart.flatMap { StartKind(rawValue: $0) } ?? .cradle,
          seed: UInt64? = nil) {
         self.host = host
+        layout = LabLayout.measure(host)
+        if LabLayout.isWanted { LabLayout.printAndQuit(layout) }
         let s = seed ?? LabRNG.launchSeed ?? UInt64.random(in: 1...UInt64.max)
         self.seed = s
         var rng = LabRNG(seed: s)
@@ -634,7 +639,7 @@ final class ShotLab {
         let stamp = ISO8601DateFormatter().string(from: Date())
         let results = Results(table: host.shotLabTableName, date: stamp, fps: (fps * 10).rounded() / 10,
                               delayStep: Self.delayStep, passes: Self.passes,
-                              majorEvents: majorEvents.sorted(), trials: trials, start: startKind.rawValue, seed: seed)
+                              majorEvents: majorEvents.sorted(), trials: trials, start: startKind.rawValue, seed: seed, layout: layout)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(results) else { return "couldn't encode results" }

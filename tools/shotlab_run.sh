@@ -7,6 +7,7 @@
 #   tools/shotlab_run.sh lamplight booksdown left,right   # bookshelf down (measures the fireplace), two flippers (~25 min)
 #   SKIP_BUILD=1 tools/shotlab_run.sh lamplight           # reuse the last build
 #   tools/shotlab_run.sh cthulhu "" "" inlane             # plan 2 round 15: start from the inlane (or: drop); or START=inlane
+#   tools/shotlab_run.sh chomp "" "" layout               # only print the table's layout fingerprint (LAYOUT HASH …), a few seconds
 #   tools/shotlab_run.sh chomp "" "" scatter              # the stuck-ball finder: random drops all over (DROPS=150 per pass)
 #
 # Tables: lamplight, cthulhu, monsoon, greyinvasion. Scenarios (2nd argument): lamplight booksdown, catmantel,
@@ -56,14 +57,15 @@ APP=$(find "$DERIVED/Build/Products" -name "*.app" -path "*iphonesimulator*" | h
 [ -n "$APP" ] || { echo "No .app built under $DERIVED"; exit 1; }
 # The app carries its own build id, so a playlab_run.sh SKIP_BUILD=1 after this build names the right commit.
 if [ -z "${SKIP_BUILD:-}" ]; then tools/lab_build_id.sh write "$APP" "$BUILD_ID"; fi
-echo "▶ Build id: $(tools/lab_build_id.sh read "$APP")"
+BUILD_ID=$(tools/lab_build_id.sh read "$APP")
+echo "▶ Build id: $BUILD_ID"
 
 echo "▶ Installing $APP"
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
 sleep 1
 
-ARGS=(-shotlab "$TABLE")
+ARGS=(-shotlab "$TABLE" -playlab-build "$BUILD_ID")   # the sweep names the commit it measured
 [ -n "$SCENARIO" ] && ARGS+=(-shotlab-scenario "$SCENARIO")
 [ -n "$FLIPPERS" ] && ARGS+=(-shotlab-flippers "$FLIPPERS")
 [ -n "$START" ] && ARGS+=(-shotlab-start "$START")
@@ -105,6 +107,18 @@ if [ "$SCENARIO" = "ruleslab" ]; then
   set -e
   grep -E "SHOT LAB|RULES " "$LOG" || tail -20 "$LOG"
   exit "$RC"
+fi
+
+if [ "$START" = "layout" ]; then
+  # 2026-12-24: the layout fingerprint alone (GreyInvasionPinball/LabLayout.swift): no sweep, nothing saved.
+  for ATTEMPT in 1 2 3; do
+    LINE=$(xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" 2>&1 | grep "^LAYOUT " || true)
+    case "$LINE" in *"LAYOUT HASH "*) break;; esac
+    sleep 2
+  done
+  case "$LINE" in *"LAYOUT HASH "*) ;; *) echo "The table printed no layout"; exit 1;; esac
+  echo "$LINE"
+  exit 0
 fi
 
 LOG=$(mktemp)

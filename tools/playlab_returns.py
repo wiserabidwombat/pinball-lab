@@ -7,11 +7,12 @@ other flipper ("feeder" shots).
 
     tools/playlab_returns.py                      # every report since 2026-11-23T11 (the robots stopped passing then)
     tools/playlab_returns.py --since 2026-12-01   # only newer reports
+    tools/playlab_returns.py --table Monsoon      # this table's rows only; the others stay as they are (repeatable)
     tools/playlab_returns.py --print              # the table only; don't write the Swift file
 
 Run it again after a table's layout or a robot change, then rebuild. Reports made with -override are left out.
 """
-import argparse, bisect, collections, glob, json, os, statistics
+import argparse, bisect, collections, glob, json, os, re, statistics
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "GreyInvasionPinball", "PlayLabReturns.swift")
@@ -70,14 +71,33 @@ def collect(since):
     return res, times
 
 
+def existing():
+    """The rows in PlayLabReturns.swift now: {table: {flipper: {shot: (other, drain, n)}}}."""
+    out = {}
+    table = fl = None
+    for line in open(OUT):
+        if m := re.match(r'        "([^"]+)": \[', line):
+            table = m.group(1)
+        elif m := re.match(r'            "([^"]+)": \[', line):
+            fl = m.group(1)
+        elif m := re.match(r'                "([^"]+)": PlayReturn\(other: ([\d.]+), drain: ([\d.]+), n: (\d+)\)', line):
+            out.setdefault(table, {}).setdefault(fl, {})[m.group(1)] = (float(m.group(2)), float(m.group(3)), int(m.group(4)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", default="2026-11-23T11")
     ap.add_argument("--print", action="store_true", dest="only_print")
+    ap.add_argument("--table", action="append", help="update only this table (its display name)")
     a = ap.parse_args()
     res, times = collect(a.since)
     rows = collections.defaultdict(dict)
+    if a.table:
+        rows.update((t, r) for t, r in existing().items() if t not in a.table)
     for table in sorted(res):
+        if a.table and table not in a.table:
+            continue
         print("==", table)
         for (fl, shot) in sorted(res[table]):
             c = res[table][(fl, shot)]

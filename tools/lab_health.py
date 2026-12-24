@@ -2,6 +2,7 @@
 """Pinball Lab · one-command table health check (macOS, Simulator). Runs three quick labs on a table with fast-forward
 and compares them with the table's last accepted results, then prints a pass / warn / fail list:
 
+  0. the layout fingerprint (a few seconds)                       → timings measured on another layout = WARN, sweep again
   1. the stuck-ball finder (Shot Lab `scatter`, DROPS drops)      → any stuck spot that wasn't there before = FAIL
   2. the Shot Lab's cradle sweep (every flipper)                  → a shot that vanished = FAIL, one that moved = WARN
   3. a few Play Lab games per skill                               → a watchdog incident = FAIL, a changed drain rate = WARN
@@ -9,6 +10,8 @@ and compares them with the table's last accepted results, then prints a pass / w
     tools/lab_health.py chomp                 # check against tools/lab_accepted/chomp.json
     tools/lab_health.py chomp --accept        # run, then save this run as the accepted results
     tools/lab_health.py chomp --only stuck,windows
+    tools/lab_health.py chomp --only layout         # are the robots' shot timings still this table's?
+    tools/lab_health.py chomp --refresh-stale       # sweep again first, only what the layout check finds stale
     tools/lab_health.py --compare A.json B.json    # compare two saved summaries, no run
 
 Environment: FAST (default 8), DROPS (80), GAMES (2 per skill), DEVICE, DERIVED, SKIP_BUILD — as the runners take them.
@@ -27,6 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import playlab_report as R  # noqa: E402
 import rules_doc as RD  # noqa: E402
+import shotlab_windows as W  # noqa: E402
 
 ACCEPTED = os.path.join(ROOT, "tools", "lab_accepted")
 SKILLS = ["beginner", "intermediate", "advanced", "expert"]
@@ -171,6 +175,62 @@ def play_summary(d):
     return dict(games=len(games), drains_per_min=round(rate, 2), lo=round(lo, 2), hi=round(hi, 2), skills=skills,
                 incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s) for _, s, i in a["incidents"]],
                 objectives=objectives, reached=reached, unreached=unreached, aims=aims, intent=dict(intent), flags=a["flags"])
+
+
+# ---------------------------------------------------------------- the layout fingerprint
+
+def display_name(table):
+    """The name the generated timings use for a runner name (greyinvasion → Grey Invasion)."""
+    return next(iter(W.resolve_table_filter(table)))
+
+
+def layout_summary(table, layout):
+    """This table's layout beside the ones its shot timings were measured on (PlayLabWindows.measured)."""
+    state = W.parse_existing_swift(W.DEFAULT_OUT)
+    name = display_name(table)
+    # The kinds of timing this table has, whether or not anything vouches for them. A plunge power is hand-set until a
+    # sweep has written it, so it only counts once it's measured.
+    kinds = [k for k, key in (("cradle", "shots"), ("inlane", "inlane"), ("pass", "passDelay")) if name in state[key]]
+    measured = state["measured"].get(name, {})
+    kinds += [k for k in measured if k not in kinds]
+    out = dict(hash=layout["hash"], bodies=len(layout["bodies"]), kinds={k: measured.get(k) for k in kinds})
+    old = {m["layout"] for m in measured.values()} - {layout["hash"]}
+    for f in sorted(glob.glob(os.path.join(ROOT, "ShotLab", f"shotlab-{SLUGS.get(table, table)}-*.json")), reverse=True):
+        if not old:
+            break
+        try:
+            then = json.load(open(f)).get("layout") or {}
+        except Exception:
+            continue
+        if then.get("hash") in old:      # the sweep itself is still here: say what is different
+            a, b = collections.Counter(then["bodies"]), collections.Counter(layout["bodies"])
+            out.setdefault("changes", {})[then["hash"]] = [sum((a - b).values()), sum((b - a).values())]
+            old.discard(then["hash"])
+    return out
+
+
+def stale_kinds(l):
+    return [k for k, m in l["kinds"].items() if m and m["layout"] != l["hash"]]
+
+
+def layout_checks(table, l):
+    out = []
+    stale, unknown = stale_kinds(l), [k for k, m in l["kinds"].items() if not m]
+    for k in stale:
+        m = l["kinds"][k]
+        gone, new = l.get("changes", {}).get(m["layout"], (None, None))
+        out.append(("WARN", f"{k} timings stale: measured on layout {m['layout']} ({m['commit']}, {m['date']}), the table is now "
+                    f"{l['hash']}" + (f" ({gone} bodies gone, {new} new)" if gone is not None else "")))
+    if stale:
+        out.append(("WARN", f"sweep again: tools/lab_refresh.py {table} --only {','.join(stale)}  (or this check with --refresh-stale)"))
+    if unknown:
+        out.append(("NOTE", f"{', '.join(unknown)} timings carry no layout (measured before 2026-12-24): one sweep gives them one"))
+    fresh = [k for k in l["kinds"] if k not in stale and k not in unknown]
+    if fresh:
+        out.append(("OK", f"{', '.join(fresh)} timings were measured on this layout ({l['hash']}, {l['bodies']} bodies)"))
+    if not l["kinds"]:
+        out.append(("NOTE", "no shot timings for this table yet"))
+    return out
 
 
 # ---------------------------------------------------------------- the comparison
@@ -330,10 +390,33 @@ def run_table(table, steps, args, env, games, prefix=""):
     name = None
     slug = SLUGS.get(table, table)
     run_rules = "rules" in steps and table in RULES_TABLES
-    active_steps = [k for k in ("stuck", "windows", "inlane", "pass", "play") if k in steps] + (["rules"] if run_rules else [])
+    active_steps = [k for k in ("layout", "stuck", "windows", "inlane", "pass", "play") if k in steps] + (["rules"] if run_rules else [])
     total_steps = len(active_steps)
     step_idx = 0
     tag = f"[{prefix}] " if prefix else ""
+    if "layout" in steps:
+        step_idx += 1
+        log(f"{tag}▶ {step_idx}/{total_steps} the layout fingerprint")
+
+        def layout_now():
+            out = run(["tools/shotlab_run.sh", table, "", "", "layout"], env, prefix=prefix)
+            env["SKIP_BUILD"] = "1"
+            code = [l.split()[2] for l in out.splitlines() if l.startswith("LAYOUT HASH ")]
+            bodies = [l.strip()[len("LAYOUT BODY "):] for l in out.splitlines() if l.startswith("LAYOUT BODY ")]
+            return layout_summary(table, dict(hash=code[-1], bodies=bodies)) if code and code[-1] != "none" else None
+
+        l = layout_now()
+        if l and args.refresh_stale and stale_kinds(l):
+            log(f"{tag}▶ stale: {', '.join(stale_kinds(l))} — sweeping again")
+            rc = subprocess.call([sys.executable, "tools/lab_refresh.py", table, "--only", ",".join(stale_kinds(l))], cwd=ROOT, env=env)
+            if rc != 0:
+                sys.exit(rc)
+            env.pop("SKIP_BUILD", None)      # the new timings are compiled into the robots
+            l = layout_now()
+        if l:
+            summary["layout"] = l
+        else:
+            summary["layout_error"] = "the app printed no layout"
     if "stuck" in steps:
         step_idx += 1
         log(f"{tag}▶ {step_idx}/{total_steps} the stuck-ball finder")
@@ -437,13 +520,13 @@ def run_table(table, steps, args, env, games, prefix=""):
     json.dump(summary, open(path, "w"), indent=1)
     acc_path = os.path.join(ACCEPTED, table + ".json")
     old = json.load(open(acc_path)) if os.path.isfile(acc_path) else None
-    checks = compare(summary, old)
-    for k in ("stuck_error", "windows_error", "inlane_error", "pass_error", "play_error"):
+    checks = (layout_checks(table, summary["layout"]) if "layout" in summary else []) + compare(summary, old)
+    for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error"):
         if k in summary:
             checks.append(("FAIL", f"{k.split('_')[0]} step produced nothing: {summary[k]}"))
     rc = show(name or table, checks, path)
     print(f"  took {summary['minutes']} min" + ("" if old else " · no accepted results yet: rerun with --accept to save these"))
-    if args.accept and any(k in summary for k in ("stuck_error", "windows_error", "inlane_error", "pass_error", "play_error")):
+    if args.accept and any(k in summary for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error")):
         print("  NOT accepted: a step produced nothing (an incomplete reference would hide later problems)")
     elif args.accept:
         os.makedirs(ACCEPTED, exist_ok=True)
@@ -503,9 +586,10 @@ def main():
     ap.add_argument("table", nargs="?")
     ap.add_argument("--all", action="store_true", help="run health checks on all 8 tables")
     ap.add_argument("--accept", action="store_true", help="save this run as the table's accepted results")
-    ap.add_argument("--only", default="stuck,windows,play,rules", help="which steps: stuck,windows,inlane,pass,play,rules")
+    ap.add_argument("--only", default="layout,stuck,windows,play,rules", help="which steps: layout,stuck,windows,inlane,pass,play,rules")
     ap.add_argument("--all-windows", action="store_true", help="include inlane and pass sweeps in addition to default steps")
     ap.add_argument("--refresh", action="store_true", help="run lab_refresh.py first to refresh sweeps and generated Swift tables")
+    ap.add_argument("--refresh-stale", action="store_true", help="when the layout step finds stale timings, sweep those again before the rest (one table at a time)")
     ap.add_argument("--jobs", "-j", type=int, default=int(os.environ.get("JOBS", "1")),
                     help="parallel Simulator workers for multi-table runs (auto-clones DEVICE as needed)")
     ap.add_argument("--gui", action="store_true", help="render Metal frames (FAST=N) instead of zero-render HEADLESS=1")
@@ -538,8 +622,10 @@ def main():
         rc = subprocess.call([sys.executable, "tools/lab_refresh.py", refresh_arg], cwd=ROOT, env=env)
         if rc != 0:
             sys.exit(rc)
-        env["SKIP_BUILD"] = "1"
-    jobs = max(1, min(args.jobs, len(tables)))
+        # 2026-12-24: build again. The new timings are compiled into the robots; until now the games after a refresh were
+        # still played with the old ones.
+        env.pop("SKIP_BUILD", None)
+    jobs = 1 if args.refresh_stale else max(1, min(args.jobs, len(tables)))
     t_batch = time.time()
     results = []
     if jobs > 1:

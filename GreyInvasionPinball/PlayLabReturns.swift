@@ -60,25 +60,26 @@ nonisolated enum PlayLabReturns {
         ],
         "Grey Invasion": [
             "left": [
-                "abduction": PlayReturn(other: 0.3, drain: 0.22, n: 23),
-                "fighter": PlayReturn(other: 0.19, drain: 0.35, n: 98),
-                "hangar": PlayReturn(other: 0.0, drain: 0.0, n: 37),
-                "rightRamp": PlayReturn(other: 0.54, drain: 0.03, n: 624),
+                "abduction": PlayReturn(other: 0.22, drain: 0.45, n: 209),
+                "fighter": PlayReturn(other: 0.23, drain: 0.28, n: 3492),
+                "hangar": PlayReturn(other: 0.02, drain: 0.0, n: 1104),
+                "rightRamp": PlayReturn(other: 0.57, drain: 0.02, n: 9907),
             ],
             "right": [
-                "hangar": PlayReturn(other: 0.99, drain: 0.0, n: 80),
-                "leftRamp": PlayReturn(other: 0.61, drain: 0.0, n: 23),
-                "orbit": PlayReturn(other: 0.62, drain: 0.0, n: 24),
+                "hangar": PlayReturn(other: 0.98, drain: 0.0, n: 2221),
+                "leftRamp": PlayReturn(other: 0.63, drain: 0.01, n: 4065),
+                "orbit": PlayReturn(other: 0.57, drain: 0.05, n: 892),
             ],
         ],
         "Monsoon": [
             "left": [
-                "mesaRamp": PlayReturn(other: 0.3, drain: 0.08, n: 120),
-                "standup": PlayReturn(other: 0.7, drain: 0.01, n: 142),
+                "arroyo": PlayReturn(other: 0.99, drain: 0.0, n: 321),
+                "mesaRamp": PlayReturn(other: 0.34, drain: 0.02, n: 5468),
+                "standup": PlayReturn(other: 0.64, drain: 0.01, n: 5690),
             ],
             "right": [
-                "captiveTop": PlayReturn(other: 0.43, drain: 0.0, n: 86),
-                "orbit": PlayReturn(other: 0.39, drain: 0.0, n: 343),
+                "captiveTop": PlayReturn(other: 0.39, drain: 0.01, n: 3039),
+                "orbit": PlayReturn(other: 0.39, drain: 0.01, n: 7638),
             ],
         ],
         "Neon": [

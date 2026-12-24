@@ -23,7 +23,8 @@ import SwiftUI
 ///                     =1 forces the old guessed ladder)
 ///     OFF by default: Lab.deadBounce (expert) · Lab.mbTrap (expert: hold one ball while another is loose) ·
 ///                     Lab.passExplore (measure pass timings instead of playing them) · Lab.expertNudgeMulti (the
-///                     expert nudges with two balls loose)
+///                     expert nudges with two balls loose) · Lab.feedMeasured (cradle or flip at a feed as measured per
+///                     table, flipper and skill: PlayLabWindows.feedPolicy, tools/playlab_feeds.py --policy)
 ///   Values: Lab.sigmaBeginner 0.100 · Lab.sigmaIntermediate 0.030 · Lab.sigmaAdvanced 0.010 · Lab.sigmaExpert 0.0045
 ///     (flip timing error, seconds) · Lab.intermediateCatch 0.4 · Lab.advancedCatch 0.85 · Lab.intermediateAim 0.3 ·
 ///     Lab.tipLead (per flipper, default 0) · Lab.feedCatchSpeed (per flipper, default 900) · Lab.cradleStill (per

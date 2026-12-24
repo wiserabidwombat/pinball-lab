@@ -102,6 +102,7 @@ nonisolated enum PlaySkill: String, CaseIterable, Codable {
     /// the other skills can only cradle less than they already do, never more.
     func feedCradleChance(policy: PlayLabFeeds.Policy?) -> Double {
         guard let policy else { return feedCradleChance }
+        if policy.measured { return policy.cradle }
         return style == .expert ? policy.cradle : min(policy.cradle, feedCradleChance)
     }
 
@@ -416,7 +417,8 @@ final class PlayRobot {
     private(set) var raiseLog: [[Double]] = []
     /// 2026-12-10: every inlane feed at first sight — [distance from the pivot, speed, branch (0 raise, 1 timed raise for
     /// a hot feed, 2 live aim, 3 blind mid-face flip), could catch (free flipper, calm, a catcher), catch roll won,
-    /// flipper index]. Measurement only: why most feeds are flipped at instead of cradled.
+    /// flipper index, when (the lab's clock; seconds into the game in the report), seen out in the inlane (only those are
+    /// up to the feed policy)]. Measurement only: why most feeds are flipped at instead of cradled.
     private(set) var sightLog: [[Double]] = []
     private var plungeAt: TimeInterval?
     /// Round 7a: set by the lab in a plunge sweep — plunge the next served ball at exactly this power, never flip.
@@ -812,7 +814,7 @@ final class PlayRobot {
                     && (!seenFar || Double.random(in: 0..<1, using: &rng) < skill.feedCradleChance(policy: policy))
 
                 let sight = { (branch: Double) -> [Double] in
-                    [Double(along), Double(feedSpeed), branch, couldCatch ? 1 : 0, catchRoll ? 1 : 0, Double(i)]
+                    [Double(along), Double(feedSpeed), branch, couldCatch ? 1 : 0, catchRoll ? 1 : 0, Double(i), now, seenFar ? 1 : 0]
                 }
                 // 9c″ (sweep 10-30, all four tables): raises on feeds under 900 pt/s were caught 117 / launched 8 /
                 // dropped 18; at 900+ caught 7 / launched 41 / dropped 29 — a raise on first sight drains a hot feed.
@@ -1639,6 +1641,8 @@ final class PlayLab {
     private static let restLimit: TimeInterval = 10
     /// 5-second 120 Hz flight recorder (auto-dumped on every incident, and on drains if `-lab-flight-drains 1`).
     private let flight = FlightRecorder()
+    /// The table's layout when the lab took it over, for the report.
+    private let layout: LabLayout?
     /// What happened in this game, as one number (`PlayGame.eventHash`), and each ball's own number: the hosts' ball ids
     /// are memory addresses, different at every launch.
     private var fingerprint = PlayFingerprint()
@@ -1676,6 +1680,8 @@ final class PlayLab {
 
     init(host: PlayLabHost, config given: PlayLabConfig? = nil) {
         self.host = host
+        layout = LabLayout.measure(host)
+        if LabLayout.isWanted { LabLayout.printAndQuit(layout) }
         let config: PlayLabConfig
         if let given {
             config = given
@@ -1753,7 +1759,7 @@ final class PlayLab {
         robot = config.recording ? nil
             : PlayRobot(skill: p.skill, pass: p.pass, flippers: host.playLabFlippers, ballRadius: host.playLabBallRadius,
                         returns: PlayLabReturns.tables[host.playLabTableName] ?? [:],
-                        feedPolicies: PlayLabFeeds.tables[host.playLabTableName] ?? [:],
+                        feedPolicies: PlayLabFeeds.policies(table: host.playLabTableName, skill: p.skill),
                         seed: LabRNG.gameSeed(base: config.seed, index: index))
         current = PlayGame(skill: config.recording ? "you" : p.skill.rawValue, pass: p.pass.rawValue,
                            physicsStepMs: p.pass.stepMs, variant: label)
@@ -2303,7 +2309,11 @@ final class PlayLab {
         g.liveCatches = robot?.liveCatches ?? 0
         g.feeds = robot?.feeds ?? [:]
         g.feedRaises = robot?.raiseLog ?? []
-        g.feedSights = robot?.sightLog ?? []
+        g.feedSights = (robot?.sightLog ?? []).map { s in
+            var s = s
+            if s.count > 6 { s[6] = ((s[6] - gameStart) * 100).rounded() / 100 }      // the lab's clock → seconds into the game
+            return s
+        }
         for (k, v) in robot?.passResults ?? [:] { g.aims[k] = v }      // round 10: "pass@0.54" → [tried, made]
         g.extras = host.playLabEndGame()
         g.replay = replayFrames.isEmpty ? nil : replayFrames.joined(separator: ";")    // round 21
@@ -2344,6 +2354,8 @@ final class PlayLab {
             let table: String
             let date: String
             let build: PlayLabBuild
+            /// 2026-12-24: the table as it was played, so a plunge sweep's powers and old results can be told from stale ones.
+            let layout: String?
             let fps: Double
             let gamesPerSkill: Int
             let maxGameSeconds: Double
@@ -2364,7 +2376,7 @@ final class PlayLab {
                                     restAngle: Double(f.restAngle), pointsLeft: f.pointsLeft, upper: f.upper,
                                     shots120: s120, shots60: s60))
         }
-        let report = Report(table: host.playLabTableName, date: stamp, build: config.build,
+        let report = Report(table: host.playLabTableName, date: stamp, build: config.build, layout: layout?.hash,
                             fps: real > 0 ? (Double(frames) / real * 10).rounded() / 10 : 0,
                             gamesPerSkill: config.gamesPerSkill,
                             maxGameSeconds: config.explicitCap ? config.maxGameSeconds : (config.skills.map(\.defaultCapSeconds).max() ?? config.maxGameSeconds),
@@ -2458,7 +2470,22 @@ enum LabFiles {
 nonisolated enum PlayLabFeeds {
     struct Policy {
         let cradle: Double
+        /// From PlayLabWindows.feedPolicy: measured for this skill itself, so it's played as it stands.
+        var measured = false
     }
+
+    /// 2026-12-24 (`Lab.feedMeasured=1`, off by default): the measured choices per skill that tools/playlab_feeds.py writes
+    /// into PlayLabWindows.feedPolicy. A flipper without a clear winner has no entry there and plays as it does now: the
+    /// hand-set choice below, else the skill's own cradle share.
+    static func policies(table: String, skill: PlaySkill) -> [String: Policy] {
+        var out = tables[table] ?? [:]
+        guard LabOverrides.on("Lab.feedMeasured", false) else { return out }
+        for (flipper, bySkill) in PlayLabWindows.feedPolicy[table] ?? [:] {
+            if let share = bySkill[skill.rawValue] { out[flipper] = Policy(cradle: share, measured: true) }
+        }
+        return out
+    }
+
     static let tables: [String: [String: Policy]] = [
         // Expert, 120 Hz: a left feed flipped live reaches the loft 92% (2.5% drain in 5 s), cradled and aimed 49-54%;
         // a right feed cradled drains 0.2-0.6%, flipped live 14-20%. The inlane Shot Lab (2026-12-11) has no reliable

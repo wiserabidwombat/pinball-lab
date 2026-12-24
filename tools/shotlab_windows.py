@@ -144,6 +144,60 @@ def bands(trials):
     return merged
 
 
+def refreshed(old, new, trials, table, sixty):
+    """The aims a table already has, with this sweep's delays. A sweep only says a shot can be made from the lab's perfect
+    cradle, not that a robot should go for it: on 2026-12-24 a refresh that took every window it found gave Monsoon's right
+    and upper flippers the arroyo, made 15% of the time in games, and cost the expert more than half its median score.
+    So: a listed shot takes the band nearest its old delay (within 20 ms, however short), else its widest one; a listed
+    shot the sweep never made keeps its old delay, and says so; a shot that isn't listed is named, not added (--add-new)."""
+    where = table + (" (60 Hz)" if sixty else "")
+    out = {}
+    for fl in sorted(set(old) | set(new)):
+        tt = [t for t in trials if t["flipper"] == fl]
+        if not tt or fl not in old:
+            if fl in old:
+                out[fl] = old[fl]                     # not swept this time
+            else:
+                print(f"  {where} {fl}: new, not added: " + ", ".join(f"{k} {v:.3f}" for k, v in new[fl]))
+            continue
+        made = collections.defaultdict(list)
+        for a, b, o, n in bands(tt):
+            made[o].append((n, (a + b) / 2))
+        row = []
+        for shot, was in old[fl]:
+            near = [m for _, m in made.get(shot, []) if abs(m - was) <= 0.020]
+            if near:
+                row.append((shot, round(min(near, key=lambda m: abs(m - was)), 3)))
+            elif made.get(shot):
+                row.append((shot, round(max(made[shot])[1], 3)))
+                print(f"  {where} {fl}: {shot} moved {was:.3f} → {row[-1][1]:.3f}")
+            else:
+                row.append((shot, was))
+                print(f"  {where} {fl}: {shot} NOT MADE in this sweep, keeps its old {was:.3f} — look at it")
+        extra = [f"{k} {v:.3f}" for k, v in new.get(fl, []) if k not in dict(old[fl])]
+        if extra:
+            print(f"  {where} {fl}: new, not added: " + ", ".join(extra))
+        out[fl] = sorted(row, key=lambda kv: kv[1])
+    return out
+
+
+def refreshed_inlanes(old, new, table, sixty):
+    """The same for the inlane windows: listed shots take the new window, or keep the old one if the sweep has none."""
+    where = table + (" (60 Hz)" if sixty else "") + " inlane"
+    out = {}
+    for fl in sorted(set(old) | set(new)):
+        now, was = {w[0]: w for w in new.get(fl, [])}, {w[0]: w for w in old.get(fl, [])}
+        kept = [k for k in was if k not in now]
+        extra = [k for k in now if k not in was]
+        if kept:
+            print(f"  {where} {fl}: no window in this sweep, keeps the old one: " + ", ".join(kept))
+        if extra:
+            print(f"  {where} {fl}: new, not added: " + ", ".join(f"{k} {now[k][1]:g}–{now[k][2]:g}" for k in extra))
+        if was:
+            out[fl] = sorted((now.get(k, w) for k, w in was.items()), key=lambda w: w[1])
+    return out
+
+
 def best_delays(pass_trials, min_trials=1):
     """Per flipper: [(shot, mid_delay)] for the widest qualifying band of each made shot."""
     out = {}
@@ -159,6 +213,12 @@ def best_delays(pass_trials, min_trials=1):
             best = {k: round(max(v)[1], 3) for k, v in mids.items()}
             out[fl] = sorted(best.items(), key=lambda kv: kv[1])
     return out
+
+
+CROOK = 30.0
+"""The robots never flip at a feed closer than this to the pivot, and leave out a window that starts below it (PlayLab.swift:
+the crook lifts the ball weakly). A sweep can find a shot from 25 pt out, so the window is written from here on: without
+that, 2026-12-24's refresh took both live ramp shots away from Grey Invasion's robots (expert median 25.5 → 5.4 million)."""
 
 
 def best_inlanes(pass_trials, min_trials=1):
@@ -179,7 +239,8 @@ def best_inlanes(pass_trials, min_trials=1):
                       if a <= round(t["plannedDelay"], 3) <= b and t["outcome"] == o and "flipAlong" in t]
             if alongs:
                 lo, hi = round(min(alongs), 1), round(max(alongs), 1)
-                if hi > lo:
+                lo = max(lo, CROOK)
+                if hi - lo >= 2:
                     entries.append((o, lo, hi))
         if entries:
             out[fl] = sorted(entries, key=lambda x: x[1])
@@ -262,9 +323,21 @@ def resolve_table_filter(raw):
     return out or None
 
 
+STATE_KEYS = ("shots", "shots60", "inlane", "inlane60", "passDelay", "passDelay60", "skillPlunge", "skillPlunge60",
+              "measured", "feedPolicy")
+
+
+def short_build(build):
+    """The commit in a report's build id ("a066b7b · dirty: X.swift · main · …"), with a + when files weren't committed."""
+    parts = [p.strip() for p in (build or "").split("·")]
+    if not parts[0] or parts[0].startswith("unstamped"):
+        return "?"
+    return parts[0] + ("+" if len(parts) > 1 and parts[1].startswith("dirty") else "")
+
+
 def parse_existing_swift(path):
-    """Parse existing PlayLabWindows.swift into the 8 dictionaries so scoped updates never clobber untouched tables/passes."""
-    empty = {k: {} for k in ("shots", "shots60", "inlane", "inlane60", "passDelay", "passDelay60", "skillPlunge", "skillPlunge60")}
+    """Parse existing PlayLabWindows.swift into its dictionaries so scoped updates never clobber untouched tables/passes."""
+    empty = {k: {} for k in STATE_KEYS}
     if not os.path.isfile(path):
         return empty
     text = open(path).read()
@@ -310,15 +383,26 @@ def parse_existing_swift(path):
             if kv:
                 empty[var_name][table] = kv
 
+    # 2026-12-24: which layout each kind of timing was measured on, and the measured feed policy.
+    for tm in re.finditer(r'"([^"]+)": \[(.*?)\n        \],', block_of("measured"), re.S):
+        for kind, layout, commit, date in re.findall(r'"([^"]+)": \("([^"]*)", "([^"]*)", "([^"]*)"\)', tm.group(2)):
+            empty["measured"].setdefault(tm.group(1), {})[kind] = dict(layout=layout, commit=commit, date=date)
+    for tm in re.finditer(r'"([^"]+)": \[(.*?)\n        \],', block_of("feedPolicy"), re.S):
+        for fl, items in re.findall(r'"([^"]+)": \[([^\]]*)\]', tm.group(2)):
+            empty["feedPolicy"].setdefault(tm.group(1), {})[fl] = {k: float(v) for k, v in re.findall(r'"([^"]+)":\s*([0-9.]+)', items)}
+
     return empty
 
 
-def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only_steps=None, replace=False, dry_run=False):
+def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only_steps=None, replace=False, dry_run=False,
+                   feed_policy=None, feed_reports=None, add_new=False):
+    """feed_policy: {table: {flipper: {skill: cradle share}}} from tools/playlab_feeds.py --policy --write (None = no clear
+    winner, no entry); it changes those skills' rows and nothing else (pass only_steps=["none"]). feed_reports: {table: report}."""
     steps = set(only_steps) if only_steps else {"cradle", "inlane", "pass", "plunge"}
     old_text = open(out_path).read() if os.path.isfile(out_path) else ""
 
     if replace:
-        state = {k: {} for k in ("shots", "shots60", "inlane", "inlane60", "passDelay", "passDelay60", "skillPlunge", "skillPlunge60")}
+        state = {k: {} for k in STATE_KEYS}
     else:
         state = parse_existing_swift(out_path)
 
@@ -326,6 +410,28 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
     inlane_120, inlane_60 = state["inlane"], state["inlane60"]
     pass_120, pass_60 = state["passDelay"], state["passDelay60"]
     plunge_120, plunge_60 = state["skillPlunge"], state["skillPlunge60"]
+    measured, feeds = state["measured"], state["feedPolicy"]
+    for table, by_flipper in (feed_policy or {}).items():
+        for fl, by_skill in by_flipper.items():
+            row = feeds.setdefault(table, {}).setdefault(fl, {})
+            for skill, share in by_skill.items():
+                row.pop(skill, None)
+                if share is not None:
+                    row[skill] = share
+
+    def note(table, kind, d):
+        """Whatever `kind` of timing this report just gave the table, it was measured on the report's layout."""
+        layout = d.get("layout")
+        layout = layout.get("hash") if isinstance(layout, dict) else layout
+        build = d.get("build")
+        build = build.get("id") if isinstance(build, dict) else build
+        if layout:
+            measured.setdefault(table, {})[kind] = dict(layout=layout, commit=short_build(build), date=str(d.get("date", ""))[:10])
+        else:
+            measured.get(table, {}).pop(kind, None)      # a report from before the fingerprint: nothing to vouch for it
+
+    for table, d in (feed_reports or {}).items():
+        note(table, "feeds", d)
 
     latest = {}  # (table, start) -> (date, path, data)
     for path in sorted(glob.glob(os.path.join(shotlab_dir, "shotlab-*.json"))):
@@ -379,11 +485,16 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
             if p120:
                 d120 = best_delays(p120, min_trials=min_trials)
+                if shots_120.get(table) and not add_new:
+                    d120 = refreshed(shots_120[table], d120, p120, table, False)
                 if d120:
                     shots_120[table] = d120
+                    note(table, "cradle", latest[(table, "cradle")][2])
                     updated_tables.add(table)
             if p60:
                 d60 = best_delays(p60, min_trials=min_trials)
+                if shots_60.get(table) and not add_new:
+                    d60 = refreshed(shots_60[table], d60, p60, table, True)
                 if d60:
                     shots_60[table] = d60
                     updated_tables.add(table)
@@ -393,11 +504,16 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
             if p120:
                 i120 = best_inlanes(p120, min_trials=min_trials)
+                if inlane_120.get(table) and not add_new:
+                    i120 = refreshed_inlanes(inlane_120[table], i120, table, False)
                 if i120:
                     inlane_120[table] = i120
+                    note(table, "inlane", latest[(table, "inlane")][2])
                     updated_tables.add(table)
             if p60:
                 i60 = best_inlanes(p60, min_trials=min_trials)
+                if inlane_60.get(table) and not add_new:
+                    i60 = refreshed_inlanes(inlane_60[table], i60, table, True)
                 if i60:
                     inlane_60[table] = i60
                     updated_tables.add(table)
@@ -409,6 +525,7 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
                 ps120 = best_pass(p120, min_trials=min_trials)
                 if ps120:
                     pass_120[table] = ps120
+                    note(table, "pass", latest[(table, "pass")][2])
                     updated_tables.add(table)
             if p60:
                 ps60 = best_pass(p60, min_trials=min_trials)
@@ -424,6 +541,7 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
             b60 = best_plunge_bands(pls60)
             if b120:
                 plunge_120[table] = b120
+                note(table, "plunge", d)
                 updated_tables.add(table)
             if b60:
                 plunge_60[table] = b60
@@ -482,6 +600,40 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
             lines.append(f'        "{table}": [{pairs}],')
         lines.append("    ]")
 
+    def emit_measured(lines):
+        lines.append("    /// Per table and kind of sweep: the layout it was measured on (LabLayout), the commit (+ = with uncommitted")
+        lines.append("    /// changes) and the day. tools/lab_health.py compares the layout with the table's own and says when to sweep again.")
+        rows = {t: v for t, v in measured.items() if v}
+        if not rows:
+            lines.append("    static let measured: [String: [String: (layout: String, commit: String, date: String)]] = [:]")
+            return
+        lines.append("    static let measured: [String: [String: (layout: String, commit: String, date: String)]] = [")
+        for table in sorted(rows):
+            lines.append(f'        "{table}": [')
+            for kind in ("cradle", "inlane", "pass", "plunge", "feeds"):
+                if kind in rows[table]:
+                    m = rows[table][kind]
+                    lines.append(f'            "{kind}": ("{m["layout"]}", "{m["commit"]}", "{m["date"]}"),')
+            lines.append("        ],")
+        lines.append("    ]")
+
+    def emit_feeds(lines):
+        lines.append("    /// `Lab.feedMeasured=1`: the share of inlane feeds seen coming that each skill cradles (1) or flips at (0), where")
+        lines.append("    /// tools/playlab_feeds.py --policy measured a clear winner.")
+        rows = {t: {fl: s for fl, s in v.items() if s} for t, v in feeds.items()}
+        rows = {t: v for t, v in rows.items() if v}
+        if not rows:
+            lines.append("    static let feedPolicy: [String: [String: [String: Double]]] = [:]")
+            return
+        lines.append("    static let feedPolicy: [String: [String: [String: Double]]] = [")
+        for table in sorted(rows):
+            lines.append(f'        "{table}": [')
+            for fl in sorted(rows[table]):
+                pairs = ", ".join(f'"{s}": {v:g}' for s, v in sorted(rows[table][fl].items()))
+                lines.append(f'            "{fl}": [{pairs}],')
+            lines.append("        ],")
+        lines.append("    ]")
+
     lines = [
         "// GENERATED by tools/shotlab_windows.py --swift — do not edit by hand; run the tool again.",
         "// Per table and flipper: 120 Hz / 60 Hz cradle shot delays (seconds), inlane flipAlong ranges (points),",
@@ -507,6 +659,10 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
     emit_plunges(lines, "skillPlunge", plunge_120)
     lines.append("")
     emit_plunges(lines, "skillPlunge60", plunge_60)
+    lines.append("")
+    emit_measured(lines)
+    lines.append("")
+    emit_feeds(lines)
     lines += [
         "",
         "    static func shots(table: String, flipper: String, sixty: Bool) -> [(name: String, delay: Double)] {",
@@ -577,6 +733,7 @@ def main():
     swift = flag("--swift")
     dry_run = flag("--dry-run")
     replace = flag("--replace")
+    add_new = flag("--add-new")
     swift_dir = opt("--dir") or DEFAULT_DIR
     swift_out = opt("--out") or DEFAULT_OUT
     tables_filter = resolve_table_filter(opt("--table"))
@@ -589,7 +746,7 @@ def main():
     rect = opt("--art-rect", 4)
     if swift:
         generate_swift(swift_dir, swift_out, min_trials=min_trials, tables_filter=tables_filter,
-                       only_steps=only_steps, replace=replace, dry_run=dry_run)
+                       only_steps=only_steps, replace=replace, dry_run=dry_run, add_new=add_new)
         return
     args = [a for a in argv if not a.startswith("--")]
     d = json.load(open(args[0]))

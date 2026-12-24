@@ -26,13 +26,13 @@ nonisolated enum PlayLabWindows {
             "right": [("rocket", 0.336), ("moon", 0.454), ("leftOrbit", 0.502), ("roc", 0.551)],
         ],
         "Grey Invasion": [
-            "left": [("hangar", 0.301), ("rightRamp", 0.447), ("abduction", 0.503), ("fighter", 0.528)],
-            "right": [("hangar", 0.300), ("leftRamp", 0.446), ("orbit", 0.490)],
+            "left": [("hangar", 0.295), ("rightRamp", 0.444), ("abduction", 0.489), ("fighter", 0.528)],
+            "right": [("hangar", 0.295), ("leftRamp", 0.446), ("orbit", 0.492)],
         ],
         "Monsoon": [
-            "left": [("arroyo", 0.312), ("mesaRamp", 0.456), ("standup", 0.522)],
+            "left": [("arroyo", 0.311), ("mesaRamp", 0.449), ("standup", 0.528)],
             "right": [("orbit", 0.492), ("captiveTop", 0.517)],
-            "upper": [("lane", 0.450)],
+            "upper": [("lane", 0.448)],
         ],
         "Neon": [
             "left": [("switchLeft", 0.325), ("ramp", 0.572), ("switchRight", 0.650), ("rails", 0.721)],
@@ -97,20 +97,20 @@ nonisolated enum PlayLabWindows {
             "right": [("moon", 24, 51), ("leftOrbit", 56, 63), ("roc", 64, 79)],
         ],
         "Grey Invasion": [
-            "left": [("rightRamp", 32, 49), ("fighter", 62, 70)],
-            "right": [("leftRamp", 32, 51), ("orbit", 54, 64)],
+            "left": [("rightRamp", 30, 46.9), ("fighter", 63.6, 72.5)],
+            "right": [("leftRamp", 30, 50.8), ("orbit", 55, 63.5)],
         ],
         "Monsoon": [
-            "left": [("mesaRamp", 32, 49), ("standup", 62, 71)],
-            "right": [("orbit", 54, 60)],
+            "left": [("mesaRamp", 32.4, 46.9), ("standup", 63.6, 72.5)],
+            "right": [("orbit", 55, 59.2)],
         ],
         "Neon": [
             "left": [("ramp", 40, 44), ("rails", 61, 66)],
             "right": [("ramp", 40, 44)],
         ],
         "Quest & Flipper": [
-            "left": [("log", 31.5, 33.0), ("bark", 42.6, 50.0), ("trunk", 42.6, 50.0), ("eastLantern", 71.3, 73.8)],
-            "right": [("oldRoad", 31.0, 32.3), ("bark", 41.3, 53.2), ("trunk", 41.3, 53.2), ("orbit", 61.9, 66.6)],
+            "left": [("log", 31.5, 33), ("bark", 42.6, 50), ("trunk", 42.6, 50), ("eastLantern", 71.3, 73.8)],
+            "right": [("oldRoad", 31, 32.3), ("bark", 41.3, 53.2), ("trunk", 41.3, 53.2), ("orbit", 61.9, 66.6)],
         ],
         "The Lamplight": [
             "left": [("mail", 61, 65)],
@@ -152,6 +152,58 @@ nonisolated enum PlayLabWindows {
     ]
 
     static let skillPlunge60: [String: [String: CGFloat]] = [:]
+
+    /// Per table and kind of sweep: the layout it was measured on (LabLayout), the commit (+ = with uncommitted
+    /// changes) and the day. tools/lab_health.py compares the layout with the table's own and says when to sweep again.
+    static let measured: [String: [String: (layout: String, commit: String, date: String)]] = [
+        "Cthulhu Rising": [
+            "cradle": ("49e6cd555c", "19a3117", "2026-12-06"),
+            "inlane": ("49e6cd555c", "19a3117", "2026-12-06"),
+            "feeds": ("49e6cd555c", "14ce190+", "2026-12-24"),
+        ],
+        "Grand Tour": [
+            "cradle": ("0a7483b1a2", "a5cac72", "2026-12-10"),
+            "inlane": ("ea2309cd24", "19a3117", "2026-12-06"),
+            "feeds": ("0a7483b1a2", "14ce190+", "2026-12-24"),
+        ],
+        "Grey Invasion": [
+            "cradle": ("e0a784f6c4", "14ce190+", "2026-12-24"),
+            "inlane": ("e0a784f6c4", "14ce190+", "2026-12-24"),
+            "feeds": ("e0a784f6c4", "14ce190+", "2026-12-24"),
+        ],
+        "Monsoon": [
+            "cradle": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
+            "inlane": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
+            "feeds": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
+        ],
+        "The Lamplight": [
+            "cradle": ("d5fd22606a", "bb2dfc9", "2026-12-07"),
+            "inlane": ("d5fd22606a", "beb407a", "2026-12-07"),
+            "feeds": ("d5fd22606a", "14ce190+", "2026-12-24"),
+        ],
+    ]
+
+    /// `Lab.feedMeasured=1`: the share of inlane feeds seen coming that each skill cradles (1) or flips at (0), where
+    /// tools/playlab_feeds.py --policy measured a clear winner.
+    static let feedPolicy: [String: [String: [String: Double]]] = [
+        "Cthulhu Rising": [
+            "left": ["expert": 0],
+            "right": ["advanced": 1, "expert": 0],
+        ],
+        "Grand Tour": [
+            "left": ["advanced": 1, "expert": 1, "intermediate": 1],
+        ],
+        "Grey Invasion": [
+            "left": ["advanced": 1, "expert": 1],
+        ],
+        "Monsoon": [
+            "left": ["expert": 0],
+        ],
+        "The Lamplight": [
+            "left": ["advanced": 0, "expert": 0],
+            "right": ["intermediate": 1],
+        ],
+    ]
 
     static func shots(table: String, flipper: String, sixty: Bool) -> [(name: String, delay: Double)] {
         let primary = (sixty ? shots60[table]?[flipper] : nil) ?? []

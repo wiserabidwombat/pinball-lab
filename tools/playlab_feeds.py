@@ -28,6 +28,7 @@ the left feeds cut the expert's drains by 22%, but it cleared wave 2 in 23 of 60
 The loft / drain heights default to The Lamplight's (loft above y 880, drained below y 150).
 """
 import argparse, collections, json, math, random
+import lab_reports
 
 
 def frames(replay):
@@ -75,7 +76,7 @@ def launches(fr, loft_y, drain_y, mid_x):
 
 
 def study(label, path, a):
-    d = json.load(open(path))
+    d = lab_reports.load(path)
     games = [g for g in d["games"] if g["skill"] == a.skill]
     if not games:
         print(f"== {label}: no {a.skill} games")
@@ -165,7 +166,7 @@ def policy(paths, a):
     later = collections.defaultdict(lambda: collections.defaultdict(list))
     last = {}
     for path in paths:
-        d = json.load(open(path))
+        d = lab_reports.load(path)
         over = d["build"].get("overrides") or {}
         if any(over.get(k) != v for k, v in COIN.items()):
             print(f"{path}: not a coin-toss run (overrides {over}) — skipped")

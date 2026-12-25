@@ -10,6 +10,7 @@ Screenshot file names are rewritten as ../<part stem>/<file>, so the merged page
 shows every picture. Pure Python, no dependencies.
 """
 import argparse, json, os, sys
+import lab_reports
 
 
 def main():
@@ -19,8 +20,7 @@ def main():
     args = ap.parse_args()
     parts = []
     for p in args.reports:
-        with open(p, encoding="utf-8") as f:
-            parts.append((p, json.load(f)))
+        parts.append((p, lab_reports.load(p)))
     first = parts[0][1]
     tables = {d["table"] for _, d in parts}
     if len(tables) > 1:
@@ -28,7 +28,7 @@ def main():
     out = {k: v for k, v in first.items() if k != "games"}
     games = []
     for p, d in parts:
-        stem = os.path.splitext(os.path.basename(p))[0]
+        stem = lab_reports.stem(os.path.basename(p))
         for g in d.get("games", []):
             g = dict(g)
             if g.get("captures"):

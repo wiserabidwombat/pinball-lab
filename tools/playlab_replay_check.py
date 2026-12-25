@@ -7,6 +7,7 @@ frames, 0.1 s apart).
   python3 tools/playlab_replay_check.py first.json second.json      # exit code 0 = every game replayed
 """
 import collections, json, sys
+import lab_reports
 
 
 def parted(a, b):
@@ -20,7 +21,7 @@ def parted(a, b):
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    a, b = (json.load(open(p)) for p in sys.argv[1:])
+    a, b = (lab_reports.load(p) for p in sys.argv[1:])
     if a["table"] != b["table"]:
         sys.exit(f"Different tables: {a['table']} and {b['table']}")
     sa, sb = a["build"].get("seed"), b["build"].get("seed")

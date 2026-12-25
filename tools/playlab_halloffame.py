@@ -13,6 +13,7 @@ Merged sweep reports (…-sweep.json) are skipped: their games are in the runs t
 the screenshots. "you" games (Record me) are left out.
 """
 import glob
+import lab_reports
 import json
 import os
 import shutil
@@ -81,8 +82,8 @@ def main():
         i = argv.index("--since")
         since = norm_stamp(argv[i + 1])
         del argv[i:i + 2]
-    paths = argv or sorted(glob.glob(os.path.join(ROOT, "ShotLab", "playlab-*.json")))
-    paths = [p for p in paths if not p.endswith("-sweep.json")]
+    paths = argv or lab_reports.find(os.path.join(ROOT, "ShotLab", "playlab-*.json"))
+    paths = [p for p in paths if not lab_reports.is_sweep(p)]
     hall = {"updated": "", "tables": {}}
     if os.path.isfile(OUT):
         hall = json.load(open(OUT))
@@ -90,7 +91,7 @@ def main():
     changed = {}
     for p in paths:
         try:
-            d = json.load(open(p))
+            d = lab_reports.load(p)
         except Exception:
             continue
         if since and norm_stamp(d.get("date", "")) < since:

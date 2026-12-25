@@ -14,10 +14,11 @@ Examples:
     python3 tools/lab_replay.py ShotLab/playlab-chomp-*.json --game 1 --at 42.5 --window 6 --html
 """
 import argparse, json, math, os, subprocess, sys
+import lab_reports
 
 
 def load_flight(path):
-    d = json.load(open(path))
+    d = lab_reports.load(path)
     if "frames" in d and "reason" in d:
         return d, "flight"
     return d, "playlab"
@@ -413,7 +414,7 @@ def main():
 
     print_summary(flight, args.path)
     if args.html or args.out:
-        out = args.out or (os.path.splitext(args.path)[0] + f"-{flight['reason']}-replay.html")
+        out = args.out or (lab_reports.stem(args.path) + f"-{flight['reason']}-replay.html")
         write_html(flight, out)
         if not args.no_open:
             subprocess.Popen(["open", out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

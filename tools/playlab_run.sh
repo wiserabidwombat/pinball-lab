@@ -216,13 +216,24 @@ print((mine or files or [''])[0])" "$DEVICE" || true)
 SAVED=$(cat "$OUT.report" 2>/dev/null || true)
 [ -n "$SAVED" ] && [ -f "$SAVED" ] && AFTER=$SAVED
 if [ -n "$AFTER" ]; then
+  # COMPRESS=1 keeps the report as .json.gz (an eighth of the size; every tool here reads both). Off by default for now:
+  # other sessions' own scripts still open the .json.
+  if [ "${COMPRESS:-0}" = "1" ]; then
+    AFTER=$(python3 tools/lab_reports.py compress "$AFTER" 2>/dev/null || echo "$AFTER")
+  fi
   echo "▶ Report: $AFTER"
-  STEM="${AFTER%.json}"
+  STEM="${AFTER%.gz}"; STEM="${STEM%.json}"
   # Shots meant to be hard on this table (an expert rate under 15% is noted, not flagged).
   case "$TABLE" in lamplight) PRECISE="mail";; *) PRECISE="";; esac
-  python3 tools/playlab_report.py "$AFTER" --tracks "$STEM-tracks.svg" --html ${PRECISE:+--precise $PRECISE}
-  echo "▶ Report page: $STEM.html (screenshots in $STEM/, tracks in $STEM-tracks.svg)"
-  [ "${NO_OPEN:-0}" = "1" ] || open "$STEM.html" 2>/dev/null || true
+  # HTML=0 leaves the page (20 MB) out. Later: python3 tools/playlab_report.py <report> --html --open
+  if [ "${HTML:-1}" != "0" ]; then
+    python3 tools/playlab_report.py "$AFTER" --summary --tracks "$STEM-tracks.svg" --html ${PRECISE:+--precise $PRECISE}
+    echo "▶ Report page: $STEM.html (screenshots in $STEM/, tracks in $STEM-tracks.svg)"
+    [ "${NO_OPEN:-0}" = "1" ] || open "$STEM.html" 2>/dev/null || true
+  else
+    python3 tools/playlab_report.py "$AFTER" --summary ${PRECISE:+--precise $PRECISE}
+    echo "▶ For the page: python3 tools/playlab_report.py $AFTER --html --open"
+  fi
 else
   echo "No new report in ShotLab/ (${STALLED:+the run stalled and was terminated}${STALLED:-did the app quit early? check the Simulator})."
   exit 2

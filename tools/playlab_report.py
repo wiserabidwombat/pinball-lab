@@ -15,7 +15,8 @@ Too-hard flags (first-guess thresholds; tune them as the tables teach us):
   - an objective reached at one physics rate but never at the other (plays differently on 60 Hz phones)
   - a shot the experts aim for 8+ times and make under 15% of the time (unless listed with --precise)
 """
-import json, sys, argparse, collections, statistics, os, html, math, random
+import json, subprocess, sys, argparse, collections, statistics, os, html, math, random
+import lab_reports
 
 SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 # Design targets, seconds per ball (gi-starter/BALL-TIME-TARGETS.md, Aaron's research 2026-11-21): beginner 20-40 s
@@ -978,16 +979,17 @@ load($('rpGame').value);})();</script>""",
     return "".join(out)
 
 
-def write_html(d, a, report_path, out_path, checks, map_file=None, map_rect=(-40, -75, 680, 1405)):
+def write_html(d, a, report_path, out_path, checks, map_file=None, map_rect=(-40, -75, 680, 1405), opening=""):
     e = html.escape
     games, passes, extras = a["games"], a["passes"], a["extras"]
-    stem = os.path.splitext(os.path.basename(report_path))[0]
+    stem = lab_reports.stem(os.path.basename(report_path))
     h = [f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"<title>Play Lab · {e(d['table'])} · {e(d['date'])}</title><style>{CSS}</style></head><body><main>"]
     h.append(f"<h1>Play Lab · {e(d['table'])}</h1><div class='sub'>{e(d['date'])} · {len(games)} games · {d['fps']} fps · "
              f"passes {', '.join(e(p) for p in passes)} · {e(cap_text(d))}</div>"
              f"<div class='sub' title='which build played: git hash · dirty files · branch · built when · where it ran'>"
              f"build {e(build_line(d))}</div>")
+    h.append(opening)
 
     # Flags first
     flags = a["flags"]
@@ -1216,17 +1218,33 @@ if __name__ == "__main__":
     ap.add_argument("--heat", help="round 13: write the heat maps (balls lost / shot ends, per pass) as this SVG file")
     ap.add_argument("--curves", help="round 14: write the time-to-objective curves (all skills, both passes) as this SVG file")
     ap.add_argument("--html", nargs="?", const="", help="write the report as an HTML page (default: <stem>.html beside the JSON)")
+    ap.add_argument("--open", action="store_true", help="with --html: open the page")
+    ap.add_argument("--summary", action="store_true", help="also write ShotLab/summaries/<report>.json (what tools/playlab_run.sh does)")
     ap.add_argument("--map", help="a table picture to draw the tracks over")
     ap.add_argument("--tightness", action="store_true",
                     help="print only the widest advanced/expert drains/min half-width (inf if a good robot has no drains) and exit")
     ap.add_argument("--map-rect", nargs=4, type=float, metavar=("X", "Y", "W", "H"), default=[-40, -75, 680, 1405],
                     help="the world rect the picture covers (default: the 600x1300 tables' full art rect)")
     args = ap.parse_args()
-    data = json.load(open(args.report))
+    args.report = lab_reports.actual(args.report)
+    data = lab_reports.load(args.report)
     analysis = analyze(data, precise=set(args.precise))
     if args.tightness:
         print(f"{analysis['tightness']:.3f}" if analysis["tightness"] != float("inf") else "inf")
         sys.exit(0)
+    # First what really changed since the accepted run and what to watch (not for a plunge sweep, which has no games as such).
+    opening = ""
+    if not any(g.get("plunges") for g in data["games"]):
+        try:
+            import playlab_brief
+            b = playlab_brief.brief(data, args.report)
+            playlab_brief.print_brief(b, args.report)
+            print()
+            opening = playlab_brief.html_brief(b)
+            if args.summary:
+                playlab_brief.write_summary(args.report, data, found=b["all_moments"])
+        except Exception as ex:                      # the numbers below matter more
+            print(f"(no summary of changes and moments: {type(ex).__name__}: {ex})\n")
     print_text(data, analysis, args.report, args.checks)
     if args.tracks:
         open(args.tracks, "w").write(tracks_svg(analysis, args.map, args.map_rect))
@@ -1238,6 +1256,8 @@ if __name__ == "__main__":
         open(args.curves, "w").write(curves_svg(analysis))
         print(f"\nTime-to-objective curves drawn to {args.curves}")
     if args.html is not None:
-        out = args.html or os.path.splitext(args.report)[0] + ".html"
-        write_html(data, analysis, args.report, out, args.checks, args.map, args.map_rect)
+        out = args.html or lab_reports.stem(args.report) + ".html"
+        write_html(data, analysis, args.report, out, args.checks, args.map, args.map_rect, opening)
         print(f"HTML report: {out}")
+        if args.open:
+            subprocess.run(["open", out])

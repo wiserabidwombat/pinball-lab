@@ -19,16 +19,17 @@ accuracy for the expert, and links to the table's own page and tracks. Reads the
 so the numbers are the same ones the per-table pages show. Pure Python (the Mac's 3.9+), no dependencies.
 """
 import argparse, glob, html, json, math, os, re, sys
+import lab_reports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import playlab_brief
 import playlab_report as pr   # noqa: E402
 
 GOOD = ("advanced", "expert")
 
 
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        d = json.load(f)
+    d = lab_reports.load(path)
     return d, pr.analyze(d, precise=())
 
 
@@ -55,8 +56,8 @@ def summarize(path, d, a):
                 minutes=minutes, incidents=len(a["incidents"]), flags=a["flags"], notes=a["notes"], rows=rows,
                 drains=drains, reach=reach, reached=reached, aims=a["aims"], nobj=len(names), aim_text=aim_text,
                 curves=pr.curves_svg(a, skills=("expert",), inline=True, panel_w=220, panel_h=130, per_row=3),
-                page=os.path.splitext(path)[0] + ".html", tracks=os.path.splitext(path)[0] + "-tracks.svg", delta=None,
-                econ=econ_lines(path, d))
+                page=lab_reports.stem(path) + ".html", tracks=lab_reports.stem(path) + "-tracks.svg", delta=None,
+                econ=econ_lines(path, d), changed=playlab_brief.changes_text(d, path))
 
 
 def econ_lines(path, d):
@@ -220,6 +221,8 @@ def write_html(tables, out_path, games_per_skill, hz, failed, baseline_name=None
          ".tbl h3{margin:0 0 6px;font-size:17px}.tbl .sub{margin-bottom:8px}a{color:#9ec5ff}"
          "</style></head><body><main>"]
     total_min = sum(t["minutes"] for t in tables)
+    changed = "<h2>What changed since each table's accepted run</h2><div class='panel'><div class='small'>99% sure, score left out</div><ul>" + "".join(
+        f"<li>{e(line)}</li>" for t in tables for line in t["changed"]) + "</ul></div>"
     h.append(f"<h1>Play Lab sweep</h1><div class='sub'>{len(tables)} table(s) · {games_per_skill} game(s) per skill · {e(hz)} · "
              f"{sum(t['games'] for t in tables)} games · {total_min / 60:.1f} h of play"
              + (f" · <span style='color:var(--bad)'>no report: {e(', '.join(failed))}</span>" if failed else "")
@@ -252,6 +255,7 @@ def write_html(tables, out_path, games_per_skill, hz, failed, baseline_name=None
             h.append("</div>")
 
     # 1. Flags across tables
+    h.append(changed)
     flagged = [(t, f) for t in tables for f in t["flags"]]
     h.append(f"<div class='panel flags{'' if flagged else ' ok'}'><strong>{'Too hard, by table' if flagged else 'Too hard: nothing flagged on any table'}</strong>")
     if flagged:
@@ -329,6 +333,11 @@ def write_html(tables, out_path, games_per_skill, hz, failed, baseline_name=None
 
 
 def print_text(tables, failed, baseline_name=None, retried=()):
+    print("What changed since each table's accepted run (99% sure; score left out)")
+    for t in tables:
+        for line in t["changed"]:
+            print("  " + line)
+    print()
     for t in tables:
         print(f"== {t['table']} · {t['date']} · {t['games']} games · {t['minutes']:.0f} min · {t['fps']} fps · watchdog {t['incidents']}")
         print(f"   build {t['build']}")
@@ -376,6 +385,7 @@ if __name__ == "__main__":
         base_paths, baseline_name = resolve_baseline(args.baseline, args.out, args.reports)
         base = {}
         for p in base_paths:
+            p = lab_reports.actual(p)
             if os.path.exists(p):
                 b = summarize(p, *load(p))
                 base[b["table"]] = b

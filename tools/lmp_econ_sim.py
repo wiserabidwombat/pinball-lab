@@ -1,5 +1,6 @@
 """Lamplight economy simulator: evenings to fill the 120 books under different find rules."""
 import random, statistics, sys
+import lab_reports
 TIERS=[48,30,24,12,6]          # common..ultra
 SHELF=[60,25,10,4,1]; LOFT=[40,30,18,9,3]
 def evening_finds(F, loftShare):
@@ -59,7 +60,7 @@ def evenings_from(paths):
     by = {}
     loft_known = True
     for p in paths:
-        d = json.load(open(p))
+        d = lab_reports.load(p)
         for g in d.get("games", []):
             ex = g.get("extras") or {}
             if "finds" not in ex:

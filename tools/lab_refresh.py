@@ -15,6 +15,8 @@ and tools/playlab_feeds.py --policy writes the winners.
 Environment: FAST (default 8), HZ (default 120), SEED (default 12345), DEVICE, DERIVED.
 """
 import argparse
+import lab_reports
+import json
 import os
 import subprocess
 import sys
@@ -117,6 +119,11 @@ def measure_feeds(tables, args, env, hz):
             print(out.stdout[-2000:], file=sys.stderr)
             sys.exit(out.returncode or 1)
         env["SKIP_BUILD"] = "1"
+        # 2026-12-24: a run that was cut short leaves a report too; 14 of 80 games once became Cthulhu's picks.
+        want = int(cmd[2]) * len(cmd[4].split(","))
+        played = len(lab_reports.load(found[-1])["games"])
+        if played < want:
+            sys.exit(f"Only {played} of {want} coin-toss games were played: no picks written")
         reports.append(found[-1])
     run([sys.executable, "tools/playlab_feeds.py", "--policy", *reports] + ([] if args.dry_run else ["--write"]), env)
 

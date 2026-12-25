@@ -15,6 +15,7 @@ robot wins, and the end of the report says what PlaySkill settings would stand i
 chance interpolated between the two nearest robots) and prints the tools/playlab_run.sh line that runs that
 stand-in as the custom skill (CUSTOM="base=…,sigma=…,catch=…" … custom)."""
 import glob
+import lab_reports
 import json
 import os
 import statistics
@@ -27,8 +28,7 @@ NOISE = {"bumper", "sling", "dustDevil", "spinner", "captive"}
 
 
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    return lab_reports.load(path)
 
 
 def measures(games):
@@ -67,8 +67,8 @@ def main(argv):
     else:
         folder = os.path.dirname(os.path.abspath(argv[0]))
         slug = os.path.basename(argv[0]).split("-20")[0]          # playlab-<table>
-        paths = sorted(glob.glob(os.path.join(folder, slug + "-*.json")), reverse=True)
-        paths = [p for p in paths if os.path.abspath(p) != os.path.abspath(argv[0]) and not p.endswith("-sweep.json")]
+        paths = lab_reports.find(os.path.join(folder, slug + "-*.json"))[::-1]
+        paths = [p for p in paths if os.path.abspath(p) != os.path.abspath(argv[0]) and not lab_reports.is_sweep(p)]
     for p in paths:
         try:
             d = load(p)

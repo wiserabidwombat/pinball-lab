@@ -13,6 +13,7 @@ other flipper ("feeder" shots).
 Run it again after a table's layout or a robot change, then rebuild. Reports made with -override are left out.
 """
 import argparse, bisect, collections, glob, json, os, re, statistics
+import lab_reports
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "GreyInvasionPinball", "PlayLabReturns.swift")
@@ -29,9 +30,9 @@ def frames(replay):
 def collect(since):
     res = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # table → (flipper, shot) → outcome
     times = collections.defaultdict(list)
-    for f in sorted(glob.glob(os.path.join(ROOT, "ShotLab", "playlab-*.json"))):
+    for f in lab_reports.find(os.path.join(ROOT, "ShotLab", "playlab-*.json")):
         try:
-            d = json.load(open(f))
+            d = lab_reports.load(f)
         except Exception:
             continue
         if str(d.get("date", "")) < since or (d.get("build") or {}).get("overrides") or not d.get("flippers"):

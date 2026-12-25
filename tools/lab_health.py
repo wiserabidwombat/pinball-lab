@@ -19,6 +19,7 @@ Every run's summary is kept in ShotLab/health-<table>-<stamp>.json; the accepted
 (in git, so it moves with the project). Exit code 1 if anything failed.
 """
 import argparse, collections, concurrent.futures, glob, json, math, os, queue, statistics, subprocess, sys, threading, time
+import lab_reports
 
 PRINT_LOCK = threading.Lock()
 
@@ -64,10 +65,10 @@ def run(cmd, env, prefix=""):
 
 def newest(pattern, since, want=lambda d: True):
     """The newest file matching `pattern` written after `since` whose JSON passes `want`."""
-    files = [f for f in glob.glob(os.path.join(ROOT, "ShotLab", pattern)) if os.path.getmtime(f) >= since]
+    files = [f for f in lab_reports.find(os.path.join(ROOT, "ShotLab", pattern)) if os.path.getmtime(f) >= since]
     for f in sorted(files, key=os.path.getmtime, reverse=True):
         try:
-            d = json.load(open(f))
+            d = lab_reports.load(f)
         except Exception:
             continue
         if want(d):
@@ -87,11 +88,11 @@ def plunger_rest(table):
         return _PLUNGER_REST[table]
     slug = "".join(c if c.isalnum() else "-" for c in (table or "").split(" (")[0].lower())
     spot = None
-    files = [f for f in glob.glob(os.path.join(ROOT, "ShotLab", f"playlab-{slug}-*.json"))
-             if not f.endswith("-sweep.json") and os.path.getsize(f) < 60e6]
+    files = [f for f in lab_reports.find(os.path.join(ROOT, "ShotLab", f"playlab-{slug}-*.json"))
+             if not lab_reports.is_sweep(f) and os.path.getsize(f) < (7e6 if f.endswith(".gz") else 60e6)]
     for f in sorted(files, key=os.path.getmtime, reverse=True)[:6]:
         try:
-            for g in json.load(open(f)).get("games", []):
+            for g in lab_reports.load(f).get("games", []):
                 v = (g.get("replay") or "").split(";")[0].split(",")
                 if len(v) >= 4:
                     spot = (float(v[2]), float(v[3]))
@@ -469,7 +470,7 @@ def run_table(table, steps, args, env, games, prefix=""):
         env["SKIP_BUILD"] = "1"
         rep = [l.split("▶ Report: ", 1)[1].strip() for l in out.splitlines() if l.startswith("▶ Report: ")]
         if rep and os.path.isfile(os.path.join(ROOT, rep[-1])):
-            d = json.load(open(os.path.join(ROOT, rep[-1])))
+            d = lab_reports.load(os.path.join(ROOT, rep[-1]))
             summary["play"] = play_summary(d); summary["play"]["file"] = os.path.basename(rep[-1]); name = name or d.get("table")
         else:
             summary["play_error"] = "no Play Lab report"

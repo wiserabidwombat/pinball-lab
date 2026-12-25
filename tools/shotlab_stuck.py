@@ -17,6 +17,7 @@ lock a ball sat in shows in its last events. The map draws the groups over the t
 freed by a flip; the bigger, the more drops ended there).
 """
 import collections
+import lab_reports
 import glob
 import html
 import json
@@ -51,13 +52,13 @@ def group(points):
 
 def replay_grid(folder, slug, limit):
     """Floor-ball positions from the newest Play Lab reports of this table, binned on a 5 pt grid."""
-    paths = sorted(glob.glob(os.path.join(folder, f"playlab-{slug}-*.json")), reverse=True)
-    paths = [p for p in paths if not p.endswith("-sweep.json")][:limit]
+    paths = lab_reports.find(os.path.join(folder, f"playlab-{slug}-*.json"))[::-1]
+    paths = [p for p in paths if not lab_reports.is_sweep(p)][:limit]
     grid = collections.Counter()
     used = []
     for p in paths:
         try:
-            d = json.load(open(p))
+            d = lab_reports.load(p)
         except Exception:
             continue
         frames = 0

@@ -12,6 +12,7 @@ through its first 60 pt off the flipper, out to the table edge, coloured by outc
 round 17: the trials carry `flipPoint` and `launch`).
 """
 import collections
+import lab_reports
 import difflib
 import glob
 import html
@@ -459,10 +460,9 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
     # Also scan playlab-*.json for plunge sweeps
     latest_plunge = {}  # table -> (date, data)
     if "plunge" in steps:
-        for path in sorted(glob.glob(os.path.join(shotlab_dir, "playlab-*.json"))):
+        for path in lab_reports.find(os.path.join(shotlab_dir, "playlab-*.json")):
             try:
-                with open(path) as f:
-                    d = json.load(f)
+                d = lab_reports.load(path)
             except Exception:
                 continue
             table = d.get("table", "")

@@ -11,6 +11,7 @@ one in build/playlab, or DERIVED=…). Nothing is written to ShotLab/. Exit code
 objective, banner and drain at the same time, and every ball at the same place and speed on every step.
 """
 import argparse, glob, json, os, subprocess, sys, tempfile, time
+import lab_reports
 
 import playlab_replay_check as check
 
@@ -48,7 +49,7 @@ def main():
     if a.start and not a.show:
         ap.error("--from needs --show")
 
-    report = json.load(open(a.report))
+    report = lab_reports.load(a.report)
     build, games = report["build"], report["games"]
     alone = [g for g in games if g.get("ownLaunch")]
     if not alone or not build.get("arguments"):

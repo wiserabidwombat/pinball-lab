@@ -13,6 +13,7 @@ Use reports with at least 12 games a skill (the newest report of a table may be 
 --min-games).
 """
 import argparse, glob, json, os, statistics, sys
+import lab_reports
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import playlab_report as R  # noqa: E402
@@ -23,9 +24,9 @@ SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 
 def pick(since, min_games):
     best = {}
-    for f in sorted(glob.glob(os.path.join(ROOT, "ShotLab", "playlab-*.json")), key=os.path.getmtime):
+    for f in sorted(lab_reports.find(os.path.join(ROOT, "ShotLab", "playlab-*.json")), key=os.path.getmtime):
         try:
-            d = json.load(open(f))
+            d = lab_reports.load(f)
         except Exception:
             continue
         if str(d.get("date", "")) < since or (d.get("build") or {}).get("overrides") or d.get("table") not in R.TABLE_MILESTONES:
@@ -39,13 +40,23 @@ def pick(since, min_games):
     return [v for _, v in sorted(best.items())]
 
 
+def print_changes(runs):
+    """What really changed per table since its accepted run, before the numbers."""
+    import playlab_brief
+    print("What changed since each table's accepted run (99% sure; score left out)")
+    for f, d in sorted(runs, key=lambda r: r[1]["table"]):
+        for line in playlab_brief.changes_text(d, f):
+            print("  " + line)
+    print()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("reports", nargs="*")
     ap.add_argument("--since", default="")
     ap.add_argument("--min-games", type=int, default=12, help="skip reports with fewer games per skill (default 12)")
     a = ap.parse_args()
-    runs = [(f, json.load(open(f))) for f in a.reports] if a.reports else pick(a.since, a.min_games)
+    runs = [(f, lab_reports.load(f)) for f in a.reports] if a.reports else pick(a.since, a.min_games)
     if not runs:
         sys.exit("no reports (try --min-games 2, or pass report files)")
     table_rows = {}
@@ -54,6 +65,7 @@ def main():
         rows, unknown = R.benchmark_rows(d)
         balls = {r["skill"]: r for r in R.analyze(d)["ball_rows"]}
         table_rows[d["table"]] = (rows, balls, unknown, os.path.basename(f))
+    print_changes(runs)
     print("Robot calibration — median across " + str(len(table_rows)) + " tables (share of games reaching each milestone;"
           "\n  the median, so one table that is far too easy or too hard shows as that table's finding, not the robot's)")
     print(f"  {'skill':13}{'tables':>7}{'hook':>12}{'core':>12}{'miniWiz':>12}{'finalWiz':>12}   band")

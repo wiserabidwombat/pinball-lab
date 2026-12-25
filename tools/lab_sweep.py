@@ -27,6 +27,7 @@ Examples:
     python3 tools/lab_sweep.py --reanalyze ShotLab/sweep-ab-monsoon-2026-12-07T23-00-00Z.json --metric ball_time
 """
 import argparse
+import lab_reports
 import concurrent.futures
 import itertools
 import json
@@ -122,7 +123,7 @@ ANALYZE_LOCK = H.threading.Lock()
 
 
 def extract_play_metrics(report_path):
-    d = json.load(open(report_path))
+    d = lab_reports.load(report_path)
     with ANALYZE_LOCK:
         ps = H.play_summary(d)
     sec_vals = [sk["seconds_per_ball"] for sk in ps["skills"].values() if sk.get("seconds_per_ball") is not None]
@@ -509,7 +510,7 @@ def main():
     args = ap.parse_args()
 
     if args.reports:
-        base, other = (json.load(open(f)) for f in args.reports)
+        base, other = (lab_reports.load(f) for f in args.reports)
         same = [(d["table"], (d.get("build") or {}).get("seed"), [(g["number"], g["skill"]) for g in d["games"]][:12])
                 for d in (base, other)]
         if same[0] != same[1] or same[0][1] is None:

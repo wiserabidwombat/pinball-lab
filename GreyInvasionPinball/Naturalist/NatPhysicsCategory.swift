@@ -49,4 +49,10 @@ enum NatPhysicsCategory {
     static let hookWireBall: UInt32 = 1 << 21
     /// T9 M1 v6: Quest & Flipper's one-way orbit stop in the arch (solid per ball, like the diverter).
     static let orbitStop: UInt32 = 1 << 22
+    /// The Pond Deck: a second playfield above the floor, with its own walls, flippers, targets and balls.
+    static let deckWall: UInt32 = 1 << 23
+    static let deckBall: UInt32 = 1 << 24
+    static let deckFlipper: UInt32 = 1 << 25
+    static let deckTarget: UInt32 = 1 << 26
+    static let deckGhost: UInt32 = 1 << 27
 }

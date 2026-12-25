@@ -135,9 +135,9 @@ enum NatStationLayout {{
     static let rampLip: [CGPoint] = {pts(list(N.RAMP_LIP))}
     /// Posts at the lane mouths: left orbit, culvert (2), station (2), ramp (2), right orbit.
     static let mouthPosts: [CGPoint] = [
-        {pt((N.ORBIT_L_X, N.ORBIT_L_BOTTOM))}, {pt((N.CULVERT_L_X, N.CULVERT_MOUTH_Y))}, {pt((N.CULVERT_R_X, N.CULVERT_MOUTH_Y))},
+        {pt((N.ORBIT_L_X, N.ORBIT_L_BOTTOM))}, {pt(N.CULVERT_MOUTH_L)}, {pt(N.CULVERT_MOUTH_R)},
         {pt((N.JAR_L_X, N.JAR_MOUTH_Y))}, {pt((N.JAR_R_X, N.JAR_MOUTH_Y))},
-        {pt((N.RAMP_C_X - N.RAMP_MOUTH_HALF, N.RAMP_MOUTH_Y))}, {pt((N.RAMP_C_X + N.RAMP_MOUTH_HALF, N.RAMP_MOUTH_Y))},
+        {pt(N.RAMP_MOUTH_L)}, {pt(N.RAMP_MOUTH_R)},
         {pt((N.ORBIT_R_X, N.ORBIT_R_BOTTOM))},
     ]
     static let postRadius: CGFloat = 5
@@ -175,7 +175,7 @@ enum NatStationLayout {{
     static let rampMadeY: CGFloat = {f(N.RAMP_MADE_Y)}
     /// The centreline from the mouth: the climb beside the deck's right wall, the turn left over it, to the drop point.
     static let rampPath: [CGPoint] = {pts(rp.points)}
-    /// The dock: the ramp's end, a hold point above the deck's right feed; let go down the feed (deck physics: M1 v3).
+    /// The dock: the ramp's end, a hold point above the deck's right feed; let go down the feed.
     static let dock = {pt(N.DOCK)}
     static let dockRelease = CGVector(dx: {N.DOCK_RELEASE[0]:.6f}, dy: {N.DOCK_RELEASE[1]:.6f})
 
@@ -189,7 +189,7 @@ enum NatStationLayout {{
     static let bumpers: [CGPoint] = [{", ".join(pt(b) for b in N.POPS)}]
     static let bumperRadius: CGFloat = {f(N.POP_R)}
 
-    // MARK: THE POND DECK (raised; drawn only in M1 v2, its physics layer comes in M1 v3)
+    // MARK: THE POND DECK (raised: a second playfield)
     /// The deck's water surface (its plan).
     static let deckPlan: [CGPoint] = {pts(closed(deck_plan))}
     /// The deck's walls (aprons, feeds, side walls, the Reed Bed pocket, the top arc, the heron backboards).

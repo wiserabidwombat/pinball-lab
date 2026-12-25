@@ -10,6 +10,8 @@ import Foundation
 @MainActor
 final class NatCameraRig {
     let node = SKCameraNode()
+    /// Screen points at the top kept clear of the table for the score card.
+    var hudRoom: CGFloat = CameraTuning.hudHeight
     private var base = CGPoint.zero
     private var shakeLeft: TimeInterval = 0
     private var shakeDuration: TimeInterval = 0
@@ -87,7 +89,7 @@ final class NatCameraRig {
         let w = NatTableLayout.worldSize.width
         let h = NatTableLayout.worldSize.height
         let m = CameraTuning.margin
-        let hud = CameraTuning.hudHeight
+        let hud = hudRoom
 
         switch mode {
         case .topDown:

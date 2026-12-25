@@ -20,17 +20,10 @@ enum NatTableLayout {
     static let railFriction: CGFloat = 0.02
     static let postRestitution: CGFloat = 0.1
 
-    // MARK: Art (grey box for now; the field-journal art comes in the art milestone)
+    // MARK: Look
     static let oblique: CGFloat = 0.4040
-    static let upperFlipperArtBox = CGRect(x: -76, y: -15, width: 91, height: 30)
-    static let rampTopHeight: CGFloat = 40
-    static func artSprite(_ name: String, box: CGRect) -> SKSpriteNode? {
-        guard UIImage(named: name) != nil else { return nil }
-        let s = SKSpriteNode(imageNamed: name)
-        s.size = box.size
-        s.anchorPoint = CGPoint(x: -box.minX / box.width, y: -box.minY / box.height)
-        return s
-    }
+    /// How high a hopping ball draws at most.
+    static let deckHeight: CGFloat = 40
 
     // MARK: Flippers (CHOMP!'s model and values)
     static let flipperLength: CGFloat = NatStationLayout.flipperLength
@@ -77,32 +70,36 @@ enum NatTableLayout {
     static let plungerZoneMinX: CGFloat = 0.62
     static let plungerZoneMinY: CGFloat = 0.55
 
-    // MARK: Scoops and subways
-    /// The Reed Bed and the specimen scoop hold a caught ball this long before letting it go.
+    // MARK: The station, the Reed Bed, the dock and the rides between them
     static let scoopHold: TimeInterval = 1.0
+    /// A catch holds the ball a little longer, for the show.
+    static let netHold: TimeInterval = 2.2
+    static let reedHold: TimeInterval = 0.9
+    static let dockHold: TimeInterval = 0.45
     /// A scoop ignores the ball it just let go for this long.
     static let scoopRecapture: TimeInterval = 0.6
-    /// The subways: a ball rides under the table to an inlane at this speed (hidden).
     static let subwaySpeed: CGFloat = 900
     static let inlaneReleaseSpeed: CGFloat = 450
-    /// M1 v2: a ball that makes the boardwalk ramp rides it to the dock at this speed, waits there, then rides the
-    /// waterfall wire down to the left inlane (the deck's physics come in M1 v3).
+    /// A ball this far up the ramp's mouth is on it; one this far up the culvert's is straightened.
+    static let rampTakesY: CGFloat = 848
+    static let culvertTakesY: CGFloat = 842
     static let rampRideSpeed: CGFloat = 800
-    static let dockHold: TimeInterval = 0.8
     static let wireRideSpeed: CGFloat = 700
+    static let dockReleaseSpeed: CGFloat = 80
+    static let reedKick = CGVector(dx: 150, dy: -260)
+    static let lilyKick: CGFloat = 520
 
-    // MARK: Ramp layer (CHOMP!'s / Quest's values; the sky ramp's layer comes in M1 v2)
-    static let rampEntryDistance: CGFloat = 12
-    static let rampMadeAfterApex: CGFloat = 10
-    static let rampExitBeforeEnd: CGFloat = 15
-    static let rampFriction: CGFloat = 0.05
-    static let rampRestitution: CGFloat = 0.1
-    static let rampRiseLength: CGFloat = 110
-    static let rampEndHeight: CGFloat = 12
+    // MARK: Creatures
+    /// How near the ball's centre must pass to a creature's, for one of size 1.
+    static let creatureReach: CGFloat = 42
+    /// What a creature leaves of the ball's speed.
+    static let creatureSlows: CGFloat = 0.7
 
     // MARK: Game
     static let ballsPerGame = 3
-    static let bannerSeconds: TimeInterval = 1.6
+    static let bannerSeconds: TimeInterval = 1.8
+    /// A ball that hasn't moved for this long (and isn't held on a flipper) gets a push.
+    static let stuckSeconds: TimeInterval = 5
     /// The left inlane's guide as InlaneGovernor wants it: [top, bend, end at the pivot]. The right side mirrors.
     static let governorGuide: [CGPoint] = [NatStationLayout.laneGuidePostLeft, NatStationLayout.guideBendLeft,
                                            NatStationLayout.laneGuideLeft.last!]

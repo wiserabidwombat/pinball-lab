@@ -42,6 +42,9 @@ JAR_L_X, JAR_R_X, JAR_MOUTH_Y = K.CABIN_L_X, K.CABIN_R_X, K.CABIN_MOUTH_Y      #
 JAR_CATCH_Y, JAR_BACK_Y, JAR_HOLE = K.CABIN_CATCH_Y, K.CABIN_BACK_Y, K.SPECIMEN_HOLE
 STATION_ROOF = ((409.0, 1010.0), (300.0, 1085.0), (210.0, 1010.0))
 RAMP_C_X, RAMP_MOUTH_Y, RAMP_MOUTH_HALF, RAMP_HALF = K.RAMP_C_X, K.RAMP_MOUTH_Y, K.RAMP_MOUTH_HALF, K.RAMP_CHANNEL_HALF
+# M2: both narrow lanes open wider at the mouth than they are inside (the robot's cradle sweep: 15 ms -> 25+ ms to flip).
+CULVERT_MOUTH_L, CULVERT_MOUTH_R = (139.0, 824.0), (220.0, 840.0)
+RAMP_MOUTH_L, RAMP_MOUTH_R = (389.0, 822.0), (476.0, 811.0)
 RAMP_LIP = ((409.0, 1010.0), (455.0, 995.0))      # the ramp's low end: solid, sloped right, under the high part
 RAMP_MADE_Y = 950.0
 ORBIT_R_X, ORBIT_R_BOTTOM, ORBIT_R_TOP = K.GROVE_INNER_X, K.GROVE_BOTTOM_Y, 960.0
@@ -55,19 +58,19 @@ POPS = [(190.0, 1160.0), (300.0, 1165.0), (245.0, 1250.0)]   # search_pops(): ev
 def left_divider():
     """Between the left orbit and the culvert: its top slopes down into the culvert."""
     return [(ORBIT_L_X, ORBIT_L_BOTTOM), (ORBIT_L_X, ORBIT_L_TOP), (CULVERT_L_X, CULVERT_L_TOP),
-            (CULVERT_L_X, CULVERT_MOUTH_Y), (ORBIT_L_X, ORBIT_L_BOTTOM)]
+            (CULVERT_L_X, CULVERT_MOUTH_Y + 45), CULVERT_MOUTH_L, (ORBIT_L_X, ORBIT_L_BOTTOM)]
 
 
 def station():
     """The field station: the culvert's right wall, the scoop channel, the ramp's left wall, the gable roof."""
-    rl = (RAMP_C_X - RAMP_MOUTH_HALF, RAMP_MOUTH_Y)
-    return [(CULVERT_R_X, CULVERT_MOUTH_Y), (JAR_L_X, JAR_MOUTH_Y), (JAR_L_X, JAR_BACK_Y), (CX, JAR_BACK_Y + 18),
+    rl = RAMP_MOUTH_L
+    return [CULVERT_MOUTH_R, (JAR_L_X, JAR_MOUTH_Y), (JAR_L_X, JAR_BACK_Y), (CX, JAR_BACK_Y + 18),
             (JAR_R_X, JAR_BACK_Y), (JAR_R_X, JAR_MOUTH_Y), rl, (RAMP_C_X - RAMP_HALF, RAMP_MOUTH_Y + 60),
-            STATION_ROOF[0], STATION_ROOF[1], STATION_ROOF[2], (CULVERT_R_X, CULVERT_MOUTH_Y)]
+            STATION_ROOF[0], STATION_ROOF[1], STATION_ROOF[2], (CULVERT_R_X, CULVERT_MOUTH_Y + 50), CULVERT_MOUTH_R]
 
 
 def right_divider():
-    rr = (RAMP_C_X + RAMP_MOUTH_HALF, RAMP_MOUTH_Y)
+    rr = RAMP_MOUTH_R
     return [RAMP_LIP[1], (RAMP_C_X + RAMP_HALF, RAMP_MOUTH_Y + 60), rr, (ORBIT_R_X, ORBIT_R_BOTTOM),
             (ORBIT_R_X, ORBIT_R_TOP), RAMP_LIP[1]]
 
@@ -93,10 +96,10 @@ def floor_parts():
     P["station"] = ("poly", station())
     P["ramp lip"] = ("poly", list(RAMP_LIP))
     P["right divider"] = ("poly", right_divider())
-    for nm, c in (("orbit post L", (ORBIT_L_X, ORBIT_L_BOTTOM)), ("culvert post L", (CULVERT_L_X, CULVERT_MOUTH_Y)),
-                  ("culvert post R", (CULVERT_R_X, CULVERT_MOUTH_Y)), ("jar post L", (JAR_L_X, JAR_MOUTH_Y)),
-                  ("jar post R", (JAR_R_X, JAR_MOUTH_Y)), ("ramp post L", (RAMP_C_X - RAMP_MOUTH_HALF, RAMP_MOUTH_Y)),
-                  ("ramp post R", (RAMP_C_X + RAMP_MOUTH_HALF, RAMP_MOUTH_Y)), ("orbit post R", (ORBIT_R_X, ORBIT_R_BOTTOM))):
+    for nm, c in (("orbit post L", (ORBIT_L_X, ORBIT_L_BOTTOM)), ("culvert post L", CULVERT_MOUTH_L),
+                  ("culvert post R", CULVERT_MOUTH_R), ("jar post L", (JAR_L_X, JAR_MOUTH_Y)),
+                  ("jar post R", (JAR_R_X, JAR_MOUTH_Y)), ("ramp post L", RAMP_MOUTH_L),
+                  ("ramp post R", RAMP_MOUTH_R), ("orbit post R", (ORBIT_R_X, ORBIT_R_BOTTOM))):
         P[nm] = ("circle", c, 5.0)
     for i, b in enumerate(POPS):
         P[f"pop {i + 1}"] = ("circle", b, POP_R)
@@ -323,8 +326,8 @@ STATION_LEVELS = [
     ("L2 Cabin", "+ specimen shelves: a standup on each front face"),
     ("L3 Tower", "+ the scoop locks (expedition multiball); the lookout lights a deck shot"),
 ]
-SHELF_L = ((CULVERT_R_X, CULVERT_MOUTH_Y), (JAR_L_X, JAR_MOUTH_Y))
-SHELF_R = ((JAR_R_X, JAR_MOUTH_Y), (RAMP_C_X - RAMP_MOUTH_HALF, RAMP_MOUTH_Y))
+SHELF_L = (CULVERT_MOUTH_R, (JAR_L_X, JAR_MOUTH_Y))
+SHELF_R = ((JAR_R_X, JAR_MOUTH_Y), RAMP_MOUTH_L)
 
 
 def search_pops(step=5.0):

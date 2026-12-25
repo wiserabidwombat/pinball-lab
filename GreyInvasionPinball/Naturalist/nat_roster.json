@@ -1,0 +1,413 @@
+{
+ "version": 1,
+ "creatures": [
+  {
+   "id": "lanternFrog",
+   "name": "Lantern Frog",
+   "habitat": "pond",
+   "twist": "Its eyes glow after dark",
+   "move": {
+    "kind": "hop",
+    "size": 1.0
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "kickback",
+   "abilityText": "Hops one ball per turn out of the left outlane",
+   "note": "Reads by its own light. Blinks when the ball gets close.",
+   "when": "any",
+   "hint": "Hops between the lily pads"
+  },
+  {
+   "id": "mossbackTurtle",
+   "name": "Mossback Turtle",
+   "habitat": "pond",
+   "twist": "A garden grows on its shell",
+   "move": {
+    "kind": "hide",
+    "size": 1.15
+   },
+   "rarity": 1,
+   "hits": 2,
+   "ability": "outlaneGuard",
+   "abilityText": "Blocks one outlane drain per ball",
+   "note": "Hides after the first knock. Wait for the head to come out.",
+   "when": "any",
+   "hint": "Tucks into its shell when knocked"
+  },
+  {
+   "id": "glassNewt",
+   "name": "Glass Newt",
+   "habitat": "pond",
+   "twist": "You can see straight through it",
+   "move": {
+    "kind": "shimmer",
+    "size": 0.95
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "ballSave",
+   "abilityText": "Ball save lasts 6 seconds longer",
+   "note": "Only shows itself while it moves.",
+   "when": "any",
+   "hint": "Nearly invisible when it stops"
+  },
+  {
+   "id": "reedHeron",
+   "name": "Reed Heron",
+   "habitat": "pond",
+   "twist": "Legs like green reeds",
+   "move": {
+    "kind": "strike",
+    "size": 1.2
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "softCatch",
+   "abilityText": "The first fast ball of each turn arrives gently at the flippers",
+   "note": "Beak up means it will bat the ball away.",
+   "when": "any",
+   "hint": "Strikes when its beak is up"
+  },
+  {
+   "id": "rippleOtter",
+   "name": "Ripple Otter",
+   "habitat": "pond",
+   "twist": "Leaves rings wherever it swims",
+   "move": {
+    "kind": "swim",
+    "size": 1.1
+   },
+   "rarity": 3,
+   "hits": 2,
+   "ability": "skillShot",
+   "abilityText": "The skill shot is worth double",
+   "note": "Swims laps all day and never looks tired.",
+   "when": "any",
+   "hint": "Swims laps of the pond"
+  },
+  {
+   "id": "emberBat",
+   "name": "Ember Bat",
+   "habitat": "cave",
+   "twist": "Wingtips glow like coals",
+   "move": {
+    "kind": "swoop",
+    "size": 1.05
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "spinner",
+   "abilityText": "The spinner scores three times as much",
+   "note": "Swoops out of the cave and straight back in.",
+   "when": "any",
+   "hint": "Swoops out from the cave mouth"
+  },
+  {
+   "id": "crystalBeetle",
+   "name": "Crystal Beetle",
+   "habitat": "cave",
+   "twist": "A shell cut like a gem",
+   "move": {
+    "kind": "scuttle",
+    "size": 0.95
+   },
+   "rarity": 1,
+   "hits": 2,
+   "ability": "holdBonus",
+   "abilityText": "Your bonus multiplier carries over to the next ball",
+   "note": "The first hit only chips the shell.",
+   "when": "any",
+   "hint": "Scuttles in short bursts"
+  },
+  {
+   "id": "echoShrew",
+   "name": "Echo Shrew",
+   "habitat": "cave",
+   "twist": "Repeats every sound it hears",
+   "move": {
+    "kind": "burrow",
+    "size": 0.9
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "repeatAward",
+   "abilityText": "Repeats one shot award per ball",
+   "note": "Down one hole and up another.",
+   "when": "any",
+   "hint": "Pops up from one burrow, then another"
+  },
+  {
+   "id": "glowGrub",
+   "name": "Glow Grub",
+   "habitat": "cave",
+   "twist": "A living lamp",
+   "move": {
+    "kind": "still",
+    "size": 0.95
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "holdLanes",
+   "abilityText": "Lit lanes stay lit after a drain",
+   "note": "Hangs still and hopes nobody minds the light.",
+   "when": "any",
+   "hint": "Hangs still in the dark"
+  },
+  {
+   "id": "paleOlm",
+   "name": "Pale Olm",
+   "habitat": "cave",
+   "twist": "Blind, but feels every tremor",
+   "move": {
+    "kind": "shy",
+    "size": 1.0
+   },
+   "rarity": 3,
+   "hits": 1,
+   "ability": "tiltWarning",
+   "abilityText": "One extra tilt warning",
+   "note": "Comes up when the mushrooms shake.",
+   "when": "any",
+   "hint": "Hit the mushroom bumpers to bring it up"
+  },
+  {
+   "id": "hoardSquirrel",
+   "name": "Hoard Squirrel",
+   "habitat": "grove",
+   "twist": "Cheeks full of acorns",
+   "move": {
+    "kind": "dash",
+    "size": 1.0
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "doubleScoop",
+   "abilityText": "The first station visit of each ball pays double",
+   "note": "Always one tree ahead.",
+   "when": "any",
+   "hint": "Dashes from tree to tree"
+  },
+  {
+   "id": "compassHare",
+   "name": "Compass Hare",
+   "habitat": "grove",
+   "twist": "Its ears always point north",
+   "move": {
+    "kind": "sidestep",
+    "size": 1.05
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "comboTime",
+   "abilityText": "Combos stay open twice as long",
+   "note": "Never lost, only undecided.",
+   "when": "any",
+   "hint": "Darts left and right"
+  },
+  {
+   "id": "mapMoth",
+   "name": "Map Moth",
+   "habitat": "grove",
+   "twist": "A different map on every wing",
+   "move": {
+    "kind": "flutter",
+    "size": 1.05
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "headStart",
+   "abilityText": "Each ball starts with one bait already set",
+   "note": "Flies toward any lamp that's lit.",
+   "when": "any",
+   "hint": "Flutters in loops"
+  },
+  {
+   "id": "sundialSnail",
+   "name": "Sundial Snail",
+   "habitat": "grove",
+   "twist": "Tells the time, slowly",
+   "move": {
+    "kind": "crawl",
+    "size": 0.85
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "moreTime",
+   "abilityText": "Every timer runs 10 seconds longer",
+   "note": "In no hurry, but a long way off.",
+   "when": "any",
+   "hint": "Slow, but far away"
+  },
+  {
+   "id": "drumBee",
+   "name": "Drum Bee",
+   "habitat": "grove",
+   "twist": "Hums in four-four time",
+   "move": {
+    "kind": "circle",
+    "size": 0.85
+   },
+   "rarity": 3,
+   "hits": 1,
+   "ability": "bumpers",
+   "abilityText": "Mushroom bumpers score three times as much",
+   "note": "Circles on the beat. Hit it on the one.",
+   "when": "any",
+   "hint": "Flies in tight circles"
+  },
+  {
+   "id": "kiteSwift",
+   "name": "Kite Swift",
+   "habitat": "sky",
+   "twist": "Tows a ribbon tail",
+   "move": {
+    "kind": "race",
+    "size": 1.0
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "doubleRamp",
+   "abilityText": "The first ramp of each ball counts twice",
+   "note": "Crosses the whole sky before you finish saying so.",
+   "when": "any",
+   "hint": "Races from wall to wall"
+  },
+  {
+   "id": "fogOwl",
+   "name": "Fog Owl",
+   "habitat": "sky",
+   "twist": "Feathers that trail mist",
+   "move": {
+    "kind": "glide",
+    "size": 1.15
+   },
+   "rarity": 2,
+   "hits": 1,
+   "ability": "foresight",
+   "abilityText": "Shows which creature each habitat will send next",
+   "note": "Only out at night. You won't hear it.",
+   "when": "night",
+   "hint": "Only out after dark, on a real clock"
+  },
+  {
+   "id": "broodWren",
+   "name": "Brood Wren",
+   "habitat": "sky",
+   "twist": "Carries its nest along",
+   "move": {
+    "kind": "ledge",
+    "size": 0.9
+   },
+   "rarity": 1,
+   "hits": 1,
+   "ability": "addBall",
+   "abilityText": "Adds one ball to each multiball",
+   "note": "House-proud to a fault.",
+   "when": "any",
+   "hint": "Hops along the ledge"
+  },
+  {
+   "id": "vaneCrane",
+   "name": "Vane Crane",
+   "habitat": "sky",
+   "twist": "Turns with the wind",
+   "move": {
+    "kind": "pivot",
+    "size": 1.2
+   },
+   "rarity": 1,
+   "hits": 2,
+   "ability": "kindSlings",
+   "abilityText": "Slingshots kick up the table instead of across it",
+   "note": "Pivots on one leg.",
+   "when": "any",
+   "hint": "Turns on its post"
+  },
+  {
+   "id": "thistleFinch",
+   "name": "Thistle Finch",
+   "habitat": "sky",
+   "twist": "Feathers made of seed puff",
+   "move": {
+    "kind": "quick",
+    "size": 0.75
+   },
+   "rarity": 3,
+   "hits": 1,
+   "ability": "twinLanes",
+   "abilityText": "Each inlane or outlane lights two letters",
+   "note": "One sneeze and it's gone.",
+   "when": "any",
+   "hint": "Tiny and quick"
+  },
+  {
+   "id": "coinCarp",
+   "name": "The Coin Carp",
+   "habitat": "pond",
+   "twist": "Scales like old bronze coins",
+   "move": {
+    "kind": "swim",
+    "size": 1.35
+   },
+   "rarity": 4,
+   "hits": 3,
+   "ability": "returnBall",
+   "abilityText": "Brings back one lost ball per game",
+   "note": "Older than the pond.",
+   "when": "any",
+   "hint": "Only comes up during a Pond Expedition"
+  },
+  {
+   "id": "geodeBear",
+   "name": "The Geode Bear",
+   "habitat": "cave",
+   "twist": "Crystals grow in its fur",
+   "move": {
+    "kind": "scuttle",
+    "size": 1.5
+   },
+   "rarity": 4,
+   "hits": 4,
+   "ability": "bothGuards",
+   "abilityText": "Guards both outlanes, once per game",
+   "note": "Sleeps for a century at a time.",
+   "when": "any",
+   "hint": "Only wakes during a Cave Expedition"
+  },
+  {
+   "id": "stagOfHours",
+   "name": "The Stag of Hours",
+   "habitat": "grove",
+   "twist": "Every season at once in its antlers",
+   "move": {
+    "kind": "sidestep",
+    "size": 1.5
+   },
+   "rarity": 4,
+   "hits": 3,
+   "ability": "stopClock",
+   "abilityText": "Timers stop during multiball",
+   "note": "Walks once round the grove each year.",
+   "when": "any",
+   "hint": "Only walks during a Grove Expedition"
+  },
+  {
+   "id": "stormAlbatross",
+   "name": "The Storm Albatross",
+   "habitat": "sky",
+   "twist": "Rides the front of every storm",
+   "move": {
+    "kind": "glide",
+    "size": 1.6
+   },
+   "rarity": 4,
+   "hits": 3,
+   "ability": "goodStart",
+   "abilityText": "Each game starts with a longer ball save and both nets set",
+   "note": "Has not landed yet.",
+   "when": "any",
+   "hint": "Only passes during a Sky Expedition"
+  }
+ ]
+}

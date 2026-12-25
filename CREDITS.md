@@ -107,3 +107,13 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | League Gothic and Limelight fonts (printed on the playfield only, not in the app) | in the rendered art | Google Fonts | SIL Open Font License 1.1 |
 | Double bass, piano, trumpet, saxophone, trombone and cello notes | WindowSeat/Sounds/ws_part_*.flac, ws_sfx_*.wav | tonejs-instruments by Nicholas Brosowsky (github.com/nbrosowsky/tonejs-instruments), arranged and mixed by tools/ws_make_sounds.py | Creative Commons Attribution 3.0 |
 | Vibraphone, drums, rain and other effects | WindowSeat/Sounds/ | Synthesized for this table (tools/ws_make_sounds.py) | Original, no license needed |
+
+## Table 11 · The Naturalist
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Journal page, pond, boardwalk, stations, pencil flippers and parts | Assets.xcassets/NatArt (nat_*) | Drawn by code for this table (tools/nat_art.py) | Original, no license needed |
+| The 24 creatures | Assets.xcassets/NatArt (nat_c_*, nat_b_*) | AI-generated with SpriteCook (gpt-image-2), cut out by tools/nat_creatures.py | Generated on Aaron's SpriteCook account |
+| How to Play pictures and thumbnail | Assets.xcassets/NatArt (nat_howto_*, nat_lab_thumb) | The table's own frames (tools/nat_howto.py) | Original, no license needed |
+| Music, creature calls and effects | Naturalist/Sounds/ | Synthesized for this table (tools/nat_make_sounds.py) | Original, no license needed |
+| Patrick Hand, Caveat Brush and IM Fell English fonts | Naturalist/Fonts/ (and lettered into the art) | Google Fonts (github.com/google/fonts, ofl/patrickhand, ofl/caveatbrush, ofl/imfellenglish) | SIL Open Font License 1.1 |

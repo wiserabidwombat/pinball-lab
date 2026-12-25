@@ -6,9 +6,9 @@ import SpriteKit
 import CoreGraphics
 import Foundation
 
-/// Which level a ball is on: the floor, up or down a ramp, or a scripted ride (the scene moves it along a path;
+/// Which level a ball is on: the floor, the raised pond (the deck), or a scripted ride (the scene moves it along a path;
 /// nothing collides with it).
-enum NatBallLayer { case floor, rampUp, rampDown, ride }
+enum NatBallLayer { case floor, deck, ride }
 
 /// One ball in play. The node carries the physics body; `visual` is the look. Per-ball state lives here, so
 /// multiball works from the start.
@@ -44,22 +44,17 @@ final class NatBall: SKNode {
     /// T9 M1 v6: whether the orbit stop is solid for this ball (raised, and the ball on its right side).
     private(set) var orbitStopSolid = false
 
-    /// T7 M2 v5: the ramp layer (Table 06's TourBall pattern). On a ramp the ball takes the ramp's ball category and
-    /// collides with that ramp's rails (and other ramp balls) only; floor parts, sensors and switches ignore it.
     private(set) var layer: NatBallLayer = .floor
-    /// The ramp a ramp-layer ball is on (its rails and ball category).
-    var activeRamp: NatRamp? {
-        didSet { if activeRamp !== oldValue { applyLevel() } }
-    }
-    /// How high the ramp under this ball is (0 on the floor); the scene sets it each frame. The ball draws lifted by
-    /// height × oblique so it rides on the drawn ramp.
-    var rampHeight: CGFloat = 0
+    /// How high the ball draws above the floor (the pond, a ramp or a wire); the scene sets it, the look eases to it.
+    var height: CGFloat = 0
     private var drawnHeight: CGFloat = 0
     var isOnFloor: Bool { layer == .floor }
+    var isOnDeck: Bool { layer == .deck }
+    /// On a playfield, where flippers and gravity work (not riding).
+    var isFree: Bool { layer != .ride }
 
     func setLayer(_ newLayer: NatBallLayer) {
         layer = newLayer
-        if newLayer == .floor || newLayer == .ride { activeRamp = nil }
         physicsBody?.affectedByGravity = newLayer != .ride
         shadow.alpha = newLayer == .floor ? 1 : 0.6
         applyLevel()
@@ -70,7 +65,7 @@ final class NatBall: SKNode {
         switch layer {
         case .floor: zPosition = 10
         case .ride: zPosition = 30
-        case .rampUp, .rampDown: zPosition = activeRamp?.ballZ ?? 30
+        case .deck: zPosition = 20
         }
         updateCollisionMask()
     }
@@ -117,11 +112,11 @@ final class NatBall: SKNode {
         let a = -zRotation
         visual.zRotation = a
         // M2 v5: ease toward the ramp's height so leaving the wire doesn't jump.
-        drawnHeight += (rampHeight - drawnHeight) * 0.35
-        if abs(rampHeight - drawnHeight) < 0.05 { drawnHeight = rampHeight }
+        drawnHeight += (height - drawnHeight) * 0.35
+        if abs(height - drawnHeight) < 0.05 { drawnHeight = height }
         let lift = Self.lift + drawnHeight * NatTableLayout.oblique
         visual.position = CGPoint(x: -lift * sin(a), y: lift * cos(a))
-        visual.setScale(1 + 0.15 * drawnHeight / NatTableLayout.rampTopHeight)
+        visual.setScale(1 + 0.15 * drawnHeight / NatTableLayout.deckHeight)
         shadow.zRotation = a
         let so = CGVector(dx: shadowOffset.dx, dy: shadowOffset.dy + drawnHeight * NatTableLayout.oblique)
         shadow.position = CGPoint(x: so.dx * cos(a) - so.dy * sin(a),
@@ -165,11 +160,11 @@ final class NatBall: SKNode {
             body.contactTestBitMask = 0
             return
         }
-        if layer != .floor {                                   // on a ramp: its level only, and no floor contacts
-            body.categoryBitMask = activeRamp?.ballCategory ?? NatPhysicsCategory.rampBall
-            body.collisionBitMask = (activeRamp?.wallCategory ?? NatPhysicsCategory.rampWall)
-                | (activeRamp?.ballCategory ?? NatPhysicsCategory.rampBall)
-            body.contactTestBitMask = 0
+        if layer == .deck {                                    // up on the pond: its own walls, flippers and balls
+            body.categoryBitMask = flipperGhostSteps > 0 ? NatPhysicsCategory.deckGhost : NatPhysicsCategory.deckBall
+            body.contactTestBitMask = NatPhysicsCategory.deckTarget
+            body.collisionBitMask = NatPhysicsCategory.deckWall | NatPhysicsCategory.deckTarget | NatPhysicsCategory.deckBall
+                | (flipperGhostSteps > 0 ? 0 : NatPhysicsCategory.deckFlipper)
             return
         }
         body.categoryBitMask = flipperGhostSteps > 0 ? NatPhysicsCategory.ghostBall : NatPhysicsCategory.ball

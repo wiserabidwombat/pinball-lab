@@ -110,13 +110,15 @@ extension LabTable {
                 LabStat(label: "Art", value: "Coming later: dark pixel art lit only by lanterns"),
             ]
         case .naturalist:
-            // T11 M1: the field station in grey box.
+            // T11 M2: the whole table.
             return [
                 LabStat(label: "Table size", value: "640 × 1360 points at real ball size"),
                 LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
                 LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
                 LabStat(label: "Goal", value: "Lure creatures out of four habitats, stun them and catch them for the field journal"),
-                LabStat(label: "Art", value: "Coming later: a naturalist's sketchbook in ink and watercolour"),
+                LabStat(label: "Art", value: "A naturalist's sketchbook in ink and watercolour, drawn by code, with 24 AI-drawn creatures"),
+                LabStat(label: "Sound", value: "One tune in five layers that join in as the game heats up, all synthesized"),
+                LabStat(label: "Testing", value: "Robots play whole games on the Mac with no Simulator"),
             ]
         case .kaiju:
             // T12 M5: first Gemini-built table, 3D PBR Blender hardware, Reactor Magnet, upper mini-flipper, and full Lab verification.
@@ -243,6 +245,8 @@ extension LabTable {
         case .naturalist:
             return [
                 LabNote(title: "Four habitats, one station", detail: "A pond, a cave, a grove and the sky meet round the station cabin, each with its own lane, with the specimen scoop in the middle."),
+                LabNote(title: "A pond upstairs", detail: "The pond is a raised table with its own two flippers. The mushroom bumpers sit under it, and the water clears when a ball rolls beneath."),
+                LabNote(title: "Creatures that remember", detail: "Everything you net stays in the field journal between games, builds up the station, and can travel with you to help."),
             ]
         case .kaiju:
             return [
@@ -342,6 +346,7 @@ extension LabTable {
         case .naturalist:
             return [
                 LabNote(title: "Feeds you can catch", detail: "Angled inlane guides slow the ball onto the flipper (about 340 pt/s instead of 620 with curved ones), so a held flipper can trap it."),
+                LabNote(title: "Moving targets need short ranges", detail: "A creature that roams the whole table is luck. One that keeps to a small patch in front of a lane is a shot you can plan."),
             ]
         case .kaiju:
             return [

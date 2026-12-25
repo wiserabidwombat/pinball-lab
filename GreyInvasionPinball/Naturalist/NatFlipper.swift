@@ -35,12 +35,17 @@ final class NatFlipper: SKNode {
     /// T7 M2 v2: per-flipper rest angle and travel (the pier flipper hangs at 69° and swings 84°).
     private let travel: CGFloat
 
+    /// One of the pond's flippers: it meets the pond's balls only.
+    let onDeck: Bool
+
     init(side: Side, pivot: CGPoint,
          length: CGFloat = NatTableLayout.flipperLength,
          pivotRadius: CGFloat = NatTableLayout.flipperPivotRadius,
          tipRadius: CGFloat = NatTableLayout.flipperTipRadius,
          restAngle: CGFloat = NatTableLayout.flipperRestAngle,
-         travel: CGFloat = NatTableLayout.flipperTravel) {
+         travel: CGFloat = NatTableLayout.flipperTravel,
+         onDeck: Bool = false) {
+        self.onDeck = onDeck
         self.side = side
         self.travel = travel
         self.length = length
@@ -379,23 +384,12 @@ final class NatFlipper: SKNode {
         var mirror = CGAffineTransform(scaleX: dir, y: 1)
         let path = outline.copy(using: &mirror) ?? outline
 
-        // Milestone 2: the rendered flipper (tools/mon_render_parts.py, bone with a sea-green rubber),
-        // pinned at the pivot. Its image spans x -18…114, y -18…18 points around the pivot (mirrored
-        // for the right flipper). Falls back to the grey-box shape if the image is missing.
         let imageName = side == .left ? "nat_flipper_left" : "nat_flipper_right"
-        let isUpper = len != NatTableLayout.flipperLength
-        // Art round 5a: the upper flipper has its own render at its real size (tour_flipper_upper, right-hand).
-        if isUpper, side == .right,
-           let sprite = NatTableLayout.artSprite("nat_flipper_upper", box: NatTableLayout.upperFlipperArtBox) {
-            addChild(sprite)
-        } else if UIImage(named: imageName) != nil {
+        if UIImage(named: imageName) != nil {
             let sprite = SKSpriteNode(imageNamed: imageName)
-            // T3 M3 v2 (Aaron: the ball passed through the upper flipper near its end): the image is drawn
-            // for the 96-long main flipper, so scale it to THIS flipper's length and thickness. Drawn at full
-            // size, the 64-long upper flipper's picture ran 32 pt past its physics tip.
-            sprite.size = CGSize(width: 132 * len / NatTableLayout.flipperLength,
-                                 height: 36 * r0 / NatTableLayout.flipperPivotRadius)
-            sprite.anchorPoint = CGPoint(x: side == .left ? 18.0 / 132 : 114.0 / 132, y: 0.5)
+            // The drawing spans x -18…92 and y -18…18 round the pivot (mirrored for the right one).
+            sprite.size = CGSize(width: 110, height: 36)
+            sprite.anchorPoint = CGPoint(x: side == .left ? 18.0 / 110 : 92.0 / 110, y: 0.5)
             addChild(sprite)
         } else {
             let shape = SKShapeNode(path: path)
@@ -428,8 +422,8 @@ final class NatFlipper: SKNode {
         body.friction = NatTableLayout.flipperFriction
         body.restitution = NatTableLayout.flipperRestitution   // Table 06 M2's real-table rubber
         body.usesPreciseCollisionDetection = true
-        body.categoryBitMask = NatPhysicsCategory.flipper
-        body.collisionBitMask = NatPhysicsCategory.ball
+        body.categoryBitMask = onDeck ? NatPhysicsCategory.deckFlipper : NatPhysicsCategory.flipper
+        body.collisionBitMask = onDeck ? NatPhysicsCategory.deckBall : NatPhysicsCategory.ball
         body.contactTestBitMask = NatPhysicsCategory.none
         physicsBody = body
     }

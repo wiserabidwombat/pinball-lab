@@ -120,7 +120,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return ["A maze of tables", "One-screen cells", "In progress"]
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
-        case .naturalist: return ["Four habitats", "Catch creatures", "Field journal", "In progress"]
+        case .naturalist: return ["24 creatures to net", "A pond with its own flippers", "Field journal", "Companions", "Day and night"]
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
         case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
         case .tableX: return TxCard.firsts
@@ -163,7 +163,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .neon: return nil                      // grey box until the art milestone
         case .quest: return nil                     // grey box until the art milestone
         case .alive: return nil                     // grey box until the art milestone
-        case .naturalist: return nil                // grey box until the art milestone
+        case .naturalist: return "nat_lab_thumb"    // the table during a Grove Expedition (tools/nat_howto.py)
         case .kaiju: return nil                     // grey box until the art milestone
         case .kaijuCut: return nil                  // grey box until the art milestone
         case .tableX: return TxCard.thumbnail

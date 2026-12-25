@@ -139,16 +139,17 @@ enum NatStationLayout {
     ]
     static let leftDivider: [CGPoint] = [
         CGPoint(x: 72.00, y: 790.00), CGPoint(x: 72.00, y: 1000.00), CGPoint(x: 150.00, y: 950.00),
-        CGPoint(x: 150.00, y: 830.00), CGPoint(x: 72.00, y: 790.00),
+        CGPoint(x: 150.00, y: 875.00), CGPoint(x: 139.00, y: 824.00), CGPoint(x: 72.00, y: 790.00),
     ]
     static let station: [CGPoint] = [
-        CGPoint(x: 210.00, y: 830.00), CGPoint(x: 262.00, y: 880.00), CGPoint(x: 262.00, y: 1030.00),
+        CGPoint(x: 220.00, y: 840.00), CGPoint(x: 262.00, y: 880.00), CGPoint(x: 262.00, y: 1030.00),
         CGPoint(x: 300.00, y: 1048.00), CGPoint(x: 338.00, y: 1030.00), CGPoint(x: 338.00, y: 880.00),
-        CGPoint(x: 399.00, y: 805.00), CGPoint(x: 409.00, y: 865.00), CGPoint(x: 409.00, y: 1010.00),
-        CGPoint(x: 300.00, y: 1085.00), CGPoint(x: 210.00, y: 1010.00), CGPoint(x: 210.00, y: 830.00),
+        CGPoint(x: 389.00, y: 822.00), CGPoint(x: 409.00, y: 865.00), CGPoint(x: 409.00, y: 1010.00),
+        CGPoint(x: 300.00, y: 1085.00), CGPoint(x: 210.00, y: 1010.00), CGPoint(x: 210.00, y: 880.00),
+        CGPoint(x: 220.00, y: 840.00),
     ]
     static let rightDivider: [CGPoint] = [
-        CGPoint(x: 455.00, y: 995.00), CGPoint(x: 455.00, y: 865.00), CGPoint(x: 465.00, y: 805.00),
+        CGPoint(x: 455.00, y: 995.00), CGPoint(x: 455.00, y: 865.00), CGPoint(x: 476.00, y: 811.00),
         CGPoint(x: 520.00, y: 820.00), CGPoint(x: 520.00, y: 960.00), CGPoint(x: 455.00, y: 995.00),
     ]
     /// The ramp's low end: solid, sloped right, under the high part (closes the ramp channel for floor balls).
@@ -157,9 +158,9 @@ enum NatStationLayout {
     ]
     /// Posts at the lane mouths: left orbit, culvert (2), station (2), ramp (2), right orbit.
     static let mouthPosts: [CGPoint] = [
-        CGPoint(x: 72.00, y: 790.00), CGPoint(x: 150.00, y: 830.00), CGPoint(x: 210.00, y: 830.00),
+        CGPoint(x: 72.00, y: 790.00), CGPoint(x: 139.00, y: 824.00), CGPoint(x: 220.00, y: 840.00),
         CGPoint(x: 262.00, y: 880.00), CGPoint(x: 338.00, y: 880.00),
-        CGPoint(x: 399.00, y: 805.00), CGPoint(x: 465.00, y: 805.00),
+        CGPoint(x: 389.00, y: 822.00), CGPoint(x: 476.00, y: 811.00),
         CGPoint(x: 520.00, y: 820.00),
     ]
     static let postRadius: CGFloat = 5
@@ -190,8 +191,8 @@ enum NatStationLayout {
         CGPoint(x: 409.00, y: 1010.00), CGPoint(x: 300.00, y: 1085.00), CGPoint(x: 210.00, y: 1010.00),
     ]
     /// L2's specimen shelves: a standup on each front face (drawn from L2).
-    static let shelfLeft: (CGPoint, CGPoint) = (CGPoint(x: 210.00, y: 830.00), CGPoint(x: 262.00, y: 880.00))
-    static let shelfRight: (CGPoint, CGPoint) = (CGPoint(x: 338.00, y: 880.00), CGPoint(x: 399.00, y: 805.00))
+    static let shelfLeft: (CGPoint, CGPoint) = (CGPoint(x: 220.00, y: 840.00), CGPoint(x: 262.00, y: 880.00))
+    static let shelfRight: (CGPoint, CGPoint) = (CGPoint(x: 338.00, y: 880.00), CGPoint(x: 389.00, y: 822.00))
 
     // MARK: BOARDWALK RAMP — climbs beside the deck to the dock
     static let rampCenterX: CGFloat = 432.00
@@ -218,7 +219,7 @@ enum NatStationLayout {
         CGPoint(x: 407.31, y: 1168.96), CGPoint(x: 399.80, y: 1171.23), CGPoint(x: 392.00, y: 1172.00),
         CGPoint(x: 385.00, y: 1172.00), CGPoint(x: 378.00, y: 1172.00),
     ]
-    /// The dock: the ramp's end, a hold point above the deck's right feed; let go down the feed (deck physics: M1 v3).
+    /// The dock: the ramp's end, a hold point above the deck's right feed; let go down the feed.
     static let dock = CGPoint(x: 372.00, y: 1131.00)
     static let dockRelease = CGVector(dx: -0.866025, dy: -0.500000)
 
@@ -232,7 +233,7 @@ enum NatStationLayout {
     static let bumpers: [CGPoint] = [CGPoint(x: 190.00, y: 1160.00), CGPoint(x: 300.00, y: 1165.00), CGPoint(x: 245.00, y: 1250.00)]
     static let bumperRadius: CGFloat = 22.00
 
-    // MARK: THE POND DECK (raised; drawn only in M1 v2, its physics layer comes in M1 v3)
+    // MARK: THE POND DECK (raised: a second playfield)
     /// The deck's water surface (its plan).
     static let deckPlan: [CGPoint] = [
         CGPoint(x: 200.00, y: 1000.00), CGPoint(x: 126.00, y: 1046.00), CGPoint(x: 122.64, y: 1072.56),

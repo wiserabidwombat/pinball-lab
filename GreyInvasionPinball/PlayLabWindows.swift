@@ -93,8 +93,8 @@ nonisolated enum PlayLabWindows {
             "right": [("orbit", 55, 63.5)],
         ],
         "Grand Tour": [
-            "left": [("ketT", 36, 51), ("rocket", 80, 91)],
-            "right": [("moon", 24, 51), ("leftOrbit", 56, 63), ("roc", 64, 79)],
+            "left": [("ketT", 30, 51.1), ("rocket", 81.6, 90.9)],
+            "right": [("moon", 30, 50.9), ("leftOrbit", 59.2, 63.5), ("roc", 72.3, 76.8)],
         ],
         "Grey Invasion": [
             "left": [("rightRamp", 30, 46.9), ("fighter", 63.6, 72.5)],
@@ -163,7 +163,7 @@ nonisolated enum PlayLabWindows {
         ],
         "Grand Tour": [
             "cradle": ("0a7483b1a2", "a5cac72", "2026-12-10"),
-            "inlane": ("ea2309cd24", "19a3117", "2026-12-06"),
+            "inlane": ("0a7483b1a2", "3f2625a+", "2026-12-25"),
             "feeds": ("0a7483b1a2", "14ce190+", "2026-12-24"),
         ],
         "Grey Invasion": [

@@ -37,6 +37,9 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private var balls: [TourBall] = []
     private var servedBall: TourBall?
+    private lazy var wallKeeper = TableWallKeeper(outerWall: TourTableLayout.outerWall, rightApron: TourTableLayout.rightApron,
+                                                  laneFloorY: TourTableLayout.laneFloorY, drainY: TourTableLayout.drainEdgeY,
+                                                  ballRadius: TourTableLayout.ballRadius, restitution: TourTableLayout.railRestitution)
     private var slingshots: [TourSlingshot] = []
     private var leftFlipper: TourFlipper!
     private var rightFlipper: TourFlipper!
@@ -1528,6 +1531,19 @@ final class TourTableScene: SKScene, RendererHostedScene {
         #endif
     }
 
+    /// M11 r12 (Shot Lab's wall test: hard shots went out through the top arch): the check Tables 02, 03 and 04 have. A floor
+    /// ball whose centre crossed the outer wall or the right apron in this step goes back in front of it and bounces. After
+    /// keepInsideSideWalls, which handles the straight side walls as before. `-override "Tour.walls=0"` turns it off (labs).
+    private func keepOnTable(_ ball: TourBall, _ body: SKPhysicsBody) {
+        guard ball.heldIn == nil, ball.moonReleaseAt == nil, LabOverrides.on("Tour.walls"),
+              let kept = wallKeeper.kept(from: ball.previousPosition, to: ball.position, velocity: body.velocity) else { return }
+        #if DEBUG
+        print("LAB: TOUR walls: kept a ball at (\(Int(kept.position.x)), \(Int(kept.position.y)))")
+        #endif
+        ball.position = kept.position
+        body.velocity = kept.velocity
+    }
+
     private func keepOutOfRocBank(_ ball: TourBall, _ body: SKPhysicsBody) {
         let o = TourTableLayout.rocFaceOrigin, u = TourTableLayout.rocFaceAlong, n = TourTableLayout.rocFaceOut
         let p = ball.position
@@ -2501,7 +2517,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T6 M11 r11")
+        let label = SKLabelNode(text: "T6 M11 r12")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -3081,6 +3097,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             rightFlipper.flipAssist(body, ballAt: ball.position, ballRadius: r)
             if ball.isOnFloor { keepOutOfRocBank(ball, body) }   // 12-05: the R-O-C wedge
             if ball.isOnFloor { keepInsideSideWalls(ball, body) }   // M11 r6: the launch-gate escape
+            if ball.isOnFloor { keepOnTable(ball, body) }   // M11 r12: the top arch and the aprons
             let v = body.velocity
             let speed = hypot(v.dx, v.dy)
             if speed > TourTableLayout.maxBallSpeed {

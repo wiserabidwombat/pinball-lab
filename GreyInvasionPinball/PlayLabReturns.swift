@@ -51,13 +51,18 @@ nonisolated enum PlayLabReturns {
         ],
         "Grand Tour": [
             "left": [
-                "ketK": PlayReturn(other: 0.75, drain: 0.05, n: 20),
-                "saturn": PlayReturn(other: 0.96, drain: 0.0, n: 25),
+                "ketE": PlayReturn(other: 0.41, drain: 0.0, n: 22),
+                "ketK": PlayReturn(other: 0.57, drain: 0.0, n: 440),
+                "ketT": PlayReturn(other: 0.53, drain: 0.01, n: 873),
+                "rightOrbit": PlayReturn(other: 0.81, drain: 0.01, n: 1012),
+                "rocket": PlayReturn(other: 0.43, drain: 0.01, n: 49955),
+                "saturn": PlayReturn(other: 0.97, drain: 0.0, n: 1567),
             ],
             "right": [
-                "leftOrbit": PlayReturn(other: 0.67, drain: 0.0, n: 9),
-                "moon": PlayReturn(other: 0.82, drain: 0.0, n: 11),
-                "roc": PlayReturn(other: 0.45, drain: 0.02, n: 242),
+                "leftOrbit": PlayReturn(other: 0.51, drain: 0.0, n: 3163),
+                "moon": PlayReturn(other: 0.92, drain: 0.07, n: 1109),
+                "roc": PlayReturn(other: 0.45, drain: 0.03, n: 1863),
+                "rocket": PlayReturn(other: 0.36, drain: 0.0, n: 14822),
             ],
         ],
         "Grey Invasion": [

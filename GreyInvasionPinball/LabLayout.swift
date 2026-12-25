@@ -18,6 +18,69 @@ nonisolated struct LabLayout: Codable {
     /// `-shotlab-start layout`: print the layout and quit (tools/shotlab_run.sh <table> "" "" layout).
     static var isWanted: Bool { UserDefaults.standard.string(forKey: "shotlab-start") == "layout" }
 
+    /// `-shotlab-start walls`: write every fixed body's whole shape to ShotLab/walls-<layout code>.json and quit, for
+    /// tools/shotlab_leaks.py (it plans the wall-leak test's shots from the real walls).
+    static var wallsWanted: Bool { UserDefaults.standard.string(forKey: "shotlab-start") == "walls" }
+
+    struct Shape: Codable {
+        let category: UInt32, collision: UInt32
+        let kind: Int                 // SpriteKit's: 1 circle, 2 box, 3 polygon, 4 one line, 5 a chain of lines, 6 a loop
+        let radius: Double?           // circle
+        let points: [[Double]]        // in the scene; a circle's center, a box's four corners
+    }
+
+    private struct Walls: Codable {
+        let table: String, layout: String
+        let shapes: [Shape]
+    }
+
+    @MainActor static func saveWallsAndQuit(_ host: ShotLabHost, layout: LabLayout?) -> Never {
+        guard let scene = host as? SKScene, let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] else { exit(1) }
+        var shapes: [Shape] = []
+        func visit(_ node: SKNode) {
+            if let body = node.physicsBody, !body.pinned, !body.isDynamic || body.mass == 0 {
+                shapes += whole(body, on: node, in: scene)
+            }
+            node.children.forEach(visit)
+        }
+        visit(scene)
+        let code = layout?.hash ?? "none"
+        let url = URL(fileURLWithPath: home).appendingPathComponent("Documents/GreyInvasionPinball/ShotLab/walls-\(code).json")
+        do {
+            try JSONEncoder().encode(Walls(table: host.shotLabTableName, layout: code, shapes: shapes)).write(to: url)
+            print("SHOT LAB: walls saved to \(url.path)")
+        } catch { print("SHOT LAB: walls not saved: \(error)") }
+        fflush(stdout)
+        exit(0)
+    }
+
+    @MainActor private static func whole(_ body: SKPhysicsBody, on node: SKNode, in scene: SKScene) -> [Shape] {
+        guard let data = try? NSKeyedArchiver.archivedData(withRootObject: body, requiringSecureCoding: false),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let objects = plist["$objects"] as? [Any] else { return [] }
+        var kind = 0, radius: Double?, raw: [CGPoint] = []
+        for object in objects {
+            if let d = object as? [String: Any], let k = d["_shapeType"] as? NSNumber {
+                kind = k.intValue
+                if let r = d["_radius"] as? NSNumber { radius = r.doubleValue }
+            } else if let s = object as? String, s.hasPrefix("{") {
+                raw.append(NSCoder.cgPoint(for: s))
+            }
+        }
+        guard let offset = raw.popLast() else { return [] }           // the archive's last point is the body's own offset
+        var local = raw
+        if kind == 1 { local = [offset] }
+        if kind == 2, let size = raw.first {
+            let w = size.x / 2, h = size.y / 2
+            local = [(-w, -h), (w, -h), (w, h), (-w, h)].map { CGPoint(x: offset.x + $0.0, y: offset.y + $0.1) }
+        }
+        let points = local.map { p -> [Double] in
+            let q = node === scene ? p : node.convert(p, to: scene)
+            return [Double(q.x), Double(q.y)]
+        }
+        return [Shape(category: body.categoryBitMask, collision: body.collisionBitMask, kind: kind, radius: radius, points: points)]
+    }
+
     @MainActor static func measure(_ host: AnyObject) -> LabLayout? {
         guard let scene = host as? SKScene else { return nil }
         var lines: [String] = []

@@ -1037,3 +1037,28 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - **No Simulator needed:** `zsh tools/nat_mac/nat_mac.sh art` builds a Mac Catalyst app. `nat_mac -natPose chase,pond … -natOut dir` draws any state, `Nat -natSnap out.jpg -natScreen journal` draws a screen, `bots.sh 25` plays whole games at four skill levels.
 - **Checked on the Mac:** 100 whole robot games (25 at each of four skills): 0 stuck balls; seconds a ball 131, 111, 157, 217 from beginner to expert; 40 more games covering every companion and all research rewards: 0 stuck, 116 to 229 s a ball. Expert makes about 3 of 4 aimed shots in every lane. Super jackpots are rare (about 1 in 10 games or less), migrations 0.1 to 0.5 a game. Debug and Release build for iOS. Not run on a phone or in the Simulator.
 - **Check on the phone:** pause card and build tag; sound balance (nobody has listened to it yet); are Cave and Pond aimable (about 30 ms windows, the tightest of the five); do creatures feel fair to hit; frame rate in a Migration.
+
+## Play Lab · phase 4: is a table ready? One command (2026-12-25, committed on Aaron's OK, not pushed)
+
+- `tools/lab_ready.py <table>` runs every check and writes `ShotLab/ready-<table>-<time>.md` and `.html` (READY / NOT READY).
+  About 30–45 min with its 240 robot games; `--only timings,stuck,walls,windows,rules` takes about 2 min; `--play <report>`
+  uses games already played; `--accept` makes the run the reference in `tools/lab_accepted/ready/<table>.json`.
+- Fails on: stale robot timings, a new stuck spot, any ball off the table, clearly more balls through walls than the
+  reference, a shot gone, a failed rule check or fewer fully tested rules (`asserted: full` only), a watchdog incident
+  (a BALL RETURNED counts, as `offTable`), drains or time per ball outside the reference's band.
+- New wall-leak test, `tools/shotlab_leaks.py <table>`: 7,500–9,200 balls at every wall from both sides, 7 angles, half speed
+  up to the fastest ball games have had and the speed limit, about 1 min. Its report has a line to fire each leak again.
+  In the app: `-shotlab-start walls` and `leak` (LabLayout, ShotLab; DEBUG only). No gameplay change.
+- `tools/playlab_run.sh`: a launch that hangs is ended after 60 s and tried again (it cost 25 min and the rest of the run),
+  and `INTO=<report>` goes on with a seeded run that was cut off.
+- References set 25 December (60 games a skill, seed 20261225, build 3f2625a). Against them a second pass of the quick checks
+  gave READY for Lamplight, Monsoon, Cthulhu and Grey Invasion. Grey Invasion with `Gi.walls=0` fails, as it should.
+- **Grand Tour was NOT READY, fixed in T6 M11 r12:** 10 of 8,158 fast balls left through the top arch near
+  (381, 1258) and (352, 1262), from about 2,340 pt/s. It now has the check of Tables 02–04 (`TableWallKeeper`, in
+  `keepOnTable`, after `keepInsideSideWalls`; labs: `-override "Tour.walls=0"`): 0 of 8,158, also at the speed limit. Its
+  inlane timings were measured again (`lab_refresh.py grandtour --only inlane`: PlayLabWindows, PlayLabReturns).
+  READY after 240 new games: the check never had to act, all 60 beginner games are step for step the same, drains and time
+  per ball within the band. The better skills play differently because of the new timings only (they try the Moon from the
+  inlane far more, and make 75 % of it). That run is now Grand Tour's reference.
+- In the references, not failing: balls that get through an inner wall and stay in play (Grand Tour 92, Monsoon 37, Grey
+  Invasion 20, Cthulhu 5, Lamplight 3), and 5 fast balls stuck in Monsoon at (470, 526–592), beside the standup bank.

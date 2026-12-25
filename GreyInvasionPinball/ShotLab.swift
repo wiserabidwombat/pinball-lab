@@ -101,9 +101,13 @@ final class ShotLab {
         /// Dedicated post-pass sweep: cradle start on one lower flipper, flip late, raise the other lower flipper to
         /// catch it. Outcome is "pass" when settled in the receiving cradle.
         case pass
+        /// The wall-leak test: fast balls fired at every wall. `-shotlab-shots <file>` lists them ("x,y,vx,vy" a line,
+        /// planned from the table's own walls by tools/shotlab_leaks.py, which also reads the paths back).
+        /// Outcomes: flying (still going after 0.75 s, fine), drain, gone (a hole, or put back by the table), stuck.
+        case leak
         var delayRange: ClosedRange<Double> {
             switch self {
-            case .scatter: return 0...0
+            case .scatter, .leak: return 0...0
             case .cradle: return ShotLab.minDelay...ShotLab.maxDelay
             case .inlane, .hold: return 0.30...0.90   // release at the inlane top → the ball reaches the flipper ~0.4–0.6 s later
             case .drop: return 0.10...0.50            // release 160 pt up → on the flipper after ~0.25 s
@@ -149,6 +153,7 @@ final class ShotLab {
         var drop: [Double]?              // scatter: where the ball was dropped [x, y, vx, vy]
         var rest: [Double]?              // scatter: where it sat still [x, y] (stuck, or the first rest a flip freed)
         var flipFreed: Bool?             // scatter: it sat still until the flip test moved it
+        var trace: String?               // leak: the ball after every step, "x,y,1;…" (1 = floor walls stop it, 0 = up on a ramp)
     }
 
     struct Results: Codable {
@@ -207,7 +212,12 @@ final class ShotLab {
         case dropped(at: TimeInterval)
         case flipped(at: TimeInterval)
         case scattered(at: TimeInterval)
+        case fired(at: TimeInterval)
     }
+
+    /// Leak: how many steps each ball's path is written down for, and the speed under which it is then watched for a rest.
+    static let leakSteps = 90
+    static let leakSlow: CGFloat = 60
 
     /// Scatter: drops per pass (`-shotlab-drops N`, default 150), and its timings (table time).
     nonisolated static let launchDrops: Int = {
@@ -265,6 +275,9 @@ final class ShotLab {
     private var frames = 0
     private var startedAt: CFTimeInterval?          // real time (the lab clock runs slow at times)
     private var scatterDrops: [(point: CGPoint, velocity: CGVector)] = []   // scatter: one per plan entry
+    private var leakBall: SKNode?                    // leak: the ball that was fired
+    private var leakTrace: [String] = []
+    private var leakSlowAt: CGPoint?
     private var restSince: TimeInterval?
     private var restPoint: CGPoint = .zero
     private var flipTestAt: TimeInterval?
@@ -279,6 +292,7 @@ final class ShotLab {
         self.host = host
         layout = LabLayout.measure(host)
         if LabLayout.isWanted { LabLayout.printAndQuit(layout) }
+        if LabLayout.wallsWanted { LabLayout.saveWallsAndQuit(host, layout: layout) }
         let s = seed ?? LabRNG.launchSeed ?? UInt64.random(in: 1...UInt64.max)
         self.seed = s
         var rng = LabRNG(seed: s)
@@ -287,6 +301,17 @@ final class ShotLab {
         probes = host.shotLabProbes
         majorEvents = host.shotLabMajorEvents
         startKind = start
+        if start == .leak {
+            let file = UserDefaults.standard.string(forKey: "shotlab-shots") ?? ""
+            for line in ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: "\n") {
+                let p = line.split(separator: ",").compactMap { Double($0) }
+                guard p.count == 4 else { continue }
+                plan.append((0, 0, Self.passes[0]))
+                scatterDrops.append((CGPoint(x: p[0], y: p[1]), CGVector(dx: p[2], dy: p[3])))
+            }
+            self.rng = rng
+            return
+        }
         if start == .scatter {
             // Random drops over the whole 600 × 1300 world (every table's), any direction, 0–600 pt/s. A point inside a
             // wall or outside the table just drains or rests out of reach; the tool checks rests against the Play Lab's
@@ -345,7 +370,7 @@ final class ShotLab {
     var physicsSpeed: Double {
         guard index < plan.count else { return 1 }
         switch stage {
-        case .dropped, .flipped, .scattered: return plan[index].speed
+        case .dropped, .flipped, .scattered, .fired: return plan[index].speed
         default: return 1
         }
     }
@@ -358,6 +383,7 @@ final class ShotLab {
 
     /// A shot event from the scene (rightRamp, hangar, fighter, bumper…).
     func event(_ name: String, at now: TimeInterval) {
+        if case .fired = stage { current?.events.append(name); return }
         if case .scattered = stage {                     // scatter: what the ball hit last (the newest 12)
             current?.events.append(name)
             if let n = current?.events.count, n > 12 { current?.events.removeFirst(n - 12) }
@@ -391,6 +417,22 @@ final class ShotLab {
             current?.start = startKind.rawValue
             leftFlippers = false
             passSettledSince = nil
+            if startKind == .leak {
+                let d = scatterDrops[index]
+                for f in flippers.indices { host.shotLabSetFlipper(f, pressed: false) }
+                host.shotLabPlaceBall(at: d.point, velocity: d.velocity)
+                current?.flipper = "leak"
+                current?.drop = [d.point.x, d.point.y, d.velocity.dx, d.velocity.dy].map(Double.init)
+                leakBall = Self.ball(at: d.point, in: host as? SKScene)
+                leakTrace.removeAll(keepingCapacity: true)
+                leakSlowAt = nil
+                restSince = nil
+                flipTestAt = nil
+                flipTestReleased = false
+                stage = .fired(at: now)
+                noteStep(step.speed)
+                break
+            }
             if startKind == .scatter, index < scatterDrops.count {
                 let d = scatterDrops[index]
                 for f in flippers.indices { host.shotLabSetFlipper(f, pressed: false) }
@@ -515,8 +557,53 @@ final class ShotLab {
 
         case .scattered(let at):
             updateScatter(at: at, now: now)
+
+        case .fired(let at):
+            updateLeak(at: at, now: now)
         }
         return index < plan.count
+    }
+
+    /// The loose ball just put down at `point`, for the physics layer it is on (the host only tells where it is).
+    private static func ball(at point: CGPoint, in scene: SKScene?) -> SKNode? {
+        scene?.children.last { node in
+            guard let body = node.physicsBody, body.isDynamic, !body.pinned else { return false }
+            return hypot(node.position.x - point.x, node.position.y - point.y) < 0.5
+        }
+    }
+
+    /// Whether a table's hole is holding this ball (every table's ball has `heldIn`, each with its own scoop class).
+    private static func isHeld(_ ball: SKNode?) -> Bool {
+        guard let ball, let hole = Mirror(reflecting: ball).descendant("heldIn") else { return false }
+        return Mirror(reflecting: hole).children.first != nil
+    }
+
+    /// Leak: write the ball's path down for 0.75 s. One that is slow by then is watched as the stuck-ball finder does.
+    private func updateLeak(at: TimeInterval, now: TimeInterval) {
+        guard let ball = host.shotLabBall else { finishLeak("gone", now: now, at: at); return }
+        let p = ball.position
+        if leakTrace.count < Self.leakSteps {
+            let onFloor = (leakBall?.physicsBody?.collisionBitMask ?? 2) & 2 != 0
+            leakTrace.append(String(format: "%.1f,%.1f,%d", Double(p.x), Double(p.y), onFloor ? 1 : 0))
+            if p.y < Self.drainY { finishLeak("drain", now: now, at: at) }
+            return
+        }
+        if let slow = leakSlowAt {
+            if hypot(p.x - slow.x, p.y - slow.y) > 40 { finishLeak("flying", now: now, at: at) } else { updateScatter(at: at, now: now) }
+        } else if Self.isHeld(leakBall) {
+            finishLeak("held", now: now, at: at)               // in a hole, which lets it go in its own time
+        } else if hypot(ball.velocity.dx, ball.velocity.dy) < Self.leakSlow {
+            current?.trace = leakTrace.joined(separator: ";")
+            leakSlowAt = p
+        } else {
+            finishLeak("flying", now: now, at: at)
+        }
+    }
+
+    private func finishLeak(_ outcome: String, now: TimeInterval, at: TimeInterval) {
+        current?.trace = leakTrace.joined(separator: ";")
+        leakBall = nil
+        finishTrial(outcome, now: now, seconds: now - at)
     }
 
     /// Scatter: drain / gone / moving, or a rest → one flip of every flipper → stuck if it still hasn't moved.
@@ -641,7 +728,7 @@ final class ShotLab {
                               delayStep: Self.delayStep, passes: Self.passes,
                               majorEvents: majorEvents.sorted(), trials: trials, start: startKind.rawValue, seed: seed, layout: layout)
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = startKind == .leak ? [.sortedKeys] : [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(results) else { return "couldn't encode results" }
 
         var folder: URL

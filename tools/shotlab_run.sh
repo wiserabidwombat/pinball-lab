@@ -8,6 +8,7 @@
 #   SKIP_BUILD=1 tools/shotlab_run.sh lamplight           # reuse the last build
 #   tools/shotlab_run.sh cthulhu "" "" inlane             # plan 2 round 15: start from the inlane (or: drop); or START=inlane
 #   tools/shotlab_run.sh chomp "" "" layout               # only print the table's layout fingerprint (LAYOUT HASH …), a few seconds
+#   tools/shotlab_leaks.py chomp                          # the wall-leak test (it runs this script with START=walls, then leak)
 #   tools/shotlab_run.sh chomp "" "" scatter              # the stuck-ball finder: random drops all over (DROPS=150 per pass)
 #
 # Tables: lamplight, cthulhu, monsoon, greyinvasion. Scenarios (2nd argument): lamplight booksdown, catmantel,
@@ -71,6 +72,7 @@ ARGS=(-shotlab "$TABLE" -playlab-build "$BUILD_ID")   # the sweep names the comm
 [ -n "$START" ] && ARGS+=(-shotlab-start "$START")
 [ -n "${DROPS:-}" ] && ARGS+=(-shotlab-drops "$DROPS")
 [ -n "${PATHS:-}" ] && ARGS+=(-shotlab-paths "$PATHS") && echo "▶ Drops along: $PATHS"   # scatter: "x,y,vx,vy;…" instead of all over
+[ -n "${SHOTS:-}" ] && ARGS+=(-shotlab-shots "$SHOTS")   # leak: the file of shots (tools/shotlab_leaks.py writes it)
 # 2026-11-21: 120 Hz only by default; HZ=60 or HZ=both for the old 60 Hz pass.
 [ -n "${HZ:-}" ] && ARGS+=(-shotlab-hz "$HZ")
 # Plan 2 round 18: OVERRIDE="Mon.ragingPush=2000,Mon.calmBend=0.0009" — what-if tunables (GreyInvasionPinball/LabOverrides.swift).
@@ -121,6 +123,18 @@ if [ "$START" = "layout" ]; then
   exit 0
 fi
 
+if [ "$START" = "walls" ]; then
+  # Every fixed body's shape, to ShotLab/walls-<layout code>.json (tools/shotlab_leaks.py plans its shots from it).
+  for ATTEMPT in 1 2 3; do
+    LINE=$(xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" 2>&1 | grep "^SHOT LAB: walls saved to " || true)
+    [ -n "$LINE" ] && break
+    sleep 2
+  done
+  [ -n "$LINE" ] || { echo "The table wrote no walls"; exit 1; }
+  echo "$LINE"
+  exit 0
+fi
+
 LOG=$(mktemp)
 trap 'rm -f "$LOG"' EXIT
 AFTER=""
@@ -150,6 +164,7 @@ done
 if [ -n "$AFTER" ] && [ "$AFTER" != "$BEFORE" ]; then
   echo "▶ Results: $AFTER"
   case "$AFTER" in
+    *-leak-*) ;;                                                # tools/shotlab_leaks.py started this and reads it
     *-scatter-*) python3 tools/shotlab_stuck.py "$AFTER" ;;     # the stuck-ball finder: its own report + map
     *) python3 tools/shotlab_windows.py "$AFTER" ;;
   esac

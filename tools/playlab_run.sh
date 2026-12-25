@@ -9,6 +9,8 @@
 #   SKIP_BUILD=1 tools/playlab_run.sh lamplight     # reuse the last build
 #   tools/playlab_run.sh monsoon plunge [hz]        # plan 2 round 7a: the plunge sweep (33 powers × 2 balls per pass)
 #   BUILD_ONLY=1 tools/playlab_run.sh lamplight     # build (and write the build id), then stop — the sweep uses this
+#   INTO=/full/path/ShotLab/playlab-….json SEED=… HEADLESS=1 … tools/playlab_run.sh …   # go on with a seeded run that was
+#                                                   cut off (same settings, same build): the games it lacks are added to it
 #   DEVICE="iPhone 18 Pro Max · lab 2" tools/playlab_run.sh …   # another Simulator device (the sweep's --parallel clones)
 #
 # Tables: lamplight, greyinvasion, cthulhu, monsoon, grandtour (as they adopt PlayLabHost). Reports go to ShotLab/.
@@ -145,19 +147,34 @@ echo "▶ Stops if nothing is written for $IDLE_MIN min (hard cap $(( BUDGET / 6
 OUT="$DERIVED/launch-$TABLE-$DEV_KEY.out"
 : > "$OUT"; rm -f "$OUT.report"
 launch() { xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" "$@" | grep --line-buffered -E "LAB:|PLAY LAB" | tee -a "$OUT" || true; }
+# 2026-12-25: twice a launch came up paused and never began its game, and the run ended there 25 min later. A game says so
+# within seconds: after START_SEC without a word the app is ended, and the loop below tries that game again.
+START_SEC=${START_SEC:-60}
+launch_game() {
+  ( sleep "$START_SEC"; grep -q "LAB: game" "$OUT" || xcrun simctl terminate "$UDID" "$BUNDLE" ) >/dev/null 2>&1 &
+  local timer=$!
+  launch "$@"
+  kill "$timer" 2>/dev/null || true
+  wait "$timer" 2>/dev/null || true
+}
 # The report's path, from the app's own "LAB: saved …" line.
 saved() { sed -n 's/^.*LAB: saved \(.*\.json\).*$/\1/p' "$OUT" | tail -1; }
 one_by_one() {
   local n=1 of=1 into=()
+  if [ -n "${INTO:-}" ]; then
+    n=$(( $(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1]))['games']))" "$INTO") + 1 )); of=$n
+    into=(-playlab-into "$INTO")
+    echo "▶ Going on with $INTO from game $n"
+  fi
   while [ "$n" -le "$of" ]; do
     : > "$OUT"
-    launch -playlab-only "$n" ${into[@]+"${into[@]}"}
+    launch_game -playlab-only "$n" ${into[@]+"${into[@]}"}
     # Once in a few hundred launches the Simulator doesn't start the app at all: try that game again.
-    for _ in 1 2 3; do
+    for _ in 1 2 3 4 5 6; do
       grep -q "LAB: game" "$OUT" && break
       sleep 3
       echo "▶ Game $n didn't launch — again"
-      launch -playlab-only "$n" ${into[@]+"${into[@]}"}
+      launch_game -playlab-only "$n" ${into[@]+"${into[@]}"}
     done
     [ -n "$(saved)" ] || { echo "▶ Game $n left no record — stopping (finished games are in the report)"; break; }
     saved > "$OUT.report"

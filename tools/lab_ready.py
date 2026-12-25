@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Pinball Lab · is this table ready? One command, one page that says READY or NOT READY and why (macOS, Simulator).
+
+    tools/lab_ready.py monsoon                 # everything (about 30 min: 60 robot games a skill)
+    tools/lab_ready.py monsoon --accept        # … and make this run the table's reference
+    tools/lab_ready.py monsoon --only walls,stuck,windows,rules      # the quick part, about 3 min
+    tools/lab_ready.py monsoon --play ShotLab/playlab-monsoon-….json.gz     # robot games that were already played
+    tools/lab_ready.py --page ShotLab/ready-monsoon-….json          # write the page of a finished run again
+
+The checks, and when each one fails:
+  timings  the robots' shot timings were measured on another layout (tools/lab_refresh.py measures them again)
+  stuck    a ball stays stuck at a spot the reference doesn't have
+  walls    a ball leaves the table at a speed games reach: always. Balls that get through a wall and stay on: at a new spot, or
+           clearly more than in the reference
+  windows  a shot that the reference has can't be made from the cradle any more
+  rules    a Rules Lab script fails, or fewer rules are fully tested and passing than in the reference. Only rules whose
+           sheet says `asserted: full` count (docs/rules/<table>.md); the others are listed
+  play     60 games a skill, seeded: a watchdog incident, or drains a minute or time per ball outside the reference's band
+           (the 99 % interval of tools/playlab_brief.py). Other changes are named, and don't fail the table
+
+The reference is tools/lab_accepted/ready/<table>.json. Without one, only what is wrong on any table can fail.
+Environment: GAMES (60), SEED (20261225), DEVICE, DERIVED, SKIP_BUILD, as the runners take them.
+"""
+import argparse, collections, html, json, math, os, re, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import lab_health as H  # noqa: E402
+import lab_reports as LR  # noqa: E402
+import playlab_brief as B  # noqa: E402
+import rules_doc as RD  # noqa: E402
+
+LAB = os.path.join(ROOT, "ShotLab")
+REFERENCES = os.path.join(ROOT, "tools", "lab_accepted", "ready")
+STEPS = ("timings", "stuck", "walls", "windows", "rules", "play")
+TITLES = dict(timings="Robot shot timings", stuck="Stuck balls", walls="Walls", windows="Shots", rules="Rules", play="Robot games")
+SAME_SPOT = 30.0
+
+
+def sh(cmd, env):
+    print("  $ " + " ".join(cmd), flush=True)
+    p = subprocess.run(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if "Build failed" in p.stdout:
+        sys.exit(p.stdout[-2000:])
+    return p.stdout
+
+
+def reference(table):
+    path = os.path.join(REFERENCES, table + ".json")
+    return json.load(open(path)) if os.path.isfile(path) else None
+
+
+# ---------------------------------------------------------------- measuring
+
+def fully_tested(table, scripts):
+    """The rules whose sheet says every clause is asserted, and which of them pass in this run."""
+    path = os.path.join(RD.RULES_DIR, table + ".md")
+    if not os.path.isfile(path):
+        return None
+    full, passing, partly, failing = [], [], [], []
+    for r in RD.audit_file(path)["rules"]:
+        if r["asserted"] != "full":
+            partly.append(r["id"])
+            continue
+        full.append(r["id"])
+        ran = [scripts[s] for s in r["covers"] if s in scripts]
+        ok = len(ran) == len(r["covers"]) and ran and all(s["fail"] == 0 and s["pass"] > 0 for s in ran)
+        (passing if ok else failing).append(r["id"])
+    return dict(total=len(full) + len(partly), full=len(full), passing=len(passing), failing=failing, partly=partly)
+
+
+def measure(table, steps, env, play=None, ref=None):
+    out = dict(table=table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), errors={}, steps=[s for s in STEPS if s in steps])
+    t0 = time.time()
+    health = [k for s, k in (("timings", "layout"), ("stuck", "stuck"), ("windows", "windows"), ("rules", "rules")) if s in steps]
+    if health:
+        text = sh([sys.executable, "tools/lab_health.py", table, "--only", ",".join(health)], dict(env, SEED="12345"))
+        env["SKIP_BUILD"] = "1"
+        m = re.search(r"summary: (\S+)", text)
+        h = json.load(open(os.path.join(ROOT, m.group(1)))) if m else {}
+        out["name"] = h.get("table_name")
+        for step, key in (("timings", "layout"), ("stuck", "stuck"), ("windows", "windows"), ("rules", "rules")):
+            if step in steps:
+                if h.get(key):
+                    out[step] = h[key]
+                else:
+                    out["errors"][step] = h.get(key + "_error") or "the lab gave no result"
+        if out.get("rules"):
+            out["rules"]["sheet"] = fully_tested(table, out["rules"]["scripts"])
+    if "walls" in steps:
+        # The reference's top speed, so that both runs fire the same balls.
+        same = ["--fastest", f"{ref['walls']['fastest']:.1f}"] if ref and ref.get("walls") else []
+        text = sh([sys.executable, "tools/shotlab_leaks.py", table] + same, dict(env, SEED="12345"))
+        env["SKIP_BUILD"] = "1"
+        m = re.search(r"^LEAKS: (.+)$", text, re.M)
+        if m:
+            out["walls"] = json.load(open(m.group(1)))
+            out["walls"]["file"] = os.path.basename(m.group(1))
+            out["name"] = out.get("name") or out["walls"]["table"]
+            if out["walls"]["shots"] != out["walls"]["planned"]:
+                out["errors"]["walls"] = f"only {out['walls']['shots']} of {out['walls']['planned']} balls were fired"
+        else:
+            out["errors"]["walls"] = "the lab gave no result: " + (text.strip().splitlines() or ["nothing printed"])[-1][:200]
+    if "play" in steps:
+        games = int(env.get("GAMES", "60"))
+        if not play:
+            text = sh(["tools/playlab_run.sh", table, str(games), "120"],
+                      dict(env, HEADLESS="1", FAST="8", SEED=env.get("SEED", "20261225"), COMPRESS="1", HTML="0"))
+            m = re.findall(r"^▶ Report: (.+)$", text, re.M)
+            play = m[-1].strip() if m else None
+        if play:
+            d = LR.load(play)
+            s = B.slim(d)
+            brief = B.brief(d, play)
+            out["play"] = dict(summary=dict(s, report=os.path.basename(LR.stem(play)) + ".json"), games=games, file=os.path.basename(play),
+                               brief={k: brief[k] for k in ("intro", "changes", "notes", "moments", "moments_head", "hidden")},
+                               health=H.play_summary(d))
+            out["name"] = out.get("name") or d["table"]
+            out["build"] = B.build_name(s)
+        else:
+            out["errors"]["play"] = "no report"
+    out["minutes"] = round((time.time() - t0) / 60, 1)
+    out["build"] = out.get("build") or (out.get("walls") or {}).get("build")
+    return out
+
+
+# ---------------------------------------------------------------- judging: [(step, PASS | FAIL | NOTE, text)]
+
+def near(spot, spots):
+    return any(math.dist(spot[:2], s[:2]) < SAME_SPOT for s in spots)
+
+
+def where(spots, n=5):
+    return ", ".join(f"({round(x)}, {round(y)})" for x, y, *_ in spots[:n]) + (f" and {len(spots) - n} more" if len(spots) > n else "")
+
+
+def judge(now, ref):
+    out, ref = [], ref or {}
+
+    def add(step, ok, text):
+        out.append((step, "NOTE" if ok is None else "PASS" if ok else "FAIL", text))
+
+    for step, why in now["errors"].items():
+        add(step, False, f"Not measured: {why}")
+
+    if now.get("timings"):
+        t = now["timings"]
+        stale, unknown = H.stale_kinds(t), [k for k, m in t["kinds"].items() if not m]
+        aimed = [k for k in stale if k != "feeds"]            # `feeds` only says whether to cradle or flip an inlane ball
+        add("timings", not aimed, f"Measured on an older layout: {', '.join(aimed)}. Run `tools/lab_refresh.py {now['table']} --only {','.join(aimed)}`"
+            if aimed else f"Measured on the table as it is now ({t['hash']})")
+        if "feeds" in stale:
+            add("timings", None, f"The choice between cradling and flipping an inlane ball is from an older layout: `tools/lab_refresh.py {now['table']} --only feeds`")
+        if unknown:
+            add("timings", None, f"{', '.join(unknown)}: no layout on record")
+        if ref.get("timings") and ref["timings"]["hash"] != t["hash"]:
+            add("timings", None, f"The layout has changed since the reference ({ref['timings']['hash']} → {t['hash']})")
+
+    old_stuck = [s for s in (ref.get("stuck") or {}).get("spots", [])] + [g["at"] for g in (ref.get("walls") or {}).get("stuckSpots", [])]
+    if now.get("stuck"):
+        s = now["stuck"]
+        # A ball that came to rest right where it was dropped was most likely dropped inside a part.
+        spots = [p for p in s["spots"] if H.far_of(p) >= H.FAR]
+        new = [p for p in spots if not near(p, old_stuck)]
+        inside = [p for p in s["spots"] if H.far_of(p) < H.FAR and not near(p, old_stuck)]
+        if inside:
+            add("stuck", None, f"Stuck close to where it was dropped, so probably dropped inside a part: {where(inside)}")
+        if ref.get("stuck"):
+            add("stuck", not new, f"New stuck spots: {where(new)}" if new else f"{s['stuck']} of {s['drops']} dropped balls stuck, no new spot")
+        else:
+            add("stuck", None, f"{s['stuck']} of {s['drops']} dropped balls stuck" + (f" at {where(spots)}" if spots else ""))
+
+    if now.get("walls"):
+        w, wo = now["walls"], ref.get("walls")
+        add("walls", w["offTable"] == 0, f"{w['offTable']} of {w['shots']} fast balls left the table, at "
+            + where([g["at"] for g in w["leakSpots"] if g["off"] and g["inGameSpeed"]]) if w["offTable"]
+            else f"No ball left the table ({w['shots']} fired, up to {w['fastest']:.0f} pt/s, the fastest seen in games)")
+        inner = w["leaks"] - w["offTable"]
+        if wo:
+            was = wo["leaks"] - wo["offTable"]
+            limit = was + max(3, math.ceil(2.6 * math.sqrt(max(was, 1))))
+            old = [g["at"] for g in wo["leakSpots"]]
+            # One ball more or less at a wall is luck; three at a wall where none got through before isn't.
+            new = [g["at"] for g in w["leakSpots"] if g["inGameSpeed"] >= 3 and not near(g["at"], old)]
+            bad = inner > limit or new
+            add("walls", not bad, f"{inner} got through a wall but stayed on the table (reference {was}, limit {limit})" + (f", new at {where(new)}" if new else ""))
+        elif inner:
+            add("walls", None, f"{inner} got through a wall but stayed on the table: {where([g['at'] for g in w['leakSpots'] if g['inGameSpeed']])}")
+        if w["offAtLimit"]:
+            add("walls", None, f"{w['offAtLimit']} more left the table at the speed limit ({w['limit']:.0f} pt/s), which no game has reached")
+        new = [g["at"] for g in w["stuckSpots"] if not near(g["at"], old_stuck)]
+        if wo:
+            add("stuck", not new, f"Fast balls stuck at new spots: {where(new)}" if new else f"{w['stuck']} fast balls stuck, no new spot")
+        elif w["stuck"]:
+            add("stuck", None, f"{w['stuck']} fast balls stuck: {where([g['at'] for g in w['stuckSpots']])}")
+
+    if now.get("windows"):
+        shots = sum(len(v) for v in now["windows"]["shots"].values())
+        if ref.get("windows"):
+            found = H.compare(dict(windows=now["windows"]), dict(windows=ref["windows"]))
+            gone = [t for lv, t in found if lv == "FAIL"]
+            add("windows", not gone, "; ".join(gone) if gone else f"{shots} shots from a cradle, none gone")
+            for lv, t in found:
+                if lv in ("WARN", "NOTE") and not gone:
+                    add("windows", None, t[0].upper() + t[1:])
+        else:
+            add("windows", shots > 0, f"{shots} shots can be made from a cradle")
+
+    if now.get("rules"):
+        r = now["rules"]
+        ok = r["done"] and r["fail"] == 0
+        add("rules", ok, f"{r['pass']} checks passed, {r['fail']} failed" + ("" if r["done"] else ", and the run didn't finish")
+            + (": " + "; ".join(r["failures"][:3]) if r["failures"] else ""))
+        s = r.get("sheet")
+        if s:
+            was = ((ref.get("rules") or {}).get("sheet") or {}).get("passing")
+            add("rules", not s["failing"] and (was is None or s["passing"] >= was),
+                f"{s['passing']} of {s['total']} rules are fully tested and pass" + (f" (reference {was})" if was is not None and was != s["passing"] else "")
+                + (f". Failing or not run: {', '.join(s['failing'][:6])}" if s["failing"] else ""))
+            if s["partly"]:
+                add("rules", None, f"Not fully tested, so not counted: {', '.join(s['partly'][:10])}" + (" …" if len(s["partly"]) > 10 else ""))
+        else:
+            add("rules", None, "This table has no rulesheet")
+
+    if now.get("play"):
+        p = now["play"]
+        games = p["summary"]["games"]
+        n = collections.Counter(g["skill"] for g in games)
+        short = [f"{k} {n[k]}" for k in B.SKILLS if n[k] < 0.95 * p["games"]]
+        add("play", not short, f"Too few games: {', '.join(short)} of {p['games']}" if short else f"{len(games)} games, {p['games']} a skill")
+        inc = p["health"]["incidents"]
+        add("play", not inc, f"{len(inc)} watchdog incidents: " + ", ".join(f"{i['kind']} at ({i['x']}, {i['y']})" for i in inc[:5]) if inc
+            else "No ball stuck, lost or off the table")
+        if ref.get("play"):
+            found, _, usable, compared = B.changes(p["summary"], ref["play"]["summary"])
+            outside = [c for c in found if c["kind"] in ("drains", "ball")]
+            other = [c for c in found if c not in outside]
+            if not usable:
+                add("play", None, "Not compared with the reference: too few games in one of them")
+            else:
+                add("play", not outside, " ".join(B.sentences(outside)[0]) if outside else "Drains and time per ball are within the reference's band for every skill")
+                for line in B.sentences(other)[0]:
+                    add("play", None, line)
+        else:
+            for k in B.SKILLS:
+                s = p["health"]["skills"].get(k)
+                if s:
+                    add("play", None, f"{k.capitalize()}: {s['drains_per_min']:.2f} drains a minute ({s['lo']:.2f}–{s['hi']:.2f}), {s['seconds_per_ball']} s a ball")
+    return out
+
+
+# ---------------------------------------------------------------- the page
+
+def verdict(now, checks, ref):
+    fails = [c for c in checks if c[1] == "FAIL"]
+    if fails:
+        return "NOT READY"
+    if now.get("accepted"):
+        return "REFERENCE SET"
+    missing = [TITLES[s] for s in STEPS if s not in now["steps"]]
+    return "INCOMPLETE" if missing else "READY" if ref else "NO REFERENCE YET"
+
+
+def page(now, checks, ref, stem):
+    name, v = now.get("name") or now["table"], verdict(now, checks, ref)
+    by = collections.OrderedDict((s, [c for c in checks if c[0] == s]) for s in STEPS)
+    state = {s: "not run" if s not in now["steps"] and not c else "FAIL" if any(x[1] == "FAIL" for x in c) else "PASS" if any(x[1] == "PASS" for x in c) else "measured"
+             for s, c in by.items()}
+    fails = [c for c in checks if c[1] == "FAIL"]
+    lead = {"NOT READY": f"{len(fails)} thing{'s' if len(fails) != 1 else ''} to fix or accept.",
+            "READY": "Every check passed.", "REFERENCE SET": "Nothing is wrong, and later runs are compared with this one.", "INCOMPLETE": "Nothing failed, but not every check was run.",
+            "NO REFERENCE YET": "Nothing is wrong by itself, but there is no reference to compare with (--accept makes this run it)."}[v]
+    about = f"{now['date'][:10]} · build {now.get('build') or '?'} · reference " + ("this run" if now.get("accepted") else f"of {B.day(ref['date'])}" if ref else "none") + f" · took {now['minutes']:.0f} min"
+    brief = (now.get("play") or {}).get("brief")
+    md = [f"# {name}: {v}", "", lead, "", about, "", "| Check | Result | What was found |", "|---|---|---|"]
+    for s, c in by.items():
+        first = next((x for x in c if x[1] == "FAIL"), c[0] if c else None)
+        md.append(f"| {TITLES[s]} | {'**FAIL**' if state[s] == 'FAIL' else state[s]} | {first[2].replace('|', '/') if first else ''} |")
+    md.append("")
+    for s, c in by.items():
+        if c:
+            md += [f"## {TITLES[s]}", ""] + [f"- {'**FAIL** ' if x[1] == 'FAIL' else 'Note: ' if x[1] == 'NOTE' else ''}{x[2]}" for x in c] + [""]
+    if brief:
+        md += ["## Moments to watch", "", brief["moments_head"] or "None found.", ""] + [f"- {t}\n  `{c}`" for t, c in brief["moments"]]
+    open(stem + ".md", "w").write("\n".join(md).rstrip() + "\n")
+
+    e = html.escape
+    code = lambda t: re.sub(r"`([^`]+)`", r"<code>\1</code>", e(t))
+    color = {"READY": "#1b7f3b", "NOT READY": "#b3261e"}.get(v, "#8a5a00")
+    h = [f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(name)}: {v}</title><style>
+:root{{color-scheme:light dark;--bg:#fff;--fg:#1c1c1e;--soft:#6b6b70;--line:#e2e2e6;--bad:#b3261e;--ok:#1b7f3b}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#151517;--fg:#ececef;--soft:#a0a0a8;--line:#333338;--bad:#ff8a80;--ok:#7ddc97}}}}
+body{{font:16px/1.5 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:820px;margin:0 auto;padding:24px 16px 60px}}
+h1{{margin:0 0 4px}}h2{{margin:32px 0 6px;font-size:19px}}.v{{display:inline-block;background:{color};color:#fff;font-weight:700;padding:4px 14px;border-radius:6px;margin:6px 0}}
+.soft{{color:var(--soft);font-size:14px}}table{{border-collapse:collapse;width:100%;margin-top:18px}}td,th{{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-top:1px solid var(--line)}}
+.FAIL{{color:var(--bad);font-weight:700}}.PASS{{color:var(--ok);font-weight:600}}li{{margin:4px 0}}code{{font-size:13px;overflow-wrap:anywhere}}svg{{max-width:320px;height:auto;border-radius:8px}}
+</style><h1>{e(name)}</h1><div class="v">{v}</div><p>{e(lead)}</p><p class="soft">{e(about)}</p><table><tr><th>Check<th>Result<th>What was found</tr>"""]
+    for s, c in by.items():
+        first = next((x for x in c if x[1] == "FAIL"), c[0] if c else None)
+        h.append(f"<tr><td>{TITLES[s]}<td class='{state[s]}'>{state[s]}<td>{code(first[2]) if first else ''}</tr>")
+    h.append("</table>")
+    for s, c in by.items():
+        if not c:
+            continue
+        h.append(f"<h2>{TITLES[s]}</h2><ul>" + "".join(f"<li>{'<span class=FAIL>FAIL</span> ' if x[1] == 'FAIL' else ''}{code(x[2])}</li>" for x in c) + "</ul>")
+        picture = os.path.join(LAB, (now.get("walls") or {}).get("file", "").replace(".json", ".svg"))
+        if s == "walls" and os.path.isfile(picture) and now["walls"]["leakSpots"]:
+            h.append("<p class='soft'>Red: a ball got through at a speed games reach. Orange: only at the speed limit. Yellow: stuck.</p>" + open(picture).read())
+    if brief:
+        h.append(f"<h2>Moments to watch</h2><p class='soft'>{e(brief['moments_head'] or 'None found.')}</p><ul>"
+                 + "".join(f"<li>{e(t)}<br><code>{e(c)}</code></li>" for t, c in brief["moments"]) + "</ul>")
+    open(stem + ".html", "w").write("\n".join(h) + "</html>\n")
+    print("\n" + "\n".join(md[:14 + len(STEPS) - 6]) + "\n")
+    print(f"READY PAGE: {stem}.html")
+    return v
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("table", nargs="?")
+    ap.add_argument("--only", help="some of: " + ",".join(STEPS))
+    ap.add_argument("--play", metavar="REPORT", help="robot games already played, instead of new ones")
+    ap.add_argument("--accept", action="store_true", help="make this run the table's reference")
+    ap.add_argument("--page", metavar="READY.json", help="judge and write the page of a finished run again")
+    a = ap.parse_args()
+    if a.page:
+        now, stem = json.load(open(a.page)), os.path.splitext(a.page)[0]
+    elif a.table:
+        steps = [s for s in (a.only or ",".join(STEPS)).split(",") if s]
+        if set(steps) - set(STEPS):
+            ap.error("no such check: " + ", ".join(sorted(set(steps) - set(STEPS))))
+        now = measure(a.table, steps, dict(os.environ), a.play, reference(a.table))
+        stem = os.path.join(LAB, f"ready-{a.table}-{now['date']}")
+        json.dump(now, open(stem + ".json", "w"), separators=(",", ":"))
+    else:
+        ap.error("a table (greyinvasion, cthulhu, monsoon, lamplight, grandtour, …)")
+    path = os.path.join(REFERENCES, now["table"] + ".json")
+    ref = reference(now["table"])
+    if a.accept:
+        if now["errors"] or set(now["steps"]) != set(STEPS):
+            sys.exit("NOT accepted: a reference needs every check, " + (f"and these gave nothing: {', '.join(now['errors'])}" if now["errors"] else "this run left some out"))
+        now["accepted"] = True
+        keep = dict(now, play={k: now["play"][k] for k in ("summary", "games", "file", "health")})
+        os.makedirs(REFERENCES, exist_ok=True)
+        json.dump(keep, open(path, "w"), separators=(",", ":"))
+        print(f"Accepted: the reference of {now['table']} is now this run ({os.path.relpath(path, ROOT)})")
+    v = page(now, judge(now, ref), ref, stem)
+    sys.exit(0 if v in ("READY", "REFERENCE SET", "NO REFERENCE YET", "INCOMPLETE") else 1)
+
+
+if __name__ == "__main__":
+    main()

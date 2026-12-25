@@ -17,9 +17,9 @@ nonisolated enum PlayLabWindows {
             "pier": [("buoy", 0.204), ("centerRamp", 0.234), ("waveRamp", 0.266), ("chumBucket", 0.284), ("harpoonGate", 0.318), ("fishPhone", 0.357)],
         ],
         "Cthulhu Rising": [
-            "left": [("library", 0.298), ("lagoon", 0.347), ("cthulhu", 0.366), ("rightRamp", 0.446), ("sigil", 0.528)],
-            "right": [("library", 0.295), ("cthulhu", 0.412), ("orbit", 0.493)],
-            "upper": [("cthulhu", 0.299), ("lagoon", 0.346)],
+            "left": [("library", 0.295), ("lagoon", 0.345), ("cthulhu", 0.366), ("rightRamp", 0.444), ("sigil", 0.528)],
+            "right": [("library", 0.295), ("cthulhu", 0.412), ("orbit", 0.492)],
+            "upper": [("cthulhu", 0.299), ("lagoon", 0.344)],
         ],
         "Grand Tour": [
             "left": [("rocket", 0.332), ("ketK", 0.392), ("ketE", 0.444), ("saturn", 0.498), ("rightOrbit", 0.529)],
@@ -89,8 +89,8 @@ nonisolated enum PlayLabWindows {
             "right": [("chumBucket", 29.1, 39.3), ("fishPhone", 51, 61)],
         ],
         "Cthulhu Rising": [
-            "left": [("rightRamp", 33, 40), ("sigil", 65, 75)],
-            "right": [("orbit", 55, 65)],
+            "left": [("rightRamp", 30, 46.9), ("sigil", 63.6, 72.5)],
+            "right": [("orbit", 55, 63.5)],
         ],
         "Grand Tour": [
             "left": [("ketT", 36, 51), ("rocket", 80, 91)],
@@ -157,8 +157,8 @@ nonisolated enum PlayLabWindows {
     /// changes) and the day. tools/lab_health.py compares the layout with the table's own and says when to sweep again.
     static let measured: [String: [String: (layout: String, commit: String, date: String)]] = [
         "Cthulhu Rising": [
-            "cradle": ("49e6cd555c", "19a3117", "2026-12-06"),
-            "inlane": ("49e6cd555c", "19a3117", "2026-12-06"),
+            "cradle": ("0a0caa2c42", "2c70b87+", "2026-12-24"),
+            "inlane": ("0a0caa2c42", "2c70b87+", "2026-12-24"),
             "feeds": ("49e6cd555c", "14ce190+", "2026-12-24"),
         ],
         "Grand Tour": [

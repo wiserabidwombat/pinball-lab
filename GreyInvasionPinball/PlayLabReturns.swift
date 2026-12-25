@@ -38,13 +38,15 @@ nonisolated enum PlayLabReturns {
         ],
         "Cthulhu Rising": [
             "left": [
-                "library": PlayReturn(other: 0.01, drain: 0.0, n: 113),
-                "rightRamp": PlayReturn(other: 0.68, drain: 0.0, n: 235),
-                "sigil": PlayReturn(other: 0.52, drain: 0.02, n: 176),
+                "lagoon": PlayReturn(other: 0.01, drain: 0.0, n: 78),
+                "library": PlayReturn(other: 0.01, drain: 0.0, n: 2888),
+                "rightRamp": PlayReturn(other: 0.62, drain: 0.01, n: 5825),
+                "sigil": PlayReturn(other: 0.46, drain: 0.02, n: 4357),
             ],
             "right": [
-                "library": PlayReturn(other: 1.0, drain: 0.0, n: 40),
-                "orbit": PlayReturn(other: 0.9, drain: 0.0, n: 67),
+                "cthulhu": PlayReturn(other: 0.7, drain: 0.0, n: 10),
+                "library": PlayReturn(other: 0.97, drain: 0.0, n: 1715),
+                "orbit": PlayReturn(other: 0.91, drain: 0.0, n: 3000),
             ],
         ],
         "Grand Tour": [

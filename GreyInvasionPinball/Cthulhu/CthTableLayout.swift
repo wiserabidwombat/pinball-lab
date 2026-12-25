@@ -392,6 +392,28 @@ enum CthTableLayout {
         return [wall, end]
     }
 
+    // MARK: Solid blocks (T3 M11 v6)
+    // A fast ball moves more than its radius in one physics step, so it could go through a thin wall (or in between two
+    // targets) and stay behind it until the game was stuck. As on Monsoon (T4 M11 v9) and Grey Invasion (Lab v10), the closed
+    // pockets are solid behind the same outside lines. Each block is convex. The slingshots' insides are in CthSlingshot.swift.
+
+    /// The upper flipper's guide, down between its pivot and the wall (balls rested at (539, 809)).
+    static var upperFlipperPocket: [CGPoint] {
+        let wall = upperFlipperGuide[0], end = upperFlipperGuide[1]
+        return [CGPoint(x: 538, y: 792), CGPoint(x: laneWallX - 0.5, y: 792), CGPoint(x: laneWallX - 0.5, y: wall.y),
+                end, CGPoint(x: 534, y: 800)]
+    }
+    /// The Sigil bank's cap, down to the top target.
+    static let sigilBankTop = [CGPoint(x: 456, y: 603), CGPoint(x: 475.5, y: 603), CGPoint(x: 476, y: 621),
+                               CGPoint(x: 454, y: 613)]
+    /// The space behind the targets' faces stays open: a ball goes in over a target that is down and reaches the ones beside
+    /// it from there. Made solid, the robots' Sigil shot fell from 82% made to 11%. A ball that comes to rest in there
+    /// ((462, 517) and (466, 583) in two of 1,927 games) is put back in front of the bank instead.
+    static let sigilBankInside = CGRect(x: 454, y: 487, width: 22, height: 126)
+    static let sigilBankRestSeconds: TimeInterval = 1
+    static let sigilBankFrontX: CGFloat = 446
+    static let sigilBankPush: CGFloat = 150
+
     // MARK: Lamps (milestone 6 round 1). Arrows sit on each shot's line from the flipper that shoots it,
     // 56–90 pt in front of the shot (Grey Invasion's proven spots where the shot is the same).
     /// name → (position, angle in radians). Arrows are 24 x 18.

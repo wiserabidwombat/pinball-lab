@@ -95,6 +95,8 @@ final class CthTableScene: SKScene, RendererHostedScene {
     private var topGateFlap: SKNode?
     private var topGateClosedAngle: CGFloat = 0
     private var dropTargets: [CthDropTarget] = []
+    /// Balls lying still behind the Sigil targets, and since when (`freeSigilBank`).
+    private var sigilBankRests: [ObjectIdentifier: TimeInterval] = [:]
     private var pendingDrops: [CthDropTarget] = []
     private var bankResetAt: TimeInterval?
 
@@ -277,7 +279,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         replay.isHidden = true
         addChild(replay)
         drainReplay = replay
-        addWall(points: CthTableLayout.upperFlipperGuide, z: 0)
+        addBlock(CthTableLayout.upperFlipperPocket, insteadOf: CthTableLayout.upperFlipperGuide)
 
         addPlunger()
         addGate()
@@ -321,6 +323,27 @@ final class CthTableScene: SKScene, RendererHostedScene {
         art.zPosition = -19
         addChild(art)
         hasUpperArt = true
+    }
+
+    /// T3 M11 v6: a solid convex block, for a wall with a pocket behind it. `-override "Cth.blocks=0"` (labs) puts the thin wall
+    /// back, to compare. Draws nothing: the walls are in the table art.
+    private func addBlock(_ points: [CGPoint], insteadOf wall: [CGPoint]? = nil) {
+        guard LabOverrides.on("Cth.blocks") else {
+            if let wall { addWall(points: wall, z: 0) }
+            return
+        }
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        path.closeSubpath()
+        let body = SKPhysicsBody(polygonFrom: path)
+        body.isDynamic = false
+        body.friction = CthTableLayout.wallFriction
+        body.restitution = CthTableLayout.wallRestitution
+        body.categoryBitMask = CthPhysicsCategory.wall
+        body.collisionBitMask = CthPhysicsCategory.ball
+        let node = SKNode()
+        node.physicsBody = body
+        addChild(node)
     }
 
     private func addWall(points: [CGPoint],
@@ -937,7 +960,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
             dropTargets.append(target)
         }
         addWall(points: CthTableLayout.sigilBankBackWall, z: 0)
-        addWall(points: CthTableLayout.sigilBankCap, z: 0)
+        addBlock(CthTableLayout.sigilBankTop, insteadOf: CthTableLayout.sigilBankCap)
 
         // The spinner across the orbit lane (milestone 4 round 1)
         let spin = CthSpinner(from: CthTableLayout.spinnerLine.a, to: CthTableLayout.spinnerLine.b)
@@ -1378,7 +1401,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T3 M11 v5")
+        let label = SKLabelNode(text: "T3 M11 v6")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1430,7 +1453,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         case .rampUp: layer = "ramp up"
         case .rampDown: layer = "wire"
         }
-        var text = "\(fps)T3 M11 v5 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
+        var text = "\(fps)T3 M11 v6 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -1960,7 +1983,29 @@ final class CthTableScene: SKScene, RendererHostedScene {
         }
     }
 
+    /// T3 M11 v6: a ball lying still behind the Sigil targets for a second goes back in front of them, rolling away.
+    private func freeSigilBank() {
+        guard LabOverrides.on("Cth.bankPush") else { return }
+        var resting: [ObjectIdentifier: TimeInterval] = [:]
+        for ball in balls {
+            guard ball.isOnFloor, ball.heldIn == nil, let body = ball.physicsBody, hypot(body.velocity.dx, body.velocity.dy) < 20,
+                  CthTableLayout.sigilBankInside.contains(ball.position) else { continue }
+            let since = sigilBankRests[ObjectIdentifier(ball)] ?? gameTime
+            if gameTime - since < CthTableLayout.sigilBankRestSeconds {
+                resting[ObjectIdentifier(ball)] = since
+                continue
+            }
+            #if DEBUG
+            print("CTH Sigil bank: ball freed from (\(Int(ball.position.x)), \(Int(ball.position.y))) at \(String(format: "%.1f", gameTime))")
+            #endif
+            ball.position.x = CthTableLayout.sigilBankFrontX
+            body.velocity = CGVector(dx: -CthTableLayout.sigilBankPush, dy: 0)
+        }
+        sigilBankRests = resting
+    }
+
     override func didSimulatePhysics() {
+        freeSigilBank()
         for ball in balls {
             updateRampLayer(ball)
             guard let body = ball.physicsBody else { continue }

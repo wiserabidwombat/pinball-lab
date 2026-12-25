@@ -1015,3 +1015,14 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - An alley only counts for a ball that came up the table within 1.3 s. Before that, balls bobbing out of the bumpers gave free clues.
 - Hard shots at the back of the telephone cross its wall in one step; `keepOut` puts them back (0.6 to 3 times a game).
 - **Check on the phone:** pause card shows the tag, frame rate and GPU time. Does the ball look right in front of the ramps and in the dark? Are the footprints and lit windows easy to read? Is the visitor fair? Sound balance of the six music layers.
+
+## Play Lab · fix: balls stay on Grey Invasion, Cthulhu and Monsoon (2026-12-25, committed on Aaron's OK, not pushed)
+
+Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. Follows the analysis in "why balls leave Grey Invasion, Cthulhu and Monsoon".
+- **`TableWallKeeper.swift` (new, shared):** after every physics step, a floor ball whose centre crossed the outer wall or the right apron goes back in front of it and bounces (wall restitution).
+- **Ramps** (`leftChannel` in `Ramp`, `CthRamp`, `MonRamp`; `dropOffRamp` in the scenes): a ramp ball that is over the rail AND past a wall goes back inside, on the floor. The wall condition matters: the entry switch is wider than the mouth, so balls rolling past the side of a mouth count as on the ramp for a moment. A first version without it caught those about twice a minute and changed ordinary games.
+- **Last resort** (`rescueOffTable`): a ball outside for 0.5 s comes back on the plunger (or from the hole in multiball), banner BALL RETURNED, lab incident `offTable`. It never fired in the runs below.
+- On Grey Invasion a ball that jumps the right ramp's rail into the plunger lane now stays in play (it used to be a free relaunch).
+- Off switches for the labs: `-override "Gi.walls=0"`, `"Cth.walls=0"`, `"Mon.walls=0"`. Debug prints: `LAB: GI|CTH|MON walls: …`.
+- **Measured** (60 advanced + 60 expert, 120 Hz, same seeds as the last runs before the fix): 358 games, 0 escapes. The 9 escapes in the earlier runs all stay on the table. Games without a catch are identical step for step: Grey Invasion 109 of 116, Cthulhu 114 of 120, Monsoon 117 of 120. Drains/min 1.21 → 1.22, 1.79 → 1.78, 1.12 → 1.13. Reports: GI p8067 vs p75776, Cthulhu p8068 vs p61615, Monsoon p8066 vs p78226. (GI stopped at game 118: a launch that sat paused before the game, as in the run before.)
+- Rules Lab: 250, 352 and 284 checks, 0 failed. Health check: no new stuck spots; the layout fingerprints did not change. Older than this fix (the same with it off): Monsoon's standup from the upper flipper no longer shows in the sweep, Cthulhu's upper-flipper lane window is 11 → 6 flips, and Cthulhu's `feeds` timings are stale since v6 (`tools/lab_refresh.py cthulhu --only feeds`).

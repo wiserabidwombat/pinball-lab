@@ -54,6 +54,10 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     private var balls: [CthBall] = []
     private var servedBall: CthBall?
+    private lazy var wallKeeper = TableWallKeeper(outerWall: CthTableLayout.outerWall, rightApron: CthTableLayout.rightApron,
+                                                  laneFloorY: CthTableLayout.laneFloorY, drainY: CthTableLayout.drainEdgeY,
+                                                  ballRadius: CthTableLayout.ballRadius, restitution: CthTableLayout.railRestitution)
+    private var offTable: [ObjectIdentifier: TimeInterval] = [:]     // since when each ball has been off the table
     private var slingshots: [CthSlingshot] = []
     private var leftFlipper: CthFlipper!
     private var rightFlipper: CthFlipper!
@@ -1189,8 +1193,11 @@ final class CthTableScene: SKScene, RendererHostedScene {
             }
         }
 
-        // Safety net: a ramp ball nowhere near the channel goes back to the floor.
-        if ball.layer != .floor,
+        // Safety net: a ramp ball that came over the rail and past the outer wall goes back inside, on the floor. One that is
+        // nowhere near the channel goes to the floor where it is, as before.
+        if ball.layer != .floor, LabOverrides.on("Cth.walls"),
+           let spot = ramp.leftChannel(p, ballRadius: CthTableLayout.ballRadius), dropOffRamp(ball, from: spot) {
+        } else if ball.layer != .floor,
            ramp.distanceToCenterline(p) > ramp.maxHalfWidth + CthTableLayout.ballRadius + 12 {
             ball.setLayer(.floor)
         }
@@ -1401,7 +1408,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T3 M11 v6")
+        let label = SKLabelNode(text: "T3 M11 v7")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -1453,7 +1460,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         case .rampUp: layer = "ramp up"
         case .rampDown: layer = "wire"
         }
-        var text = "\(fps)T3 M11 v6 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
+        var text = "\(fps)T3 M11 v7 \(effectiveCameraMode.tag) · \(layer) · \(speed)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -1911,6 +1918,7 @@ final class CthTableScene: SKScene, RendererHostedScene {
         wasOnPlunger = onPlunger
 
         // Drain: remove every ball off the bottom; a ball is lost only when none are left.
+        rescueOffTable(now)
         let drained = balls.filter { $0.position.y < -CthTableLayout.ballRadius * 3 }
         if !drained.isEmpty {
             let rightOutlane = drained.contains { $0.inRightOutlane }
@@ -2004,9 +2012,72 @@ final class CthTableScene: SKScene, RendererHostedScene {
         sigilBankRests = resting
     }
 
+    // MARK: - Keeping the ball on the table (T3 M11 v7)
+
+    /// A fast ball that stepped through a wall goes back in front of it and bounces. Before updateRampLayer, which
+    /// overwrites `previousPosition`. `-override "Cth.walls=0"` turns this, the ramps' new check and the rescue off (labs).
+    private func keepOnTable(_ ball: CthBall) {
+        guard ball.isOnFloor, ball.heldIn == nil, let body = ball.physicsBody, LabOverrides.on("Cth.walls"),
+              let kept = wallKeeper.kept(from: ball.previousPosition, to: ball.position, velocity: body.velocity) else { return }
+        #if DEBUG
+        print("LAB: CTH walls: kept a ball at (\(Int(kept.position.x)), \(Int(kept.position.y))) at \(String(format: "%.1f", gameTime))")
+        #endif
+        ball.position = kept.position
+        body.velocity = kept.velocity
+    }
+
+    /// Puts a ball that left its ramp past the outer wall back inside, on the floor. False if no wall is in between: a ball
+    /// that rolls by the mouth counts as on the ramp for a moment too, and is left alone.
+    private func dropOffRamp(_ ball: CthBall, from spot: CGPoint) -> Bool {
+        guard let body = ball.physicsBody,
+              let kept = wallKeeper.kept(from: spot, to: ball.position, velocity: body.velocity) else { return false }
+        #if DEBUG
+        print("LAB: CTH walls: off the ramp at (\(Int(ball.position.x)), \(Int(ball.position.y))) at \(String(format: "%.1f", gameTime))")
+        #endif
+        ball.setLayer(.floor)
+        ball.position = kept.position
+        ball.previousPosition = kept.position
+        body.velocity = kept.velocity
+        return true
+    }
+
+    /// The last resort: a ball off the table for half a second (or that fell past the drain out there) isn't lost. It comes
+    /// back on the plunger, or out of the hole during multiball. A tilted ball drains as usual.
+    private func rescueOffTable(_ now: TimeInterval) {
+        guard !nudge.tilted, LabOverrides.on("Cth.walls") else { offTable.removeAll(); return }
+        var out: [ObjectIdentifier: TimeInterval] = [:]
+        for ball in balls where ball.heldIn == nil {
+            let id = ObjectIdentifier(ball), p = ball.position
+            guard wallKeeper.isOutside(p) || (offTable[id] != nil && p.y < CthTableLayout.drainEdgeY) else { continue }
+            let since = offTable[id] ?? now
+            guard now - since >= 0.5 || p.y < -CthTableLayout.ballRadius * 3 || !p.y.isFinite else {
+                out[id] = since
+                continue
+            }
+            #if DEBUG
+            if let lab = playLab {
+                lab.incident(PlayIncident(kind: "offTable", x: p.x.isFinite ? Double(p.x).rounded() : -1,
+                                          y: p.y.isFinite ? Double(p.y).rounded() : -1, upper: !ball.isOnFloor,
+                                          time: lab.elapsed(now: now).rounded()))
+            }
+            #endif
+            removeBall(ball)
+            if multiballOn {
+                if pendingReleases == 0 { nextReleaseAt = now + 0.5 }
+                pendingReleases += 1
+            } else {
+                game.ballSaved()
+                nextBallAt = now + 0.5
+            }
+            showBanner("BALL RETURNED"); sfx(.ballSave)
+        }
+        offTable = out
+    }
+
     override func didSimulatePhysics() {
         freeSigilBank()
         for ball in balls {
+            keepOnTable(ball)
             updateRampLayer(ball)
             guard let body = ball.physicsBody else { continue }
             // T3 M11 v2: the flip assist (as on Lamplight, Monsoon and Grey Invasion), so a flip gives a floor ball its

@@ -242,6 +242,27 @@ final class MonRamp: SKNode {
         fatalError("init(coder:) is not supported")
     }
 
+    /// The spot on the centerline nearest to a ball that is out of the channel (its whole width past the rail, at the
+    /// channel's width there), else nil.
+    func leftChannel(_ q: CGPoint, ballRadius: CGFloat) -> CGPoint? {
+        var best = CGFloat.greatestFiniteMagnitude, spot = q, s: CGFloat = 0
+        let pts = path.points
+        for i in 1..<pts.count {
+            let a = pts[i - 1], b = pts[i]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let t = max(0, min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / max(dx * dx + dy * dy, 0.001)))
+            let c = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
+            let d = hypot(q.x - c.x, q.y - c.y)
+            if d < best {
+                best = d
+                spot = c
+                s = path.distances[i - 1] + t * (path.distances[i] - path.distances[i - 1])
+            }
+        }
+        let width = mouthHalfWidth + (halfWidth - mouthHalfWidth) * min(s / flareLength, 1)
+        return best > width + ballRadius + 3 ? spot : nil
+    }
+
     /// How far a point is from the centerline (used to catch a ball that somehow left the channel).
     func distanceToCenterline(_ q: CGPoint) -> CGFloat {
         var best = CGFloat.greatestFiniteMagnitude

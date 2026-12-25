@@ -861,6 +861,7 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 ## Table 13 (Kaiju Protocol: Claude Cut)
 - 2026-12-11: M2 v1 (Blender-rendered lower table, harbour-city floor, chrome ball) committed as 6eb097b, not pushed. Details: docs/TABLE13-KAIJU-CLAUDE-CUT.md.
 - 2026-12-12: M2 v2 (Blender flippers + plunger with a compressing spring, normal maps for all) Aaron OK'd it 2026-12-24 ("Kaiju looks good"), committed, not pushed; the realism path (effects 1–9, one per round) is in the Table 13 doc.
+- 2026-12-25: M2 v3 written, uncommitted, waiting on Aaron's ⌘R: Window Seat's ray-traced ball as a Kc SKShader (reflects the real table under it, the bake's soft boxes, Fresnel), live-light rim tint, a clear-coat reflection, and an SKLightNode rig (sling kicks amber, launch cyan) on the normal-mapped flippers and plunger. New KaijuCut/KcLighting.swift. Next: glowing inserts → flashers → lighting moods → M3 layout drawing for approval before code.
 
 ## Table 09 Quest & Flipper · T9 M4 v1: How to Play (2026-12-11, uncommitted, waiting on Aaron's ⌘R)
 - New QuestFlipper/QfHowToPlay.swift (Grand Tour's screen with the forest's map and rules): numbered map (qf_howto_map.jpg, 12 spots), The Treant (bark, trunk + roots, Forest Gate), The Lantern Witch, More Monsters (wisps/glade, ghosts), Searching the Forest (scoops, Graveyard), Your HP. Every number from QfTableLayout / QfRunState / QfGameState / QfTableScene.

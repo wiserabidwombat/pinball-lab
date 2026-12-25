@@ -31,6 +31,12 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private var fpsWorstShown = 0
     private var fpsLow = 0
     private var lastStep: CGFloat = 0
+    /// T13 M2 v3: the live lights (the slings' kick, the launch) on the normal-mapped parts and the ball's rim.
+    private var lightRig: KcLightRig?
+    #if DEBUG
+    private static let autoLaunch = ProcessInfo.processInfo.arguments.contains("-kcAutoLaunch")
+    private var autoLaunchAt: TimeInterval?
+    #endif
 
     private var balls: [KcBall] = []
     private var slingshots: [KcSlingshot] = []
@@ -90,7 +96,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M2 v2"
+    static let buildTagText = "T13 M2 v3"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -111,6 +117,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         physicsWorld.contactDelegate = self
         cameraRig.install(in: self)
         buildTable()
+        lightRig = KcLightRig(in: self)
         addBuildTag()
         refreshCamera()
     }
@@ -271,12 +278,20 @@ final class KcTableScene: SKScene, RendererHostedScene {
               let housing = L.artSprite("kc_plunger_housing", box: L.plungerHousingArtBox),
               let spring = L.artSprite("kc_plunger_spring_0", box: L.plungerSpringArtBox) else { return }
         node.fillColor = .clear
+        // T13 M2 v3: the live lights (KcLightRig) reach every plunger part through its normal map.
+        for (sprite, name) in [(tip, "kc_plunger_tip"), (rod, "kc_plunger_rod"), (housing, "kc_plunger_housing"),
+                               (spring, "kc_plunger_spring_0")] {
+            KcLightRig.light(sprite, normal: name + "_n")
+        }
         rod.zPosition = 0.1
         tip.zPosition = 0.3
         node.addChild(rod)
         node.addChild(tip)
         plungerSpringFrames = (0..<L.plungerSpringFrames).map { SKTexture(imageNamed: "kc_plunger_spring_\($0)") }
-        SKTexture.preload(plungerSpringFrames) { }
+        if spring.normalTexture != nil {
+            plungerSpringNormals = (0..<L.plungerSpringFrames).map { SKTexture(imageNamed: "kc_plunger_spring_\($0)_n") }
+        }
+        SKTexture.preload(plungerSpringFrames + plungerSpringNormals) { }
         for (sprite, z) in [(spring, CGFloat(0.2)), (housing, CGFloat(0.4))] {
             sprite.position = L.plungerRestPosition
             sprite.zPosition = z
@@ -287,6 +302,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
 
     private var plungerSpring: SKSpriteNode?
     private var plungerSpringFrames: [SKTexture] = []
+    private var plungerSpringNormals: [SKTexture] = []
     private var plungerSpringFrame = 0
 
     /// The spring frame nearest the plunger's pull (from where the block is, so the release's snap-back shows too).
@@ -298,6 +314,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         guard frame != plungerSpringFrame else { return }
         plungerSpringFrame = frame
         spring.texture = plungerSpringFrames[frame]
+        if frame < plungerSpringNormals.count { spring.normalTexture = plungerSpringNormals[frame] }
     }
 
     /// The one-way flap at the top of the shooter lane: solid only for a ball above it (KcBall.launchGateSolid).
@@ -439,6 +456,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
                 + pow(power, KcTableLayout.plungePowerExponent) * (KcTableLayout.maxLaunchSpeed - KcTableLayout.minLaunchSpeed)
             body.velocity = CGVector(dx: 0, dy: speed)
             sfx(.launch)
+            lightRig?.flash(.launch, strength: Float(0.5 + 0.5 * power))
         }
         plunger.run(.move(to: KcTableLayout.plungerRestPosition, duration: 0.04))
         plungerPull = 0
@@ -640,6 +658,14 @@ final class KcTableScene: SKScene, RendererHostedScene {
         governInlanes()
         let onPlunger = isBallOnPlunger
         if game.ballOnPlunger != onPlunger { game.ballOnPlunger = onPlunger }
+        #if DEBUG
+        // T13 M2 v3: -kcAutoLaunch plunges each ball 1.5 s after it lands on the plunger (Simulator look checks).
+        if Self.autoLaunch {
+            if !onPlunger { autoLaunchAt = nil }
+            else if let due = autoLaunchAt { if now >= due { autoLaunchAt = nil; plungerPull = KcTableLayout.plungerMaxPull * .random(in: 0.6...1); releasePlunger() } }
+            else { autoLaunchAt = now + 1.5 }
+        }
+        #endif
 
         if let due = bannerClearAt, now >= due {
             bannerClearAt = nil
@@ -725,6 +751,13 @@ final class KcTableScene: SKScene, RendererHostedScene {
         guard isBuilt, !isPaused else { return }
         cameraRig.update(viewSize: size, ball: focusBall, mode: effectiveCameraMode, dt: lastStep)
         updatePlungerSpring()
+        if let lightRig {
+            lightRig.step(dt: lastStep)
+            for ball in balls {
+                let rim = lightRig.rim(at: ball.position)
+                ball.setGlow(rim.color, from: rim.from)
+            }
+        }
         placeBuildTag()
     }
 
@@ -749,6 +782,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
             if let sling = node.parent as? KcSlingshot, sling.hit(ball: ballBody, at: gameTime) {
                 game.add(KcPoints.slingshot)
                 slingHits += 1
+                lightRig?.flash(ballNode.position.x < KcLayout.centerX ? .slingLeft : .slingRight)
                 hitHaptic.impactOccurred(intensity: 0.6)
                 Effects.burst(in: self, at: ballNode.position, color: Self.wallColor, count: 8,
                               speed: 160, lifetime: 0.25, size: 0.22)

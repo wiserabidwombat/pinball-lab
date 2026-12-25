@@ -64,6 +64,8 @@ struct KcTableView: View {
             if ProcessInfo.processInfo.arguments.contains("-kcAutoPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if screen == .menu { startGame() } }
             }
+            // T13 M2 v3: -kcLightTest keeps every live light pulsing (the look, and the worst-case frame cost).
+            KcLighting.test = ProcessInfo.processInfo.arguments.contains("-kcLightTest")
             #endif
         }
         .onDisappear { LabGamepad.shared.release("kaijuCut") }

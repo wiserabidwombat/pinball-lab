@@ -7,6 +7,7 @@ import SpriteKit
 import UIKit
 import CoreGraphics
 import Foundation
+import simd
 
 /// Which level a ball is on: the floor, up or down a ramp, or a scripted ride (the scene moves it along a path;
 /// nothing collides with it).
@@ -18,6 +19,8 @@ final class KcBall: SKNode {
     /// The shaded steel ball (Grey Invasion's ball.png), counter-rotated every frame so the highlight stays top-left.
     let visual: SKSpriteNode
     private let shadow: SKSpriteNode
+    /// T13 M2 v3: the ball's faint reflection in the playfield's clear coat (KcBallShader, mirrored), just below it.
+    private let reflection: SKSpriteNode?
     private let shadowOffset = CGVector(dx: 4, dy: -4)
     /// In the oblique view the ball's centre (9 pt above the floor) draws this far up the table.
     private static let lift = KcTableLayout.ballRadius * KcTableLayout.oblique
@@ -85,6 +88,22 @@ final class KcBall: SKNode {
         shadow = SKSpriteNode(imageNamed: "ballshadow")
         shadow.size = CGSize(width: r * 2.7 * KcBall.lookScale, height: r * 2.7 * KcBall.lookScale)
         shadow.zPosition = -5
+        // T13 M2 v3: the ray-traced chrome (KcBallShader; Window Seat's method on SpriteKit), and its clear-coat copy.
+        if let shader = KcBallShader.shared {
+            visual.shader = shader
+            let mirror = SKSpriteNode(texture: visual.texture)
+            mirror.size = visual.size
+            mirror.shader = shader
+            mirror.zPosition = -4
+            mirror.setValue(SKAttributeValue(vectorFloat4: vector_float4(0, 0, 0, 1)), forAttribute: "a_ball")
+            mirror.setValue(SKAttributeValue(vectorFloat4: .zero), forAttribute: "a_glow")
+            mirror.setValue(SKAttributeValue(vectorFloat4: .zero), forAttribute: "a_glowDir")
+            visual.setValue(SKAttributeValue(vectorFloat4: .zero), forAttribute: "a_glow")
+            visual.setValue(SKAttributeValue(vectorFloat4: .zero), forAttribute: "a_glowDir")
+            reflection = mirror
+        } else {
+            reflection = nil
+        }
         previousPosition = point
         super.init()
         position = point
@@ -92,6 +111,7 @@ final class KcBall: SKNode {
         zPosition = 10
 
         addChild(shadow)
+        if let reflection { addChild(reflection) }
         addChild(trail)
         addChild(visual)
 
@@ -129,12 +149,33 @@ final class KcBall: SKNode {
         let so = CGVector(dx: shadowOffset.dx, dy: shadowOffset.dy + drawnHeight * KcTableLayout.oblique)
         shadow.position = CGPoint(x: so.dx * cos(a) - so.dy * sin(a),
                                   y: so.dx * sin(a) + so.dy * cos(a))
+        if let reflection {
+            // Where it is and how high (the shader reads the table under it), and the mirror image r·K below the contact.
+            let p = position
+            let here = vector_float4(Float(p.x), Float(p.y), Float(drawnHeight), 0)
+            visual.setValue(SKAttributeValue(vectorFloat4: here), forAttribute: "a_ball")
+            reflection.setValue(SKAttributeValue(vectorFloat4: vector_float4(here.x, here.y, 0, 1)), forAttribute: "a_ball")
+            reflection.zRotation = a
+            reflection.position = CGPoint(x: Self.lift * sin(a), y: -Self.lift * cos(a))
+            // Off the floor there's no clear coat under it, and the shooter lane is a bare plate (the plunger tip sits there).
+            reflection.alpha = p.x > KcLayout.laneWallX ? 0 : max(0, 1 - drawnHeight / 6)
+            reflection.isHidden = reflection.alpha <= 0
+        }
         if trail.targetNode == nil { trail.targetNode = scene }
         trail.position = visual.position
         let v = physicsBody?.velocity ?? .zero
         let rate = hypot(v.dx, v.dy) > Self.trailMinSpeed ? Self.trailRate : 0
         if trail.particleBirthRate != rate { trail.particleBirthRate = rate }
     }
+
+    /// T13 M2 v3: what the live lights add to the rim (KcLightRig.rim), once a frame.
+    func setGlow(_ color: SIMD3<Float>, from dir: SIMD2<Float>) {
+        guard reflection != nil, color != lastGlow || dir != lastGlowDir else { return }
+        lastGlow = color; lastGlowDir = dir
+        visual.setValue(SKAttributeValue(vectorFloat4: vector_float4(color.x, color.y, color.z, 0)), forAttribute: "a_glow")
+        visual.setValue(SKAttributeValue(vectorFloat4: vector_float4(dir.x, dir.y, 0, 0)), forAttribute: "a_glowDir")
+    }
+    private var lastGlow = SIMD3<Float>(repeating: 0), lastGlowDir = SIMD2<Float>(repeating: 0)
 
     func setLaunchGateSolid(_ solid: Bool) {
         guard solid != launchGateSolid else { return }

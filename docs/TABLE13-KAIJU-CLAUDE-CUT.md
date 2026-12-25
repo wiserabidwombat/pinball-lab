@@ -98,14 +98,14 @@ whole table every frame; share one SKShader per effect and vary it per node with
 ### The realism path, round by round (added at M2 v2; one effect per round, each with a frame-rate low read on the phone)
 Aaron (2026-12-12): "the most realistic table with the most advanced graphics we've done yet."
 1. M2 v1 ✓ lower table bake + chrome ball. M2 v2 ✓ rendered flippers + plunger (with normal maps).
-2. M2 v3: **chrome ball rim light** (effect 1): one shared SKShader, Fresnel rim tinted by the nearest light (SKAttribute).
-3. M2 v4: **the ball's reflection in the clear coat** (effect 2) + the gloss/AO mask bake (kc_masks.png, data in RGB only).
-4. M2 v5: **live light on the parts**: an SKLightNode rig in the table's colours lighting the normal-mapped flippers,
-   plunger and posts (the _n maps from M2 v2), so a flash reads on the hardware.
-5. M2 v6: **inserts that glow and bloom** (effect 3): crisp cap + pre-blurred halo, overdrive toward white.
-6. M2 v7: **flashers that light the table** (effect 4): baked light pools added on fire + the SKLightNode.
-7. M2 v8: **GI moods** (effect 5): normal / red alert / blackout bakes cross-faded by the modes.
-8. Later, in the art rounds once the upper table and toys exist (M9): **clear plastics and ramps** with tinted
+2. M2 v3 (written 2026-12-25, waiting on Aaron's ⌘R): **one lighting change** that folds the old v3–v5 together
+   (Aaron 12-25: wrap Table 13 up): the ray-traced chrome ball (Window Seat's method, as an SKShader), its rim tinted
+   by the live lights, its reflection in the clear coat, and an SKLightNode rig lighting the normal-mapped parts.
+3. Next: **glowing inserts** (crisp cap + pre-blurred halo, overdrive toward white) → **flashers that light the table**
+   (baked light pools added on fire + an SKLightNode in the rig) → **lighting moods** (normal / red alert / blackout
+   bakes cross-faded by the modes; the gloss/AO mask bake kc_masks.png goes in with these if the clear coat needs it).
+4. Then **M3**: a drawing of the upper-table layout (Python, gap checks, shot fan) for Aaron to approve **before any code**.
+5. Later, in the art rounds once the upper table and toys exist (M9): **clear plastics and ramps** with tinted
    refraction (6), **toys with rendered damage stages** (7), **wipes and reveals** from the mask's B channel (8),
    **glow and vignette** without SKEffectNode (9).
 
@@ -219,3 +219,122 @@ Aaron (2026-12-12): "the most realistic table with the most advanced graphics we
 - **To check (⌘R "T13 M2 v2"):** the flippers' look as they swing (ivory, amber rubber, chrome cap; the shadow turns
   with them); pull the plunger slowly: the tip and rod slide down and the spring compresses in steps, then snaps back on
   release; the housing at the bottom of the lane (Top-Down camera shows it all); fps · low on the 120 Hz phone.
+
+### M2 v3 (tag "T13 M2 v3") — live lighting and a ray-traced chrome ball; uncommitted, waiting on Aaron's ⌘R
+- **Window Seat studied (read only, nothing edited).** Table 16 has its own Metal renderer (WsRenderer +
+  WsShaders.metal, no SpriteKit): the whole machine path traced in Blender once per lamp, a frame = the sum of those
+  pictures times each lamp's colour now, and the ball ray traced into the result (reflect the eye ray off the sphere;
+  down-going rays read the rendered table where they land, with a contact self-shadow; up-going rays see the room's
+  soft panels; Fresnel toward white at the edge). **Decision:** Table 13 stays on SpriteKit. Porting the renderer means
+  re-rendering every lamp of a table whose upper half doesn't exist yet and replacing the physics-scene drawing, a
+  rewrite, not a round. The part of Window Seat that makes its ball "very real" is the ball shader, and that ports as
+  one SKShader over our existing bake. The per-lamp light basis is noted as the way to do the lighting moods later
+  (additive per-lamp bakes in SpriteKit) if the cross-faded GI bakes don't look real enough.
+- **New `KaijuCut/KcLighting.swift`:**
+  - `KcBallShader`: one shared SKShader for every ball. Each pixel builds the sphere's normal (in the table's lean
+    K 0.404: the eye looks along (0, K, −1)), reflects the eye ray, and: down-going rays read **kc_lower.png at the
+    real table point they land on** (4 taps, wider further out so it doesn't sparkle, the dark upper table where the
+    bake ends), darkened near the contact; up-going rays see the dark room, a sheen toward the player and **the bake's
+    three soft boxes**, placed from the ball, so highlights shift as it rolls; the cabinet sides at x 0 / 600 are
+    dark; horizon and cabinet edge blended softly. Steel 0.80 → white by Fresnel. Rim: a cool edge all round (reads on
+    the dark floor), the city's sodium from the right, plus the **live lights' colour from the side they're on**
+    (SKAttribute a_glow / a_glowDir). Per-ball attribute a_ball = x, y, ramp height, reflection flag.
+  - **Clear coat:** a second sprite per ball with the same shader, mirrored, r·K below the contact, alpha ≤ 0.14 fading
+    away from the contact; hidden off the floor (ramps) and in the shooter lane (the plunger tip is there).
+  - `KcLightRig`: three SKLightNodes, dark at rest, each with 1/3 of the ambient (Grand Tour's rule: unlit looks
+    exactly as before): left / right sling (amber, 0.32 s fade, on every kick) and the launch (cyan, 0.45 s, strength
+    by plunge power). Peak 0.65 (Grand Tour's 0.45 measured only ~7% brighter here). The same lights feed the ball rim.
+  - SpriteKit lessons (shader compile errors at runtime, seen in the Simulator console): **uniforms and textures are
+    only visible inside main()** (a helper can't take a sampler2D either), and **main() must not `return` early**.
+- **Wiring (Kc files only):** KcBall (shader, reflection sprite, setGlow); KcFlipper and the plunger parts get their
+  _n maps and lightingBitMask (the spring swaps its normal map with each frame); KcTableScene creates and steps the rig,
+  flashes it on sling kicks and launches, feeds each ball's rim; tag "T13 M2 v3". DEBUG only: `-kcLightTest` (every
+  light pulses: look + worst-case cost), `-kcAutoLaunch` (plunges each ball 1.5 s after it lands, for look checks).
+- **Build:** Simulator BUILD SUCCEEDED (my own build/playlab-kc, simulator "iPhone 17 Pro Max · kaijucut", shut down
+  after). Shader compiles (no "SKShader failed" in the console). 60 fps · low 58–59 with every light pulsing (the
+  Simulator caps at 60). Lit-minus-unlit diff shows the light on the flipper rubber, the plunger chrome and the ball rim.
+  Pictures in build/kc_m2v3/ (ballzoom3.png, lightdiff.png, roam_sheet4.png); backups build/kc_m2v3/bak/.
+- **To check (⌘R "T13 M2 v3"):** the ball as it rolls: the table's lights and painting sliding across the chrome,
+  highlights moving, a cool rim on the dark floor; a faint reflection under it on the playfield; on each sling kick an
+  amber flash on that side's flipper and the ball's rim; on a launch a cyan flash on the plunger; fps · low on the
+  120 Hz phone. If the ball reads too dark or too bright, or the flashes too weak or strong, those are one-number fixes.
+
+### M3 v1 (2026-12-25) — the upper table, as a drawing for Aaron's approval; no Swift
+M2 v3 stays uncommitted until Aaron has played it; the glowing inserts wait. Drawing: **`docs/TABLE13-M3-LAYOUT.png`**
+(the numbers are in its right-hand panel). Tools: `tools/kc_upper.py` (the layout, on top of the unchanged
+`kc_layout.py`), `tools/kc_m3.py` (gap and wedge check, straight fan, flip-timing windows, the drawing:
+`python3 tools/kc_m3.py out.png report.json`, ~2.5 min; `--render-only` redraws from the report).
+
+**What it fixes from Table 12:**
+- **The skyline shields the Kaiju.** Three towers, 60 pt (2 balls) wide, stand 10 pt apart (closed) across the back of
+  a plaza. Behind them, three channels lead to the Kaiju's jaw. Dividers that start in the tower gaps keep the channels
+  apart, so the jaw can only be hit through the channel of a tower that has fallen. A ball can never sit on a standing
+  tower's back, and each channel drains back out through its own slot. The jaw (catch / magnet) is at the top of the
+  three channels; the subway portal (a hole with a lid) is in the centre channel just behind tower C.
+- **The towers are a centrepiece behind the centre shot**, 69 % of the way up (the skyline mouth is at 57 %). Nothing
+  stands in a row across the shot line.
+- **Open lower table:** between the sling tops (26 %) and the shot line (55–58 %) there are only side-wall parts
+  (the railgun on the left knee, the Power Grid bank on the right knee) and inserts. No magnet. The hex shield (between
+  the flippers) and Apex Rex's stomp foot (in the plaza) are pop-ups.
+- **Ramps** start right next to the skyline mouth (one nose post between them) and climb over the plaza's edges. As
+  clear plastic later, the towers show through them. The left (subway) ramp returns to the left inlane. The right
+  (mecha) ramp returns to the right inlane, or its diverter sends the ball across the top on a crossover wire to the
+  railgun.
+
+**Shot list** (left to right; numbered on the drawing, an arrow insert at each):
+| # | Shot | What it does in the rules (from the brief) |
+| :- | :--- | :--- |
+| 1 | Left orbit (harbour) | Round the top into the D-E-F lanes / Reactor pops; an Omega Protocol major shot |
+| 2 | Evac targets (2-bank on the left island) | Light the Evacuation locks (open question 2) |
+| 3 | Left ramp (subway) | Evacuation multiball progress (3 ramps); charges the railgun; jackpots in multiball |
+| 4 | Skyline (centre) | Hit the towers (3 hits each, 1 from the railgun); a fallen tower's channel leads to the Kaiju jaw (boss damage, catch / magnet hold) and, behind tower C, to the subway portal (to the railgun) |
+| 5 | Right ramp (mecha) | Mecha Deployment; when the railgun is charged, its diverter sends the ball to the railgun |
+| 6 | Mecha targets (2-bank on the right island) | Boss twists (e.g. Tidebreaker's wave targets); open question 2 |
+| 7 | Right orbit (airstrike) + spinner | Voltjaw's Power Surge hurry-up on the spinner; an Omega major shot |
+| 8 | Power Grid (3 standups, right knee) | Raise the hex shield, relight the kickback, rebuild a tower (City Rebuild) |
+Toys that are not shots: the railgun (left knee; loaded by the subway or the mecha ramp; its 55° sweep fires the ball as a
+scripted ride, so the shot needs no clear floor path), the Reactor pops and D-E-F top lanes (under the arch; they drain
+into the orbit lanes), the hex shield and Apex Rex's stomp (pop-ups). Lamps: an arrow at every shot, 3 HP lamps under
+each tower; Kaiju HP lamps go on the chamber roof in the lights milestone.
+
+**Gap check: 0 wedges** (closed < 30, passage ≥ 45). Orbit lanes 52, ramp mouths 75, skyline mouth 88 (between the nose
+posts), tower to tower 10 (closed: the shield), a fallen tower's slot to the jaw 46, the top lanes 56, over the top lanes
+to the arch 46.6 (the orbit path). Eight 30–45 pt gaps are listed as fine, with the reason for each: they are behind a
+wall, inside a ramp's own channel, or only exist while a tower stands (and its channel is then shut).
+
+**Straight-line fan** (degrees from the sweet spots, left / right flipper): 1 L orbit 108 / 118, 2 Evac 101 / 112,
+3 L ramp 94 / 104, 4 skyline 84 / 96, 5 R ramp 76 / 86, 6 Mecha 68 / 79, 7 R orbit 62 / 72, 8 Grid 55 / 67. The five
+major shots are 9–14° apart. With eight shots in the fan, the targets fall between them.
+
+**Flip-timing windows (ms)**, from Kc's own flipper carry model (ported from KcFlipper: the ball rolls down the resting
+flipper from an inlane, the player flips at time t, the face carries it out at 35 rad/s). This is an estimate for the
+layout; the Shot Lab measures the real windows in M5. Left flipper (the right flipper is the mirror, with railgun
+rejects in place of the grid):
+| Feed onto the flipper | R ramp | Mecha | R orbit | Grid | Skyline | On the flipper | Made |
+| :--- | --: | --: | --: | --: | --: | --: | --: |
+| 550 pt/s (a typical inlane) | 39 | 30 | 3 | 8 | – | 106 | 75 % |
+| 300 pt/s (a slow inlane) | 118 | 23 | 4 | 11 | – | 182 | 85 % |
+| 0 (dropped from a cradle) | 21 | 44 | 7 | 16 | 69 | 611 | 26 % |
+What it shows:
+- **From a moving inlane feed, each flipper has an early-flip plateau** (73–78° on the left flipper). The ball is near
+  the pivot there, so its aim barely changes for 40–110 ms, and whatever sits on that plateau gets about half the
+  window. I put each flipper's opposite ramp there (the progression shots). With the first sketch's ramp mouths, a
+  wall between the skyline and the ramp got 113 ms, and the ramp only 6.
+- **The skyline is the cradle shot from either flipper** (81–83°). A ball rolling on the flipper never leaves above
+  ~78°, so the boss can't be hit off a live feed. Players have to set up the shot, which answers Table 12's "the head
+  is the answer to everything".
+- **The orbits are tight (3–7 ms)**, a skill shot, and the grid takes 8–16 ms. Late flips reject off the slings.
+- **To tune in the Shot Lab (M5):** a slow roll from a cradle spends a long time at ~81° and lands on the right nose post
+  (267 ms of the 611); the nose posts and the skyline mouth's width are the knobs. On the right flipper, late flips
+  toward the left orbit clip the railgun (8–20 ms).
+
+**Open questions for Aaron:**
+1. Is the shape right: the skyline plaza with three towers and three channels to the Kaiju, ramps either side, orbits
+   outside, pops and D-E-F under the arch?
+2. The two island 2-banks (Evac on the left, Mecha on the right) fill what would otherwise be dead faces. Keep them as
+   targets, or make one of them a scoop (e.g. an Evac lock scoop)?
+3. The railgun fires as a scripted ride along its sweep instead of a real floor shot (a floor shot from the left knee
+   would run into the left ramp's mouth). OK?
+4. The right ramp's railgun diverter uses a crossover wire over the skyline. Or would you rather the left (subway) ramp
+   fed the railgun, since it already passes the left knee?
+

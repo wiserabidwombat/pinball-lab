@@ -398,6 +398,7 @@ final class KcFlipper: SKNode {
             sprite.size = CGSize(width: box.width * sx, height: box.height * sy)
             let ax = -box.minX / box.width
             sprite.anchorPoint = CGPoint(x: side == .left ? ax : 1 - ax, y: -box.minY / box.height)
+            KcLightRig.light(sprite, normal: imageName + "_n")      // T13 M2 v3: the table's live lights reach it
             addChild(sprite)
         } else {
             let shape = SKShapeNode(path: path)

@@ -433,10 +433,13 @@ enum TableLayout {
     /// The fighter bank's cap, down to the top target.
     static let fighterBankTop = [CGPoint(x: 456, y: 603), CGPoint(x: 475.5, y: 603), CGPoint(x: 476, y: 621),
                                  CGPoint(x: 454, y: 613)]
-    /// Behind the bank's targets, up to their wall, 3 pt back from their faces: a ball could squeeze in between two of them
-    /// (rests at (462, 547) and (464, 583)). A ball at a target that's down now bounces off this instead of the wall 15 pt on.
-    static let fighterBankBack = [CGPoint(x: 461, y: 495), CGPoint(x: 475.5, y: 495), CGPoint(x: 475.5, y: 603),
-                                  CGPoint(x: 461, y: 603)]
+    /// Lab v11: the space behind the targets' faces is open again: a ball goes in over a target that is down and reaches the ones
+    /// beside it from there. Solid (Lab v10), the robots' fighter shot fell from about 40% made to 14%. A ball that comes to
+    /// rest in there ((462, 547) and (464, 583)) is put back in front of the bank instead, as on Cthulhu (T3 M11 v6).
+    static let fighterBankInside = CGRect(x: 454, y: 487, width: 22, height: 126)
+    static let fighterBankRestSeconds: TimeInterval = 1
+    static let fighterBankFrontX: CGFloat = 446
+    static let fighterBankPush: CGFloat = 150
 
     /// Two balls coming down an inlane together can lock side by side at the lane guide's bend (the lane is 34 wide, two
     /// balls are 36). Where that happens on the left (the right mirrors it), and how the upper one is freed.

@@ -27,6 +27,8 @@ final class TableScene: SKScene, RendererHostedScene {
     private var buildTag: SKLabelNode?
     /// When two balls came to rest together at an inlane's bend (true: the right one), see `freeInlaneJams`.
     private var inlaneStillSince: [Bool: TimeInterval] = [:]
+    /// Balls lying still behind the fighter targets, and since when (`freeFighterBank`).
+    private var fighterBankRests: [ObjectIdentifier: TimeInterval] = [:]
     /// M10 v9 (Aaron: the tag was hard to read over the GREY INVASION art): a dark box behind it.
     private var buildTagBack: SKShapeNode?
     /// M10 v3: the tag's text is redrawn at most 4 times a second (a label re-renders on every text change).
@@ -335,7 +337,6 @@ final class TableScene: SKScene, RendererHostedScene {
         }
         addWall(points: TableLayout.fighterBankBackWall)
         addBlock(TableLayout.fighterBankTop, insteadOf: TableLayout.fighterBankCap)
-        addBlock(TableLayout.fighterBankBack)
 
         addLamps()
     }
@@ -1027,7 +1028,7 @@ final class TableScene: SKScene, RendererHostedScene {
         let mb = multiballActive ? " · MULTIBALL" : " · locks \(lockedBalls)"
         // Two lines: the frame rate on top, the build tag underneath.
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        var text = "\(fps)Lab v10 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
+        var text = "\(fps)Lab v11 \(effectiveCameraMode.tag) · \(layer) · \(speed)\(count)\(mb)"
         #if DEBUG
         if let lab = playLab { text += "\n" + lab.progressText }
         #endif
@@ -1838,6 +1839,7 @@ final class TableScene: SKScene, RendererHostedScene {
 
     override func didSimulatePhysics() {
         if LabOverrides.on("Gi.blocks") { freeInlaneJams() }
+        if LabOverrides.on("Gi.bankPush") { freeFighterBank() }
         for ball in balls {
             updateRampLayer(ball)
             guard let body = ball.physicsBody else { continue }
@@ -1878,6 +1880,26 @@ final class TableScene: SKScene, RendererHostedScene {
             print("GI inlane jam freed: \(right ? "right" : "left"), \(still.count) balls, at \(String(format: "%.1f", gameTime))")
             #endif
         }
+    }
+
+    /// Lab v11: a ball lying still behind the fighter targets for a second goes back in front of them, rolling away.
+    private func freeFighterBank() {
+        var resting: [ObjectIdentifier: TimeInterval] = [:]
+        for ball in balls {
+            guard ball.isOnFloor, ball.heldIn == nil, let body = ball.physicsBody, hypot(body.velocity.dx, body.velocity.dy) < 20,
+                  TableLayout.fighterBankInside.contains(ball.position) else { continue }
+            let since = fighterBankRests[ObjectIdentifier(ball)] ?? gameTime
+            if gameTime - since < TableLayout.fighterBankRestSeconds {
+                resting[ObjectIdentifier(ball)] = since
+                continue
+            }
+            #if DEBUG
+            print("GI fighter bank: ball freed from (\(Int(ball.position.x)), \(Int(ball.position.y))) at \(String(format: "%.1f", gameTime))")
+            #endif
+            ball.position.x = TableLayout.fighterBankFrontX
+            body.velocity = CGVector(dx: -TableLayout.fighterBankPush, dy: 0)
+        }
+        fighterBankRests = resting
     }
 
     /// The camera moves last, after physics, so it frames where the ball is this frame.

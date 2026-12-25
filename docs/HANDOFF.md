@@ -972,3 +972,14 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
 - One health check run failed with "no layout printed"; it didn't happen again in two later runs. Cause unknown.
 - Check on the phone: tag T3 M11 v6; the Sigil bank, orbit shots onto the upper flipper, slingshot hits and multiball should feel the same.
 - Found, not fixed: Grey Invasion's committed Lab v10 has the solid block behind its fighter bank. Same seed, old walls vs new: fighter shot advanced 35% vs 12%, expert 42% vs 14%; games clearing wave 2, advanced 43 vs 33, expert 54 vs 56 of 60. Fixed in Lab v11, see its section below. Monsoon's bank shot didn't change.
+
+## Table 02 Grey Invasion · Lab v11: the fighter bank is open again (2026-12-24, committed on Aaron's OK, not pushed)
+- Lab v10's solid block behind the fighter targets (`fighterBankBack`) stopped the ball reaching the neighbouring targets. It is gone. `freeFighterBank` puts a ball that lies still in there for 1 s back in front of the bank, rolling away, as on Cthulhu (`Gi.bankPush`). v10's other blocks and `freeInlaneJams` stay.
+- 120 games asked for per build, seed 20261228. Fighter shots made: advanced 41% (old walls 43%, v10 12-14%), expert 40% (old walls 45%, v10 11-14%). New vs old walls: advanced -2 points (95% interval -10 to +6), expert -5 (-10 to +1). Wave 2 cleared in 97 of 116 games, 101 of 120 on the old walls.
+- Stuck balls: none in those 116 games (the run stopped 4 expert games short, low disk) nor in 80 coin-toss games. The old walls flagged 9, 8 of them at the upper pocket (542, 810) and 1 at (126, 330).
+- Not seen in play: the push itself. No ball came to rest behind the bank in these games, and none of the 400 dropped there stayed. The same code did free a ball in Cthulhu's replayed game.
+- Drains/min, old walls vs new: advanced 0.99 vs 1.06, expert 1.19 vs 1.30 (95% interval -0.01 to +0.22). Mean score 8.3M vs 10.5M, 33.6M vs 36.6M. None is a clear change.
+- Health check: 0 failed, 0 warnings. Rules Lab 250/0, 19/19.
+- Cradle, inlane and feed timings measured again on this layout: no shot moved. The feed pick (off by default) for the expert's left cradle is gone: 9.3% vs 10.9% drained, no clear winner. A plain lab_refresh.py also adds pass and skill-shot timings, which this table's robots never had: left out, since they'd change how the robots play.
+- Files: TableLayout, TableScene, the Grey Invasion rows in PlayLabWindows.
+- Check on the phone: tag Lab v11; fighter bank shots, also with one or two targets already down; no ball stays behind the bank.

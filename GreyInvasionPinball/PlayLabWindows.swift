@@ -167,9 +167,9 @@ nonisolated enum PlayLabWindows {
             "feeds": ("0a7483b1a2", "14ce190+", "2026-12-24"),
         ],
         "Grey Invasion": [
-            "cradle": ("e0a784f6c4", "14ce190+", "2026-12-24"),
-            "inlane": ("e0a784f6c4", "14ce190+", "2026-12-24"),
-            "feeds": ("e0a784f6c4", "14ce190+", "2026-12-24"),
+            "cradle": ("6654f1f407", "2c70b87+", "2026-12-25"),
+            "inlane": ("6654f1f407", "2c70b87+", "2026-12-25"),
+            "feeds": ("6654f1f407", "2c70b87+", "2026-12-25"),
         ],
         "Monsoon": [
             "cradle": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
@@ -194,7 +194,7 @@ nonisolated enum PlayLabWindows {
             "left": ["advanced": 1, "expert": 1, "intermediate": 1],
         ],
         "Grey Invasion": [
-            "left": ["advanced": 1, "expert": 1],
+            "left": ["advanced": 1],
         ],
         "Monsoon": [
             "left": ["expert": 0],

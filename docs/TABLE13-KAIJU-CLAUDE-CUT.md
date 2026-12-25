@@ -338,3 +338,96 @@ What it shows:
 4. The right ramp's railgun diverter uses a crossover wire over the skyline. Or would you rather the left (subway) ramp
    fed the railgun, since it already passes the left knee?
 
+### M3 v1 build (2026-12-25) — the upper table in grey box (tag "T13 M3 v1")
+Aaron approved the drawing ("I'm liking the Kaiju table. Keep on going."). M2 v3 is committed as 80b15e0. Changes
+from the drawing (the coordinator's picks): the Evac 2-bank is now a **lock scoop** in the left island's face; the
+**left (subway) ramp** feeds the railgun (every 3rd one, a stand-in for "charged" until the rules) and the crossover wire
+is gone; the railgun fires along an **animated path**. Gap check rerun: 0 wedges.
+
+**Files.** `tools/kc_upper.py` (the layout), `tools/kc_gen_swift_upper.py` → `KaijuCut/KcUpperLayout.swift`
+(generated; don't edit by hand), `KaijuCut/KcUpperTable.swift` (the toys, rides and hooks), `KcTableScene.swift`
+(wiring, the tag, DEBUG `-kcShotTest`).
+
+**What's in it.**
+- Towers: edge-loop targets, 3 HP (a hit needs > 140 pt/s, 0.3 s apart). Each hit makes the tower shorter and warmer
+  (blue → amber → red), and its HP lamps go out. At 0 it falls (body off) and its channel opens. A Kaiju hit raises the
+  fallen towers again, each once no ball is in its channel or slot.
+- Kaiju jaw: a target post; a hit gives points, a banner and a shake. The catch / magnet comes with the rules.
+- Subway portal (behind tower C): a sensor; the ball rides hidden under the floor to the railgun.
+- Ramps: ridden. A floor ball crossing an entry line going up faster than 250 pt/s rides the centre line (the drawn
+  height follows the ramp). The left ramp returns to the left inlane, or every 3rd one drops into the railgun. The right
+  ramp returns to the right inlane.
+- Railgun: holds 1.6 s while the barrel sweeps to the weakest standing tower, then fires at 1500 pt/s (toppling that
+  tower), or up the centre slot at the jaw if none stands. A second ball arriving meanwhile is let go beside it.
+- Orbits (the right one with the spinner), the skyline line, D-E-F lanes (all 3 = bonus), Reactor pops (kick 620+),
+  Evac lock scoop (1.2 s hold, then ejects), Mecha 2-bank, Power Grid 3-bank (all 3 = hex shield for 20 s, down after a
+  hit).
+- Placeholder points in `KcUpperPoints`. The build tag shows each tower's HP (× = fallen) and the shots made.
+
+**Simulator check** (my own sim, DEBUG `-kcShotTest`: a test ball from a sweet spot at 1900 pt/s, aimed with a gravity
+solve, every 9 s; drains don't cost balls): builds clean, **60 fps (low 58, worst 17–18 ms)**. All 8 shots register:
+both ramps, Evac lock, both orbits round the top, Mecha bank, Power Grid → hex shield, and the skyline. Over two
+cycles the third left ramp drops into the railgun, which toppled tower C. The skyline then went up C's channel to the
+jaw (KAIJU HIT), the next skyline shot dropped into the portal and the subway fed the railgun, which toppled tower L.
+0 stuck balls in 4 minutes. Pictures: build/kc_m3v1/top_b_crop.png, sheet1.png.
+- **To check (⌘R "T13 M3 v1"):** the upper table is grey box, so look at play, not looks. Ramps: the ball should enter
+  smoothly and come back out of its inlane. Towers: the hits count and drop, and a fallen tower's channel leads to the
+  jaw. Then the railgun's sweep and shot, the scoop's hold and eject, and the orbits going round. Watch for the ball
+  catching on a wall end. fps · low on the 120 Hz phone.
+
+### M3 v2 (2026-12-25) — glowing inserts, and a 30-minute stuck-ball run (tag "T13 M3 v2")
+The coordinator relayed Aaron's "keep going" (he is away), so this round didn't wait for M3 v1's ⌘R.
+
+**Inserts.** `tools/kc_render_inserts.py` (Blender, Cycles, the table's own key, fill and soft boxes, and the floor
+painting for the coat to reflect) renders flat, flush inserts straight down, so the game can turn them. They are
+frosted white plastic with a regular diamond-cut underside (a Manhattan Voronoi bump with no randomness) under a clear
+coat, with a thin dark seam. `_off` is unlit; `_on` glows from below, hot in the middle. `tools/kc_insert_halos.py`
+makes each `_on` sprite's pre-blurred bloom halo (a tight 3 pt glow plus a wide 9 pt one, 3 px/pt, padded 22 pt).
+Sprites: `KaijuCut/kc_insert_arrow_{off,on,halo}.png` (24 × 36 pt) and `kc_insert_round_{off,on,halo}.png` (14 pt).
+- `KcInserts.swift`: an arrow plus a round pip 26 pt behind it at each of the 8 shots (in an arc across the city,
+  y 612–705, each turned toward its shot), and the 9 tower HP lamps (round, 0.8 size). Each insert has three sprites:
+  the unlit plastic (always drawn, tinted at 55 %), the lit sprite, and the halo drawn additively, which bleeds the light
+  onto the paint. States: off, lit, flash(rate) and chase(rate), where a chase runs pip → arrow. Lamps fade like bulbs
+  (on in ~1/28 s, off in ~1/12 s).
+- Lit from the grey-box state (`KcUpperTable.lightInserts`, a stand-in until the rules): orbits lit green (the right one
+  purple for the spinner); Evac pink, flashing while the scoop holds a ball; the subway ramp cyan, chasing magenta when
+  the next ramp loads the railgun and flashing while the railgun holds it; the skyline warm white, chasing orange when a
+  tower is down to 1 HP and flashing red while a channel to the jaw is open; the mecha ramp and bank amber; the Power
+  Grid teal, flashing while the hex shield is up. HP lamps: one lit per HP, the last one flashing at 1 HP, all off once
+  the tower falls.
+
+**Stuck-ball run.** DEBUG `-kcShotTest -kcStuckRun`: random shots (either sweet spot, 45–135°, 900–2100 pt/s) fire as
+soon as the table is empty, and drains are free. A ball that stays inside a 60 pt box for 8 s (on the floor or a ride)
+is reported (KCSTUCK) and removed; KCRUN prints the totals every minute. Over **30 minutes: 587 shots, 585 drains,
+0 balls stuck anywhere on the upper table.** Everything got used: 33 railgun loads, 32 Mecha banks, 26 mecha ramps,
+23 hex shields, 22 subway ramps, 22 subways, 19 Evac locks, 11 railgun ramps, 17 orbits, 28 towers down, 9 Kaiju hits.
+**One lower-table rest:** a ball came to a dead stop at (367, 236) (it moved within 22 × 42 pt, then v 0) beside the
+resting right flipper's pivot, under the lane-guide end (386, 212). The run has no flipper robot, so a player would
+simply flip it away. The flippers are unchanged, so I didn't touch them; M5's Shot Lab should check whether a ball can
+come to rest on a resting flipper there. No geometry changed this round, so there was no new gap check.
+**fps:** 60, low 48–60 (top camera, during the run), worst 17 ms.
+- **To check (⌘R "T13 M3 v2"):** the inserts in the flying camera: they should read as lit plastic set into the
+  painting (diamond cut, a soft glow onto the paint around them), not as stickers. Also check the colours per shot, the
+  subway ramp's magenta chase when the railgun is next, the skyline going red when a tower falls, the HP lamps
+  counting down, and fps · low on the 120 Hz phone. If any insert sits on something it shouldn't, its position is one
+  number in `KcInserts.shots`.
+
+### M3 v3 (2026-12-25) — the inlane notch (tag "T13 M3 v3")
+The M3 v2 stuck run's one lower-table rest, (367, 236), was the notch Window Seat found (1ddcfba). The lower table is
+the same cell kit: each inlane guide's 20° slant ends 1 pt off the flipper's pivot cap (the kit's 105° end, so the
+raised flipper clears it), but its line passes 10.65 pt from the pivot, inside the 12 pt cap. So the cap's crown pokes
+~0.7 pt above the guide's line. A ball rolling slowly down the inlane climbs onto that crown, stops where the cap is
+only ~10° off level, and SpriteKit puts it to sleep (v exactly 0). The gap check never saw it, because the guide and
+the pivot count as one part.
+- **Measured:** DEBUG `-kcShotTest -kcNotchTest` sets 355 balls down round both guide ends: along the guide's last
+  48 pt, round the cap from 40° to 140°, and over the whole 24 × 42 pt box the stuck ball wandered in (with small
+  nudges). It also drops a few slowly from each inlane. 3 s later it logs where each ball is. **Before the fix: 9 held**
+  (5 on the right at (378.1, 226.7), 4 on the left at (189.9, 226.7), mirror images). **After: 0 held**; every one
+  rolled off the flipper and drained.
+- **Fix:** `KcTableLayout.guideBridgeLeft / Right`, a 16 pt straight from the guide, 10 pt before its end, tangent over
+  the cap's crown to its far side (74.5° round the left pivot, a 15.5° slope). From `tools/kc_layout.py`
+  `guide_bridge_l()`, so the surface only ever falls toward the flipper. The guide, pivots, flipper lengths and angles
+  are unchanged, so shot timing is too. The raised flipper's root still clears the guide's end (1.0 pt). The bridge
+  lies along the guide's own line where a cradled ball could touch it. Gap check (`kc_checks.py`, the bridge added as
+  its own part): **0 wedges**; the inlane past the bridge is 59 pt.
+- Window Seat's note says Table 15 has the same guide and flippers, so it may have the notch too; not touched.

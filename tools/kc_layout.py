@@ -83,6 +83,25 @@ def lane_guide_path():
     return [(GUIDE_X, GUIDE_TOP_Y), GUIDE_BEND_L, GUIDE_END_L]
 
 
+# T13 M3 v3: the guide's slant cuts 1.35 pt into the flipper's pivot cap, so the cap's crown pokes ~0.7 pt above the
+# guide's line where they meet. A ball rolling down the inlane slowly climbs onto that crown, stops on its near-flat top
+# (10 deg off level) and goes to sleep (the M3 v2 stuck run; Window Seat had the same notch, 1ddcfba). The bridge is a
+# short straight from the guide, 10 pt before its end, tangent over the cap's crown to the cap's far side, so the
+# surface only ever falls toward the flipper. The guide itself, the pivot and the flipper are unchanged.
+GUIDE_BRIDGE_BACK = 10.0
+
+
+def guide_bridge_l():
+    """[on the guide, tangent point on the pivot cap] for the left side."""
+    (bx, by), (ex, ey) = GUIDE_BEND_L, GUIDE_END_L
+    L_ = math.hypot(ex - bx, ey - by)
+    q = (ex - (ex - bx) / L_ * GUIDE_BRIDGE_BACK, ey - (ey - by) / L_ * GUIDE_BRIDGE_BACK)
+    dx, dy = q[0] - PIVOT_L[0], q[1] - PIVOT_L[1]
+    d = math.hypot(dx, dy)
+    a = math.atan2(dy, dx) - math.acos(FLIP_RP / d)      # the tangent over the crown (left side: clockwise from q)
+    return [q, (PIVOT_L[0] + FLIP_RP * math.cos(a), PIVOT_L[1] + FLIP_RP * math.sin(a))]
+
+
 SLOPE_TOP = (WALL_L, 230.0)
 
 # Neon's deep-knee bulge (nl_kit.BULGE): in from y 760 to 44 pt at y 539.5, back to the wall at y 515.
@@ -168,6 +187,7 @@ def floor_parts():
     for s, f in (("L", lambda p: p), ("R", M)):
         P[f"lane guide {s}"] = ("poly", [f(p) for p in lane_guide_path()])
         P[f"lane guide post {s}"] = ("circle", f((GUIDE_X, GUIDE_TOP_Y)), GUIDE_POST_R)
+        P[f"guide bridge {s}"] = ("poly", [f(p) for p in guide_bridge_l()])
         P[f"outlane post {s}"] = ("circle", f(OUTLANE_POST_L), GUIDE_POST_R)
         P[f"outlane post rail {s}"] = ("poly", [f((GUIDE_X, GUIDE_TOP_Y)), f(OUTLANE_POST_L)])
         P[f"sling {s}"] = ("poly", [f(SLING_TOP_L), f(SLING_CORNER_L), f(SLING_TIP_L), f(SLING_TOP_L)])

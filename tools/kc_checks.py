@@ -40,10 +40,11 @@ def same_family(a, b):
     if frozenset([a, b]) in joined:
         return True
     for s in "LR":
-        fam = {f"lane guide {s}", f"lane guide post {s}", f"outlane post {s}", f"outlane post rail {s}"}
+        fam = {f"lane guide {s}", f"lane guide post {s}", f"outlane post {s}", f"outlane post rail {s}",
+               f"guide bridge {s}"}
         if a in fam and b in fam:
             return True
-        if {a, b} == {f"lane guide {s}", f"flipper pivot {s}"}:
+        if {a, b} in ({f"lane guide {s}", f"flipper pivot {s}"}, {f"guide bridge {s}", f"flipper pivot {s}"}):
             return True
     return False
 

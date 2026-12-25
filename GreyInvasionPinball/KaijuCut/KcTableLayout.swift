@@ -106,4 +106,13 @@ enum KcTableLayout {
     static let governorGuide: [CGPoint] = [KcLayout.laneGuidePostLeft, KcLayout.guideBendLeft,
                                            KcLayout.laneGuideLeft.last!]
     static let mirrorSum: CGFloat = KcLayout.centerX * 2
+
+    /// T13 M3 v3: where each inlane guide meets its flipper's pivot cap, the cap's crown poked ~0.7 pt above the
+    /// guide's line, and a slow ball could stop on its near-level top and go to sleep (the M3 v2 stuck run held one at
+    /// (378, 227); Window Seat had the same notch). A short straight from the guide, 10 pt before its end, tangent over
+    /// the crown to the cap's far side (74.5° round the left pivot), so the surface only falls toward the flipper.
+    /// From tools/kc_layout.py guide_bridge_l() (gap-checked by kc_checks.py). The guide, pivots and flippers are
+    /// unchanged, so the shots' timing is too.
+    static let guideBridgeLeft: [CGPoint] = [CGPoint(x: 172.24, y: 215.98), CGPoint(x: 188.20, y: 211.57)]
+    static let guideBridgeRight: [CGPoint] = guideBridgeLeft.map { CGPoint(x: mirrorSum - $0.x, y: $0.y) }
 }

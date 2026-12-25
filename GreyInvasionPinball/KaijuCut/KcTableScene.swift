@@ -33,9 +33,58 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private var lastStep: CGFloat = 0
     /// T13 M2 v3: the live lights (the slings' kick, the launch) on the normal-mapped parts and the ball's rim.
     private var lightRig: KcLightRig?
+    /// T13 M3 v1: the upper table (grey box): skyline towers, the Kaiju, ramps, orbits, scoop, banks, pops, railgun.
+    private var upper: KcUpperTable!
     #if DEBUG
     private static let autoLaunch = ProcessInfo.processInfo.arguments.contains("-kcAutoLaunch")
     private var autoLaunchAt: TimeInterval?
+    /// T13 M3 v1: `-kcShotTest` fires a test ball at each upper-table shot in turn (KcUpperTable.testShots), and
+    /// drains don't cost balls (Simulator checks).
+    private static let shotTest = ProcessInfo.processInfo.arguments.contains("-kcShotTest")
+    private var shotTestIndex = 0
+    private var shotTestAt: TimeInterval = 1.5
+    /// T13 M3 v2: `-kcShotTest -kcStuckRun` fires random shots instead (either sweet spot, 45–135°, 900–2100 pt/s) as
+    /// soon as the table is empty, for a long stuck-ball run: a ball that stays inside a 60 pt box for 8 s (on the floor
+    /// or a ride) is reported (KCSTUCK) and removed; KCRUN prints the totals every minute.
+    private static let stuckRun = ProcessInfo.processInfo.arguments.contains("-kcStuckRun")
+    private var ballWatch: [ObjectIdentifier: (since: TimeInterval, box: CGRect)] = [:]
+    private var runShots = 0, runDrains = 0, runStuck = 0
+    private var runReportAt: TimeInterval = 60
+    /// T13 M3 v3: `-kcShotTest -kcNotchTest` sets balls down at rest round each inlane guide's end and the resting
+    /// flipper's pivot (and drops a few slowly from the inlanes), one every 3 s, and logs where each one is 3 s later
+    /// (KCNOTCH … HELD when it's still above the flippers and slower than 10 pt/s).
+    private static let notchTest = ProcessInfo.processInfo.arguments.contains("-kcNotchTest")
+    private static let notchStarts: [(CGPoint, CGVector)] = {
+        var out: [(CGPoint, CGVector)] = []
+        for right in [true, false] {
+            func m(_ p: CGPoint) -> CGPoint { right ? p : CGPoint(x: 568 - p.x, y: p.y) }
+            func mv(_ v: CGVector) -> CGVector { right ? v : CGVector(dx: -v.dx, dy: v.dy) }
+            let a = CGPoint(x: 493, y: 251.37), b = CGPoint(x: 386.36, y: 212.56)      // the right guide's last leg
+            let len = hypot(b.x - a.x, b.y - a.y)
+            let u = CGVector(dx: (b.x - a.x) / len, dy: (b.y - a.y) / len)
+            let n = CGVector(dx: -u.dy, dy: u.dx)                                      // up, off the guide
+            for s in stride(from: 0, through: 48, by: 3) {
+                let q = CGPoint(x: b.x - u.dx * CGFloat(s), y: b.y - u.dy * CGFloat(s))
+                out.append((m(CGPoint(x: q.x + n.dx * 15.3, y: q.y + n.dy * 15.3)), .zero))
+            }
+            for deg in stride(from: 40, through: 140, by: 5) {                          // round the pivot cap
+                let t = CGFloat(deg) * .pi / 180
+                out.append((m(CGPoint(x: 383 + cos(t) * 27.3, y: 200 + sin(t) * 27.3)), .zero))
+            }
+            for vy in [-20, -60, -120, -250] as [CGFloat] {                              // slow drops from the inlane
+                out.append((m(CGPoint(x: 464.5, y: 440)), mv(CGVector(dx: 0, dy: vy))))
+            }
+            // the whole box the stuck-run ball wandered in (x 356–378, y 215–257), at rest and with a small nudge
+            for y in stride(from: 215, through: 257, by: 3) {
+                for x in stride(from: 356, through: 380, by: 3) {
+                    out.append((m(CGPoint(x: x, y: y)), mv(CGVector(dx: CGFloat.random(in: -40...40), dy: -30))))
+                }
+            }
+        }
+        return out
+    }()
+    private var notchIndex = 0
+    private var notchBall: (ball: KcBall, start: CGPoint, at: TimeInterval)?
     #endif
 
     private var balls: [KcBall] = []
@@ -96,7 +145,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M2 v3"
+    static let buildTagText = "T13 M3 v3"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -144,7 +193,8 @@ final class KcTableScene: SKScene, RendererHostedScene {
         addWall(points: F.outerWall, friction: KcTableLayout.railFriction, restitution: KcTableLayout.railRestitution)
         addWall(points: F.rightWall)
         addWall(points: F.shooterLaneWall)
-        for pts in [F.laneGuideLeft, F.laneGuideRight, F.outlanePostRailLeft, F.outlanePostRailRight] {
+        for pts in [F.laneGuideLeft, F.laneGuideRight, F.outlanePostRailLeft, F.outlanePostRailRight,
+                    KcTableLayout.guideBridgeLeft, KcTableLayout.guideBridgeRight] {
             addWall(points: pts)
         }
         for p in [F.laneGuidePostLeft, F.laneGuidePostRight, F.outlanePostLeft, F.outlanePostRight] {
@@ -166,7 +216,11 @@ final class KcTableScene: SKScene, RendererHostedScene {
 
         addPlunger()
         addLaunchGate()
-        addUpperTableNote()
+        upper = KcUpperTable(in: self)
+        upper.onScore = { [weak self] in self?.game.add($0) }
+        upper.onBanner = { [weak self] in self?.showBanner($0) }
+        upper.onSound = { [weak self] in self?.sfx($0) }
+        upper.onShake = { [weak self] in self?.cameraRig.shake(strength: $0, duration: 0.25) }
     }
 
     private func addFloor() {
@@ -336,17 +390,6 @@ final class KcTableScene: SKScene, RendererHostedScene {
         addChild(node)
     }
 
-    /// M1 only: a dim note where the upper table will go (its layout is M3).
-    private func addUpperTableNote() {
-        let label = SKLabelNode(text: "UPPER TABLE · M3")
-        label.fontName = "Menlo-Bold"
-        label.fontSize = 14
-        label.fontColor = Self.labelColor
-        label.position = CGPoint(x: KcLayout.centerX, y: 900)
-        label.zPosition = -18
-        addChild(label)
-    }
-
     // MARK: - Build tag (debug builds)
 
     private func addBuildTag() {
@@ -397,7 +440,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
             speed = Int(hypot(v.dx, v.dy) / 10) * 10
         }
         let fps = fpsShown > 0 ? "\(fpsShown) fps · low \(fpsLow) · worst \(fpsWorstShown) ms\n" : ""
-        let text = "\(fps)\(Self.buildTagText) · \(speed) · sling \(slingHits)"
+        let text = "\(fps)\(Self.buildTagText) · \(speed) · \(upper?.tagInfo ?? "")"
         if buildTag.text != text {
             buildTag.text = text
             buildTagBack?.path = CGPath(roundedRect: buildTag.frame.insetBy(dx: -4, dy: -4),
@@ -413,11 +456,16 @@ final class KcTableScene: SKScene, RendererHostedScene {
     }
 
     private func removeBall(_ ball: KcBall) {
+        #if DEBUG
+        ballWatch[ObjectIdentifier(ball)] = nil
+        #endif
+        upper?.forget(ball)
         ball.removeFromParent()
         balls.removeAll(where: { $0 === ball })
     }
 
     private func removeAllBalls() {
+        upper?.reset()
         balls.forEach { $0.removeFromParent() }
         balls.removeAll()
     }
@@ -479,6 +527,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
     }
 
     private func showBanner(_ text: String) {
+        #if DEBUG
+        if Self.shotTest { print("KCBANNER \(text) score \(game.score)") }
+        #endif
         game.banner = text
         bannerClearAt = gameTime + KcTableLayout.bannerSeconds
     }
@@ -656,6 +707,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         handBallsToSwingingFlippers()
         slingshots.forEach { $0.settle() }
         governInlanes()
+        upper.step(dt: dt, now: now, balls: balls)
         let onPlunger = isBallOnPlunger
         if game.ballOnPlunger != onPlunger { game.ballOnPlunger = onPlunger }
         #if DEBUG
@@ -664,6 +716,79 @@ final class KcTableScene: SKScene, RendererHostedScene {
             if !onPlunger { autoLaunchAt = nil }
             else if let due = autoLaunchAt { if now >= due { autoLaunchAt = nil; plungerPull = KcTableLayout.plungerMaxPull * .random(in: 0.6...1); releasePlunger() } }
             else { autoLaunchAt = now + 1.5 }
+        }
+        if Self.notchTest {
+            if let nb = notchBall, now - nb.at >= 2.5 {
+                let p = nb.ball.position, v = nb.ball.physicsBody?.velocity ?? .zero
+                let held = nb.ball.parent != nil && p.y > 190 && hypot(v.dx, v.dy) < 10
+                print("KCNOTCH \(notchIndex - 1) from \(Int(nb.start.x)),\(Int(nb.start.y)) -> \(String(format: "%.1f,%.1f", p.x, p.y)) v \(Int(hypot(v.dx, v.dy)))\(held ? " HELD" : "")")
+                if nb.ball.parent != nil { removeBall(nb.ball) }
+                notchBall = nil
+            }
+            if notchBall == nil, notchIndex < Self.notchStarts.count, now > 2 {
+                let (p, v) = Self.notchStarts[notchIndex]
+                notchIndex += 1
+                let ball = KcBall(at: p)
+                addChild(ball)
+                balls.append(ball)
+                ball.physicsBody?.velocity = v
+                notchBall = (ball, p, now)
+                if notchIndex == Self.notchStarts.count { print("KCNOTCH last") }
+            }
+        }
+        if Self.shotTest, !Self.notchTest, now >= shotTestAt, !game.isGameOver,
+           !balls.contains(where: { !isOnPlunger($0) }) {
+            var shot = KcUpperTable.testShots[shotTestIndex % KcUpperTable.testShots.count]
+            shotTestIndex += 1
+            shotTestAt = now + 9
+            var speed: CGFloat = 1900
+            if Self.stuckRun {
+                let from = Bool.random() ? KcLayout.sweetLeft : KcLayout.sweetRight
+                let a = CGFloat.random(in: 0.25...0.75) * .pi
+                speed = .random(in: 900...2100)
+                shot = (name: "random \(Int(a * 180 / .pi))° \(Int(speed))", from: from,
+                        to: CGPoint(x: from.x + cos(a) * 100, y: from.y + sin(a) * 100))
+                shotTestAt = now + 0.4
+                runShots += 1
+            }
+            let ball = KcBall(at: shot.from)
+            addChild(ball)
+            balls.append(ball)
+            let d = CGVector(dx: shot.to.x - shot.from.x, dy: shot.to.y - shot.from.y)
+            let len = hypot(d.dx, d.dy)
+            ball.physicsBody?.velocity = CGVector(dx: d.dx / len * speed, dy: d.dy / len * speed)
+            if !Self.stuckRun { print("KCSHOT \(shot.name)") }
+        }
+        // the first 1.6 s of each test shot's path, every 0.08 s
+        if Self.shotTest, !Self.stuckRun, now < shotTestAt - 9 + 1.6, let b = balls.last,
+           Int(now / 0.08) != Int((now - Double(dt)) / 0.08) || (b.position.y > 690 && b.position.y < 830) {
+            let v = b.physicsBody?.velocity ?? .zero
+            print("KCPATH \(Int(b.position.x)),\(Int(b.position.y)) v \(Int(v.dx)),\(Int(v.dy)) \(b.isOnFloor ? "" : "ride")")
+        }
+        // stuck-ball check: a ball that stays inside a 60 pt box for 8 s (floor or ride; the plunger excepted)
+        if Self.shotTest {
+            for ball in balls {
+                let id = ObjectIdentifier(ball)
+                let p = ball.position
+                if isOnPlunger(ball) { ballWatch[id] = nil; continue }
+                guard let w = ballWatch[id] else { ballWatch[id] = (now, CGRect(origin: p, size: .zero)); continue }
+                let box = w.box.union(CGRect(origin: p, size: .zero))
+                if box.width > 60 || box.height > 60 {
+                    ballWatch[id] = (now, CGRect(origin: p, size: .zero))
+                } else if now - w.since > 8 {
+                    let v = ball.physicsBody?.velocity ?? .zero
+                    print("KCSTUCK \(Int(box.midX)),\(Int(box.midY)) box \(Int(box.width))x\(Int(box.height)) v \(Int(v.dx)),\(Int(v.dy)) \(ball.isOnFloor ? "floor" : "ride") t \(Int(now))")
+                    runStuck += 1
+                    ballWatch[id] = nil
+                    if Self.stuckRun { removeBall(ball) } else { ballWatch[id] = (now, CGRect(origin: p, size: .zero)) }
+                } else {
+                    ballWatch[id] = (w.since, box)
+                }
+            }
+            if Self.stuckRun, now >= runReportAt {
+                runReportAt = now + 60
+                print("KCRUN t \(Int(now)) shots \(runShots) drains \(runDrains) stuck \(runStuck) score \(game.score) \(upper.tagInfo)")
+            }
         }
         #endif
 
@@ -676,9 +801,17 @@ final class KcTableScene: SKScene, RendererHostedScene {
         let drained = balls.filter { $0.isOnFloor && $0.position.y < KcLayout.drainLineY }
         if !drained.isEmpty {
             drained.forEach { removeBall($0) }
+            #if DEBUG
+            runDrains += drained.count
+            #endif
             cameraRig.shake(strength: 3, duration: 0.25)
             sfx(.drain)
-            if balls.isEmpty, nextBallAt == nil, !game.isGameOver {
+            #if DEBUG
+            let costsBall = !Self.shotTest
+            #else
+            let costsBall = true
+            #endif
+            if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver {
                 game.ballDrained()
                 showBanner(game.isGameOver ? "GAME OVER" : "BALL \(game.ball)")
                 updateStatus()
@@ -740,6 +873,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
                 let p = ball.position
                 // The launch gate is solid only for a ball on its playfield side (a plunge passes up through it).
                 ball.setLaunchGateSolid(p.x > F.laneWallX - 40 && Self.aboveLaunchGate(p))
+                upper.afterPhysics(ball, from: ball.previousPosition, now: gameTime)
             }
             ball.previousPosition = ball.position
             ball.previousVelocity = body.velocity
@@ -789,7 +923,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
                 sfx(.sling)
             }
         default:
-            break
+            upper?.contact(ball: ballNode, node: node, at: gameTime)
         }
     }
 }

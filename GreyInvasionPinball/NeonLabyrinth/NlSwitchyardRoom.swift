@@ -439,7 +439,7 @@ final class NlSwitchyardRoom: NlRoom {
     /// The route first: the ramp when it's open, else the target that lines it up soonest; then the targets the cell
     /// still needs for the outlane save; then the ramp and the rest.
     func robotWanted(saveNeeds: [String]) -> [String] {
-        var route: [String] = ["ramp"]
+        let route: [String] = ["ramp"]
         // T8 M4 v1: aim for the open heading (not walled by the maze) that takes the fewest target hits to line up.
         // With every heading walled, the ramp (a derail) is all there is.
         let headings = (0...2).filter { h in !(NlExit(rawValue: h).map { cell?.walled.contains($0) ?? false } ?? false) }

@@ -15,8 +15,18 @@ struct NlTableView: View {
     @State private var isPaused = false
     #if DEBUG
     @State private var debugGrid = NlColumn.neonGridSize     // T8 M7 v3: the DEBUG next-maze size switch
+    @State private var debugNewRooms = NlColumn.neonNewRooms // T8 M8 v6: the DEBUG newest-rooms-only switch
+    #endif
+    /// T8 M9: the menu's maze size (3 × 3, or 4 × 4 once unlocked) and whether 4 × 4 is unlocked.
+    @State private var menuGrid = NlColumn.neonGridSize
+    @State private var grid4Unlocked = NlColumn.neonGrid4Unlocked
+    #if DEBUG
     #endif
     @Environment(\.scenePhase) private var scenePhase
+    /// T8 M9 (DEBUG): a How to Play capture hides the HUD.
+    @State private var cleanShot = false
+    /// T8 M9: How to Play (menu and pause card; NlHowToPlay.swift).
+    @State private var showHowTo = false
 
     /// Neon cyan, the table's accent (route / neutral in its colour language).
     static let accent = Color(red: 0.10, green: 0.85, blue: 1.0)
@@ -29,7 +39,7 @@ struct NlTableView: View {
         // T8 M7 v1: the first game's maze is built with the table; the Shot Lab keeps the hand-made test maze
         // (its cell numbers: A1 a Vault, B1 a Switchyard, C3 the Core).
         #if DEBUG
-        let first: NlColumn? = ShotLab.launchTable == "neon" ? nil : NlColumn.neonFirstMaze()
+        let first: NlColumn? = ShotLab.launchTable == "neon" || NlColumn.poseRoom != nil ? nil : NlColumn.neonFirstMaze()
         #else
         let first: NlColumn? = NlColumn.neonFirstMaze()
         #endif
@@ -45,7 +55,7 @@ struct NlTableView: View {
             TableSKView(scene: scene, preferredFramesPerSecond: DisplayRate.max)   // 120 or the screen's 60; SKRenderer on devices (iPad pacing)
                 .ignoresSafeArea()
 
-            if screen == .playing {
+            if screen == .playing && !cleanShot {
                 playingOverlay
             }
 
@@ -58,6 +68,10 @@ struct NlTableView: View {
                 gameOverOverlay
             default:
                 EmptyView()
+            }
+
+            if showHowTo {                                  // T8 M9
+                NlHowToPlayView { showHowTo = false }
             }
         }
         .background(Color.black)
@@ -72,7 +86,17 @@ struct NlTableView: View {
             #if DEBUG
             // M1 v2: `-playlab neon` (tools/playlab_run.sh neon) starts the Play Lab at once; `-shotlab neon`
             // (tools/shotlab_run.sh neon) the Shot Lab. The app quits when the run is done.
-            if PlayLab.launchTable == "neon" || (PlayLab.launchTable == nil && ShotLab.launchTable == "neon") {
+            if NlColumn.poseRoom != nil {                  // T8 M9: a How to Play capture (tools/nl_pose_shots.sh)
+                Task { @MainActor in
+                    while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    startGame()
+                    try? await Task.sleep(for: .milliseconds(3000))
+                    cleanShot = true
+                    scene.labUseTestMaze()         // the test maze (its room in A1), not the Menu's generated one
+                    scene.debugPose()
+                }
+            } else if PlayLab.launchTable == "neon" || (PlayLab.launchTable == nil && ShotLab.launchTable == "neon") {
                 let shot = PlayLab.launchTable == nil
                 Task { @MainActor in
                     while scene.view == nil && scene.hostView == nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -107,12 +131,15 @@ struct NlTableView: View {
 
     private func goToMenu() {
         screen = .menu
+        grid4Unlocked = NlColumn.neonGrid4Unlocked       // T8 M9: a Core breach may have just unlocked 4 × 4
+        menuGrid = NlColumn.neonGridSize
         isPaused = false
         scene.isGamePaused = false
         scene.isAttractMode = true
     }
 
     private func gamepadA() {
+        guard !showHowTo else { showHowTo = false; return }   // T8 M9: A closes How to Play
         switch screen {
         case .menu:
             startGame()
@@ -122,7 +149,7 @@ struct NlTableView: View {
     }
 
     private func gamepadMenu() {
-        guard screen == .playing, !game.isGameOver else { return }
+        guard !showHowTo, screen == .playing, !game.isGameOver else { return }
         setPaused(!isPaused)
     }
 
@@ -221,6 +248,40 @@ struct NlTableView: View {
 
     // MARK: - Overlays
 
+    /// T8 M9: the maze size on the Menu: both sizes once 4 × 4 is unlocked, else how to unlock it.
+    @ViewBuilder private var mazeSizeRow: some View {
+        if grid4Unlocked {
+            HStack(spacing: 10) {
+                Text("MAZE")
+                    .font(.orbitron(12, .bold))
+                    .foregroundStyle(.white.opacity(0.6))
+                ForEach([3, 4], id: \.self) { n in
+                    Button {
+                        NlColumn.setNeonGrid4Unlocked(true)   // T8 M9 (review): keeps an older unlock (saved as size 4)
+                        NlColumn.setNeonGridSize(n)
+                        menuGrid = n
+                        #if DEBUG
+                        debugGrid = n
+                        #endif
+                        scene.mazeSizeChanged()
+                    } label: {
+                        Text("\(n) × \(n)")
+                            .font(.orbitron(15, .bold))
+                            .frame(width: 84, height: 40)
+                            .background(Self.accent.opacity(menuGrid == n ? 0.45 : 0.12), in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Self.accent.opacity(menuGrid == n ? 0.9 : 0.3), lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                }
+            }
+        } else {
+            Text("Breach the Core to unlock 4 × 4 mazes")
+                .font(.orbitron(11, .bold))
+                .foregroundStyle(.white.opacity(0.5))
+        }
+    }
+
     private var menuOverlay: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
@@ -249,9 +310,12 @@ struct NlTableView: View {
                 }
                 Spacer()
 
-                overlayButton("Play", prominent: true, action: startGame)
+                mazeSizeRow
 
-                Text("Touch left or right to flip · M1: one cell, drains cost nothing")
+                overlayButton("Play", prominent: true, action: startGame)
+                overlayButton("How to Play") { showHowTo = true }   // T8 M9
+
+                Text("Touch left or right to flip · breach the sectors, reach the Core")
                     .font(.system(.footnote))
                     .foregroundStyle(.white.opacity(0.55))
                     .padding(.top, 8)
@@ -290,6 +354,7 @@ struct NlTableView: View {
                 .padding(.top, 8)
             volumeRow
             overlayButton("Restart", action: startGame)
+            overlayButton("How to Play") { showHowTo = true }       // T8 M9
             overlayButton("Menu", action: goToMenu)
             #if DEBUG
             skipGrid
@@ -311,8 +376,15 @@ struct NlTableView: View {
                             setPaused(false)
                             scene.debugSkip(to: cell.index)
                         } label: {
-                            Text(cell.name)
-                                .font(.orbitron(13, .bold))
+                            VStack(spacing: 1) {                 // T8 M8 v6: the cell's room under its name
+                                Text(cell.name)
+                                    .font(.orbitron(13, .bold))
+                                Text(cell.room)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                                    .opacity(0.75)
+                            }
                                 .frame(width: 52, height: 36)
                                 .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                         }
@@ -329,8 +401,12 @@ struct NlTableView: View {
                     .foregroundStyle(.white.opacity(0.6))
                 ForEach([3, 4], id: \.self) { n in
                     Button {
+                        if n == 3 { NlColumn.setNeonGrid4Unlocked(false) } else { NlColumn.setNeonGrid4Unlocked(true) }
                         NlColumn.setNeonGridSize(n)
                         debugGrid = n
+                        menuGrid = n
+                        grid4Unlocked = NlColumn.neonGrid4Unlocked
+                        scene.mazeSizeChanged()
                     } label: {
                         Text("\(n)×\(n)")
                             .font(.orbitron(13, .bold))
@@ -342,6 +418,18 @@ struct NlTableView: View {
                 }
             }
             .padding(.top, 4)
+            // T8 M8 v6: next mazes with only the newest rooms (Word, Toll Gate, Data Stream). From the next maze built.
+            Button {
+                debugNewRooms.toggle()
+                UserDefaults.standard.set(debugNewRooms, forKey: NlColumn.neonNewRoomsKey)
+            } label: {
+                Text(debugNewRooms ? "NEW ROOMS ONLY: ON" : "NEW ROOMS ONLY: OFF")
+                    .font(.orbitron(11, .bold))
+                    .frame(width: 200, height: 32)
+                    .background(.white.opacity(debugNewRooms ? 0.35 : 0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
         }
         .padding(.top, 6)
     }

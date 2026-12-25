@@ -193,6 +193,11 @@ final class NlCellFloor: SKNode {
     var isTilted: Bool { column?.isTilted ?? false }
     /// T8 M8 v1: a Play Lab robot's game (the Gravity Well lets go for the robot, which can't time a press).
     var isRobotGame: Bool { column?.isRobotGame ?? false }
+    /// T8 M8 v6: the game's tokens (the column's), for the Toll Gate.
+    var tokens: Int {
+        get { column?.tokens ?? 0 }
+        set { column?.tokens = newValue }
+    }
     func score(_ points: Int) { column?.score(points) }
     func haptic(_ intensity: CGFloat) { column?.haptic(intensity) }
     func showBanner(_ text: String) { column?.showBanner(text) }
@@ -282,8 +287,8 @@ final class NlCellFloor: SKNode {
     }
 
     func addWall(points: [CGPoint],
-                 friction: CGFloat = NlTableLayout.wallFriction,
-                 restitution: CGFloat = NlTableLayout.wallRestitution,
+                 friction: CGFloat? = nil,              // nil = NlTableLayout.wallFriction / wallRestitution
+                 restitution: CGFloat? = nil,
                  z: CGFloat = -19.5) {
         // A closed outline (last point = first) is an edge LOOP (CHOMP! M3 v13b: an edge chain lost its closing edge).
         let closed = points.count > 2 && points.first == points.last
@@ -305,8 +310,8 @@ final class NlCellFloor: SKNode {
             halos.add(path, NlNeon.cyan)
         }
         let body = closed ? SKPhysicsBody(edgeLoopFrom: path) : SKPhysicsBody(edgeChainFrom: path)
-        body.friction = friction
-        body.restitution = restitution
+        body.friction = friction ?? NlTableLayout.wallFriction
+        body.restitution = restitution ?? NlTableLayout.wallRestitution
         body.categoryBitMask = NlPhysicsCategory.wall
         body.collisionBitMask = NlPhysicsCategory.ball
         node.physicsBody = body

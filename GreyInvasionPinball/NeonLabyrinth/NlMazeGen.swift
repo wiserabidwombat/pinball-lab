@@ -29,7 +29,7 @@ struct NlSplitMix64 {
 }
 
 struct NlMaze {
-    enum Room { case vault, switchyard, well, ring, core }
+    enum Room { case vault, switchyard, well, ring, sentinel, lock, bumper, whack, word, toll, stream, core }
     let seed: UInt64
     let width: Int
     let height: Int
@@ -42,10 +42,10 @@ struct NlMaze {
     let route: [Int]
 
     static let vaultChancePercent = 60
-    /// T8 M8 v1: where no Vault goes, a Gravity Well (the other Junction) this often, else a Switchyard.
-    static let wellChancePercent = 50
-    /// T8 M8 v2: where a Corridor goes (the Vault's rule), a Power Ring this often, else a Data Vault.
-    static let ringChancePercent = 50
+    /// T8 M8 v5: where no Corridor goes, one of the three Junction rooms (the player picks the heading), evenly.
+    static let junctions: [Room] = [.switchyard, .well, .lock, .stream]   // T8 M8 v6: + Data Stream
+    /// T8 M8 v4: where a Corridor goes (the Vault's rule), one of the three Corridor rooms, evenly.
+    static let corridors: [Room] = [.vault, .ring, .sentinel, .bumper, .whack, .word, .toll]   // T8 M8 v5: + Bumper, Whack; v6: + Word, Toll
 
     /// The cell's open exits (left / top / right) in this maze.
     func opens(_ c: Int) -> Set<NlExit> {
@@ -147,9 +147,9 @@ struct NlMaze {
                 }
                 let vault = fits && rng.below(100) < vaultChancePercent
                 if vault {
-                    rooms.append(rng.below(100) < ringChancePercent ? .ring : .vault)
+                    rooms.append(corridors[rng.below(corridors.count)])
                 } else {
-                    rooms.append(rng.below(100) < wellChancePercent ? .well : .switchyard)
+                    rooms.append(junctions[rng.below(junctions.count)])
                 }
             }
             return NlMaze(seed: seed, width: width, height: height, horizontal: horizontal, vertical: vertical,

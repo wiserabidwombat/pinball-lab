@@ -360,10 +360,11 @@ final class NlGravityWellRoom: NlRoom {
     var playLabShotObjectives: Set<String> { ["coilL", "coilB", "coilR", "wellPowered", "wellCatch"] }
     // T8 M8 v1: NOT MEASURED yet. Guesses from the Vault's measured windows (M6 v7): the side coils sit where its outer
     // blocks do (block1 x 222 / block4 x 378), and the back coil and the well lie on the uplink's centre line.
+    // T8 M9 Shot Lab (powered, cradle, 120 Hz, 2026-12-24): coil windows ~20 ms (B ~20, far coil ~40), well 0.437–0.591.
     let leftShots: [(name: String, delay: Double)] =
-        [("coilL", 0.299), ("coilB", 0.481), ("wellCatch", 0.481), ("coilR", 0.645)]
+        [("coilL", 0.290), ("coilB", 0.355), ("wellCatch", 0.514), ("coilR", 0.653)]
     let rightShots: [(name: String, delay: Double)] =
-        [("coilR", 0.301), ("coilB", 0.459), ("wellCatch", 0.459), ("coilL", 0.647)]
+        [("coilR", 0.285), ("coilB", 0.351), ("wellCatch", 0.513), ("coilL", 0.655)]
     var leftShots60: [(name: String, delay: Double)] { leftShots }
     var rightShots60: [(name: String, delay: Double)] { rightShots }
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []

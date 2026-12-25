@@ -89,7 +89,8 @@ extension NlRoom {
     var leftInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { [] }
     var rightInlane60: [(name: String, lo: CGFloat, hi: CGFloat)] { [] }
     func robotLit(saveNeeds: [String]) -> Set<String> { Set(robotWanted(saveNeeds: saveNeeds)) }
-    func robotGoals(saveNeeds: [String]) -> [PlayGoal] { [] }
+    /// T8 M9: How to Play captures: put the room in a state that shows its goal (default: as it starts).
     func debugPose() {}
+    func robotGoals(saveNeeds: [String]) -> [PlayGoal] { [] }
 }
 #endif

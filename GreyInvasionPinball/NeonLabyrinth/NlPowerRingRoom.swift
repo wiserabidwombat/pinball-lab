@@ -302,8 +302,9 @@ final class NlPowerRingRoom: NlRoom {
     }
     var playLabShotObjectives: Set<String> { ["laneL", "laneR", "ringFull"] }
     // T8 M8 v2: NOT MEASURED yet. Each lane is the opposite flipper's widest cradle shot (about 112°): a late flip.
-    let leftShots: [(name: String, delay: Double)] = [("laneR", 0.70)]
-    let rightShots: [(name: String, delay: Double)] = [("laneL", 0.70)]
+    // T8 M9 Shot Lab (cradle, 120 Hz, 2026-12-24): each flipper crosses to the far lane at 0.660–0.691 s (≈30 ms).
+    let leftShots: [(name: String, delay: Double)] = [("laneR", 0.675)]
+    let rightShots: [(name: String, delay: Double)] = [("laneL", 0.675)]
     var leftShots60: [(name: String, delay: Double)] { leftShots }
     var rightShots60: [(name: String, delay: Double)] { rightShots }
     let leftInlane: [(name: String, lo: CGFloat, hi: CGFloat)] = []

@@ -95,3 +95,15 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | Double bass, piano, trumpet and violin notes in the music | TableY/Sounds/ty_part_*.m4a, ty_rewind.wav | tonejs-instruments by Nicholas Brosowsky (github.com/nbrosowsky/tonejs-instruments), the same notes as Table 14, arranged and mixed by tools/ty_make_sounds.py | Creative Commons Attribution 3.0 (credit required); npm packages MIT |
 | The tune, the drums, the vibraphone and all other sounds | TableY/Sounds/ty_*.wav, ty_part_*.m4a | Written and synthesized for this table (tools/ty_make_sounds.py) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
+## Table 16 · Window Seat
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| The machine, the building, its neighbours and all lighting | WindowSeat/ws_light.bin, ws_light.json | Modelled and path traced in Blender for this table (tools/ws_table.py, ws_table_sets.py, ws_print.py, ws_people.py, ws_render.py, ws_pack.py) | Original, no license needed |
+| How to Play pictures and thumbnail | Assets.xcassets/WsArt (ws_*) | The table's own frames (tools/ws_howto.py) | Original, no license needed |
+| Yellowtail font (the sign) | WindowSeat/ws_yellowtail.ttf | Astigmatic, Google Fonts (github.com/google/fonts, apache/yellowtail) | Apache License 2.0 |
+| Oswald font (messages, menus) | WindowSeat/ws_oswald.ttf | Google Fonts (github.com/google/fonts, ofl/oswald), one weight of it renamed WsOswald | SIL Open Font License 1.1 |
+| League Gothic and Limelight fonts (printed on the playfield only, not in the app) | in the rendered art | Google Fonts | SIL Open Font License 1.1 |
+| Double bass, piano, trumpet, saxophone, trombone and cello notes | WindowSeat/Sounds/ws_part_*.flac, ws_sfx_*.wav | tonejs-instruments by Nicholas Brosowsky (github.com/nbrosowsky/tonejs-instruments), arranged and mixed by tools/ws_make_sounds.py | Creative Commons Attribution 3.0 |
+| Vibraphone, drums, rain and other effects | WindowSeat/Sounds/ | Synthesized for this table (tools/ws_make_sounds.py) | Original, no license needed |

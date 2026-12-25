@@ -132,6 +132,7 @@ extension LabTable {
             ]
         case .tableX: return TxCard.stats
         case .tableY: return TyCard.stats
+        case .windowSeat: return WsCard.stats
         case .kaijuCut:
             // T13 M1: the grey box's floor. The side-by-side comparison with Table 12 fills in at the end (M11).
             return [
@@ -255,6 +256,7 @@ extension LabTable {
             ]
         case .tableX: return TxCard.newNotes
         case .tableY: return TyCard.newNotes
+        case .windowSeat: return WsCard.newNotes
         case .kaijuCut:
             return [
                 LabNote(title: "Same brief, built again", detail: "Table 12's design doc, rebuilt by Claude so the two tables can be measured side by side."),
@@ -347,6 +349,7 @@ extension LabTable {
             ]
         case .tableX: return TxCard.learned
         case .tableY: return TyCard.learned
+        case .windowSeat: return WsCard.learned
         case .kaijuCut:
             return [
                 LabNote(title: "Start from the proven floor", detail: "The flippers, slings and angled inlane feeds are the ones testers already liked, so the new work goes into the upper table."),
@@ -629,6 +632,15 @@ struct LabCreditsView: View {
                     credit("Recorded instruments", "tonejs-instruments · Nicholas Brosowsky", "CC BY 3.0, retuned and arranged for the table")
                     credit("Other sounds", "Synthesized for this table", "Original")
                     credit("Pinball Machines (flippers, targets, plunger, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                }
+                Section("Table 16 · \(WsCard.title)") {
+                    credit("The machine, the building and everyone in it", "Modelled, drawn and path traced for this table", "Original")
+                    credit("Yellowtail (the sign writing)", "Astigmatic · Google Fonts", "Apache License 2.0")
+                    credit("Oswald and League Gothic (score drums, messages, printing)", "Google Fonts", "SIL Open Font License 1.1")
+                    credit("Recorded instruments", "tonejs-instruments · Nicholas Brosowsky", "CC BY 3.0, retuned and arranged for the table")
+                    credit("Other sounds", "Synthesized for this table", "Original")
+                    credit("Pinball Machines (flippers, bumpers, slings, targets, plunger, ball roll)",
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                 }
                 Section {

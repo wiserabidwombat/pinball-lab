@@ -314,6 +314,10 @@ struct PlayRobotFlipper {
     /// angled-feed V) needs less, or every drop starts from a different state and narrow windows are missed.
     /// `-override "Lab.cradleStill=15"` tries a value on any table.
     var cradleStillSpeed: CGFloat = 60
+    /// How long a raised flipper waits for the ball to settle before the robot lets go. On Neon the ball rocks between the
+    /// guide and the flipper for longer than this, and has to be under 15 pt/s: of 103 raised feeds one settled in time, and
+    /// about 55 balls were let go while still rocking (2026-12-24). `-override "Lab.catchSeconds=6"` tries a value.
+    var catchSeconds: Double = 2.5
     /// The tip lead (seconds): for a ball falling just past this flipper's tip, the reactive flip comes this long before
     /// the ball reaches pivot height, where the swinging tip reaches furthest. 0 = the old rule only (timed to the
     /// resting face). About the flipper's stroke time works: CHOMP! measured best at 0.05 (its stroke is ~47 ms;
@@ -634,7 +638,7 @@ final class PlayRobot {
                 } else {
                     modes[i] = .catching(flipper: i, since: since, steadySince: s)
                 }
-            } else if now - since > 2.5 || !free.contains(where: { overFlipper($0, f) || (catchFromFeed[i] && feedComing($0, f)) }) {
+            } else if now - since > Double(LabOverrides.cg("Lab.catchSeconds", CGFloat(f.catchSeconds))) || !free.contains(where: { overFlipper($0, f) || (catchFromFeed[i] && feedComing($0, f)) }) {
                 if catchFromFeed[i] {
                     // Round 9b⁗: a feed raise that didn't settle — was the ball thrown up the table (the crook-press
                     // shape) or did it just roll off / time out?
@@ -1838,9 +1842,12 @@ final class PlayLab {
     }
 
     /// A ball that has sat still for 10 s is logged as an "atRest" incident, once per stop, on every table: Monsoon had no
-    /// watchdog of its own, and its stuck balls ran games to their cap unreported. Not counted: a ball the table holds, one
-    /// on the plunger, and the time a flipper it lies on is held up. (No flight file: the last 5 s are a ball lying still.
-    /// tools/lab_replay_game.py --from shows how it got there.)
+    /// watchdog of its own, and its stuck balls ran games to their cap unreported. Not counted: a ball the table holds and one
+    /// on the plunger. (No flight file: the last 5 s are a ball lying still. tools/lab_replay_game.py --from shows how it
+    /// got there.)
+    /// 2026-12-24: a ball at a raised flipper counts too. The robots take a ball stuck beside a flipper for a cradle and hold
+    /// the button for the rest of the game, which hid 4 of Cthulhu's 5 stuck games. A real cradle never lasted 5 s in 720
+    /// games on the five finished tables.
     private func watchRests(_ view: PlayRobotView) {
         var now: [Int: (at: CGPoint, since: TimeInterval, still: TimeInterval, last: TimeInterval)] = [:]
         for b in view.balls where b.id != 0 && !b.isHeld && !b.onPlunger {
@@ -1848,12 +1855,8 @@ final class PlayLab {
                 now[b.id] = (b.position, view.now, 0, view.now)
                 continue
             }
-            let onRaised = host.playLabFlippers.contains { f in
-                Int(lastButtons) & (f.rightButton ? 2 : 1) != 0
-                    && hypot(b.position.x - f.pivot.x, b.position.y - f.pivot.y) < f.length + 2 * host.playLabBallRadius
-            }
             let before = r.still
-            if !onRaised { r.still += view.now - r.last }
+            r.still += view.now - r.last
             r.last = view.now
             if before < Self.restLimit, r.still >= Self.restLimit {
                 current?.incidents.append(PlayIncident(kind: "atRest", x: Double(r.at.x).rounded(), y: Double(r.at.y).rounded(),
@@ -2494,6 +2497,11 @@ nonisolated enum PlayLabFeeds {
         "The Lamplight": [
             "left": Policy(cradle: 0),
             "right": Policy(cradle: 1),
+        ],
+        // 2026-12-24, from the measured choices: cradled left feeds drain 5.1% within 15 s, flipped ones 7.5%, and in whole
+        // games the expert scored twice as much. Expert only: the other skills keep their own share, which this can't raise.
+        "Grand Tour": [
+            "left": Policy(cradle: 1),
         ],
     ]
 }

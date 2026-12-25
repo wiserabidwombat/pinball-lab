@@ -100,6 +100,8 @@ def main():
                 print("\n".join(l for l in log.stdout.splitlines() + log.stderr.splitlines() if "LAB:" in l or "rror" in l))
                 sys.exit("The game left no record (closed early, or it crashed)")
             again = json.load(open(into))["games"][0]
+        for i in again["incidents"]:
+            print(f"  {i['kind']} at ({i['x']:.0f}, {i['y']:.0f}) from {i['time']:.0f} s")
         same = (game["eventHash"], game["stateHash"]) == (again["eventHash"], again["stateHash"])
         if same:
             print(f"✓ The same game: {game['events']} events and every ball step match ({time.time() - t0:.0f} s)")

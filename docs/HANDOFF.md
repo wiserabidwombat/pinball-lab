@@ -1026,6 +1026,37 @@ Second iPhone pinball table, after the Orbit Pinball proof of concept. Theme: de
   3. Last resort: a ball still outside the table for 0.5 s goes back on the plunger without counting as a drain, and is logged as an `offTable` incident.
 - To check, in a simulator: replay one escape of each kind per table with and without the fix, then 60 games each of advanced and expert per table, same seed. Watch the orbit and ramp shot rates.
 
+## Play Lab · plan: robot games on the Mac without a simulator (2026-12-25, plan only: nothing built, no code changed)
+**Short answer: yes, likely, for Grey Invasion, Cthulhu and Monsoon, without touching the Xcode project. The exact-match test decides whether its numbers can replace the Simulator's.** Model: Rear Window's tools/ws_mac (its worktree): swiftc builds the table for Mac Catalyst and a small main.swift steps `SKRenderer.update` at 1/120 s.
+
+**What it gains.** Headless Simulator runs aren't slow: 120 games take 12-16 min now (about 23 h of table time on Grey Invasion). They play one game at a time. Every game already has a launch of its own, so on the Mac several can run side by side. With 8 on the 12 cores, about 2 min per 120 games is my estimate, not measured. It also ends the wait for a simulator turn. ws_mac's "60 games in under a minute" is one simpler table, not a forecast for these.
+
+**Why it can work.**
+- The three tables, Lamplight and Grand Tour already run with no drawing in fixed steps (`HeadlessLabView`), use the seeded `labRandom`, and record `eventHash` / `stateHash` per game.
+- PhysicsKit is 43.0.1 on this Mac (27.2.1) and in the iOS 27.0, 27.1 and 27.2 runtimes. SpriteKit is 53.1.1 on the Mac and in iOS 27.2, but 53.0.2 in iOS 27.0, which our lab simulators use. The same version number doesn't prove the same machine code.
+- No table takes a physics body from a texture, so missing art can't change the physics.
+
+**What it takes.**
+1. Target membership: none. New tools/lab_mac/build.sh compiles all of GreyInvasionPinball/ with swiftc for `arm64-apple-ios27.0-macabi`, the App file without its `@main`, plus a main.swift. All tables come along, with no per-table file list or stubs like ws_mac's. Pictures: compile the asset catalogue for the Mac beside the program (the scenes ask whether baked art exists).
+2. TableSKView.swift: `LabFast` is on only for `targetEnvironment(simulator)`; also allow `macCatalyst`. The only gate found. Shared file: tell the other sessions.
+3. main.swift does what `HeadlessLabView` and the table view's `.onAppear` do: make the scene, give it the simulator's screen size, `didMove`, `debugStartPlayLab()`, then step, freeing memory after every step. A list of table name -> scene, one line per table.
+4. PlayLab.swift: `PlayLabBuild.device` says "Mac", so a Mac report can't pass for a Simulator one. `-lab-folder` already sends reports anywhere.
+5. tools/lab_fixed_physics.sh: a Catalyst build of the helper. Biggest unknown: it must catch PhysicsKit's memory requests on the Mac too ("fixed physics on", missed = 0). Without it nothing replays.
+6. tools/lab_mac/run.sh: N processes, one game each, each with its own report, then tools/playlab_merge.py; keep the game numbers so lab_replay_game.py still works.
+
+**How to prove the physics is the same.** Same commit, seed, game list and screen size; first with the same optimization level as the Simulator build (-Onone), then -O.
+- A. Mac against itself: 48 games per table twice, all hashes equal; again with 1 and with 8 processes at once.
+- B. Mac against Simulator: 12 games per skill, 4 skills, 3 tables = 144 games, compared with tools/playlab_replay_check.py. Pass = 144 of 144 with equal `eventHash` AND `stateHash` (every ball's exact position and speed on every step). Do it on iOS 27.2 first (same SpriteKit), then 27.0; if only 27.2 matches, the SpriteKit version is the difference.
+- C. If they differ: `-lab-trace` on both finds the first step that does. Check memory order, seeded hashing, screen size, then SpriteKit version.
+- D. If they can't be made equal: the Mac is good for quick A/B tests with both sides on the Mac, and nothing else. Accepted health checks, robot timings (a few ms wide) and the last check before Aaron plays stay in the Simulator. Similar averages don't count as a pass.
+- E. Keep it true: repeat B with 1 game per skill after every macOS, Xcode or runtime update; if it fails, the runner refuses to write into ShotLab/.
+
+**Order.** (1) Grey Invasion alone: build, A, B. Stop and report if B fails and C finds no cause. (2) Cthulhu and Monsoon. (3) Lamplight and Grand Tour, also replayable already. (4) Shot Lab and Rules Lab (same scenes, other start calls). (5) Chomp, Quest and Kaiju have a robot but don't use `labRandom`; Neon's own random calls aren't seeded either (0 of 4 replayed). They must be routed through it before anything can be proven. 9 to Alive replayed 4 of 4 but needs a longer check. Quiet Hours, Second Hand and Window Seat have robots of their own.
+
+**Stays in the Simulator or on the phone:** screenshots, `lab_replay_game.py --show`, frame rate, haptics, touch. And the Simulator is a stand-in too: matching it says nothing new about the iPhone.
+
+**About ws_mac itself (not changed):** its random numbers are unseeded (stubs.swift) and it doesn't load the physics helper, so its games can't be compared one by one with the Simulator yet.
+
 ## Table 16 Window Seat · T16 M1 v1 (2026-12-25, played by Aaron, committed on Aaron's OK, not pushed)
 - Aaron's ask: "let's make it look as realistic as possible ... real looking metal, plastic parts, reflections, lighting everything." Original characters and art; no film names.
 - **Rules (WsGame):** six neighbours behind six windows, seven shots (six windows, telephone in the middle). Every look gives a clue and turns out the lights of whoever it doesn't fit. Three or fewer left: call, then name one within 25 s (solve bonus x windows still lit). Right: three-ball arrest. Each look adds 2 footprints (3 if it's the culprit: that's the tell), eight bring the visitor. S-H-H takes 4 away and relights both kickbacks. Bumper heat brings the storm (2 balls, free looks). Three cases: The Whole Block (4 balls), then a harder round.
@@ -1101,3 +1132,24 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
   inlane far more, and make 75 % of it). That run is now Grand Tour's reference.
 - In the references, not failing: balls that get through an inner wall and stay in play (Grand Tour 92, Monsoon 37, Grey
   Invasion 20, Cthulhu 5, Lamplight 3), and 5 fast balls stuck in Monsoon at (470, 526–592), beside the standup bank.
+
+## 2026-12-26 · Lab thread: Table 13 (kaijucut) in the Shot Lab and Play Lab (committed on Aaron's OK, not pushed)
+
+- **New:** `KaijuCut/KcLab.swift` (DEBUG: Shot Lab + Play Lab host, robot goals, milestones), the KaijuCut rows in `PlayLabWindows.swift` (three pooled Shot Lab seeds), kaiju/kaijucut in `tools/shotlab_windows.py`, both Kaiju tables in the milestone table of `tools/playlab_report.py`; `tools/shotlab_run.sh` now takes kaijucut for every start. Robots stay off with `-kcRules`, `-kcPose`, `-kcAutoPlay`.
+- **Scenario:** `tools/shotlab_run.sh kaijucut towersdown` sweeps with all towers fallen (jaw channels and the portal).
+- **60 seeded games a skill (T13 H1 v2; seeds 20260 / 20261), beginner / intermediate / expert:** Omega Protocol started: Table 13 5 / 60 / 68%, Table 12 0 / 17 / 80%. City Saved: 3 / 52 / 65% and 0 / 17 / 80%. The brief wants 5-15% of intermediates to reach Omega: Table 13 is far too generous, Table 12 about right (95% interval 9-28%).
+- **Not the inlane aim:** Table 13 intermediates replayed without inlane windows: again 60%.
+- **Stuck balls, Table 13:** (480, 791) beside the mecha bank in 2 of 180 games, 3 of 60 in the replay in real play: fast flipper shots in multiball pass through the Mecha face (the 4 scatter drops there started inside the island: a lab fault, fixed); single cases at (238, 986), (88, 824), (137, 826), (450, 285), (461, 257). Table 12: none.
+- **Reading a report:** `ballsPlayed` leaves out extra balls on both Kaiju tables, so the report's time per ball reads long (Table 13 intermediate 159 s, really 119 s). Expert times are cut by the 20-minute cap.
+- Reports: `playlab-kaijucut-2026-12-26T16-47-02Z-p52071`, `playlab-kaiju-2026-12-26T17-07-35Z-p60597`, replay `playlab-kaijucut-2026-12-26T17-21-54Z-p69325`.
+
+**T13 T1 v1 (railgun damage 1, every 4th ramp, can't kill), same day**
+- **Cradle corrected:** in `KcLab.swift` the trapped ball's rest was 3.5 pt off, which moved every cradle timing by ~0.145 s. Expert results before the fix (Omega 68% at H1 v2, 5% at T1 v1) are from mistimed shots. Timings re-measured (`build/kc_lab/kc_windows.py`).
+- **60 games a skill, corrected robots (`playlab-kaijucut-2026-12-26T18-25-52Z-p90066`):** Omega 0 / 7 / 5%; Kaiju 1 beaten 2 / 38 / 57%; time per ball 28 / 68 / 139 s; no stuck balls recorded. Intermediates are on target, experts far too low.
+- **What-ifs, 30 games a skill, intermediate / expert Omega:** `Kc.railgunKills=1` 17 / 17%; `Kc.railgunKills=1,Kc.railgunEvery=3` 27 / 53% (`playlab-kaijucut-2026-12-26T18-41-12Z-p97800`, `playlab-kaijucut-2026-12-26T18-47-12Z-p733`).
+
+**T13 T1 v2 (portal-loaded railgun may finish a Kaiju, easier first Kaiju, solid islands), same day**
+- **60 games a skill (`playlab-kaijucut-2026-12-26T19-14-14Z-p12270`), beginner / intermediate / expert:** Omega 0 / 12 / 25%; City Saved 0 / 10 / 18%; Kaiju 1 beaten 5 / 70 / 88%; time per ball 23 / 77 / 136 s. Intermediates on target, experts still low (Table 12: 80%), beginners' first Kaiju still rare (Table 12: 32%).
+- **Balls inside a tower or island:** none in 180 games by the paths (`build/kc_lab/inside.py`), no rescue logged. At T1 v1 there were brief entries in games 67, 71 and 103, which the "stuck" count didn't show.
+- **One ball left the table:** game 100 (intermediate), 147 s, up the airstrike orbit at ~2,900 pt/s and out through the roof near (473, 1270).
+- `tools/playlab_run.sh` now keeps the table's "KC trapped" and "KC inlane" lines in the run log.

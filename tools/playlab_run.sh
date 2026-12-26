@@ -147,11 +147,35 @@ echo "▶ Stops if nothing is written for $IDLE_MIN min (hard cap $(( BUDGET / 6
 OUT="$DERIVED/launch-$TABLE-$DEV_KEY.out"
 : > "$OUT"; rm -f "$OUT.report"
 launch() { xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" "$@" | grep --line-buffered -E "LAB:|PLAY LAB" | tee -a "$OUT" || true; }
-# 2026-12-25: twice a launch came up paused and never began its game, and the run ended there 25 min later. A game says so
-# within seconds: after START_SEC without a word the app is ended, and the loop below tries that game again.
+# 2026-12-25: twice a launch came up paused and never began its game, and the run ended there 25 min later.
+# 2026-12-26: judged by processor time, not by what is printed (the app may hold its lines back until it quits, so a long
+# game looked hung). A headless game uses about a whole core; the paused one used 5% of one. An app that used less than 15%
+# over START_SEC seconds is ended, and the loop below tries that game again. An app that can't be found is left alone.
 START_SEC=${START_SEC:-60}
+app_cpu() {   # "<pid> <seconds of processor time>" of the app on this Simulator, or nothing
+  local pid
+  pid=$(pgrep -f "/Devices/$UDID/.*GreyInvasionPinball.app/GreyInvasionPinball" | head -1) || true
+  [ -n "$pid" ] || return 0
+  ps -o time= -p "$pid" | awk -v pid="$pid" '{ n = split($1, t, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + t[i]; print pid, s }' || true
+}
+watch_game() {
+  local before="" now
+  sleep $(( START_SEC < 5 ? 1 : 5 ))
+  while :; do
+    before=$(app_cpu)
+    sleep "$START_SEC"
+    now=$(app_cpu)
+    if [ -n "$now" ] && [ "${before% *}" = "${now% *}" ] &&
+       awk -v a="${before#* }" -v b="${now#* }" -v t="$START_SEC" 'BEGIN { exit !(b - a < 0.15 * t) }'; then
+      touch "$OUT.hung"
+      xcrun simctl terminate "$UDID" "$BUNDLE"
+      return 0
+    fi
+  done
+}
 launch_game() {
-  ( sleep "$START_SEC"; grep -q "LAB: game" "$OUT" || xcrun simctl terminate "$UDID" "$BUNDLE" ) >/dev/null 2>&1 &
+  rm -f "$OUT.hung"
+  watch_game >/dev/null 2>&1 &
   local timer=$!
   launch "$@"
   kill "$timer" 2>/dev/null || true
@@ -171,9 +195,15 @@ one_by_one() {
     launch_game -playlab-only "$n" ${into[@]+"${into[@]}"}
     # Once in a few hundred launches the Simulator doesn't start the app at all: try that game again.
     for _ in 1 2 3 4 5 6; do
-      grep -q "LAB: game" "$OUT" && break
+      if [ -e "$OUT.hung" ] && [ -z "$(saved)" ]; then
+        echo "▶ Game $n stood still — ended it, again"
+      elif grep -q "LAB: game" "$OUT"; then
+        break
+      else
+        echo "▶ Game $n didn't launch — again"
+      fi
       sleep 3
-      echo "▶ Game $n didn't launch — again"
+      : > "$OUT"
       launch_game -playlab-only "$n" ${into[@]+"${into[@]}"}
     done
     [ -n "$(saved)" ] || { echo "▶ Game $n left no record — stopping (finished games are in the report)"; break; }

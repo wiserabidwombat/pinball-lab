@@ -466,3 +466,77 @@ what follows: low 117 fps, worst 17 ms.
   - The red alert once all three towers are down, and the blackout while the railgun charges.
   - fps · low against the 117 baseline.
   - If a flash is too strong or too weak, or a mood too dark, each is one number in KcFlashers.
+
+### M3 v4 committed (2026-12-26) — 461f90c
+Aaron: "Kaiju is ready for next." Committed on its own (Table 13 files only), not pushed.
+
+### M4 v1 (2026-12-26) — rules, part 1: the Kaiju fights (tag "T13 M4 v1"); uncommitted
+The plan's rule milestones are M7–M8, but the coordinator brought them forward. The rulesheet is
+**`docs/rules/kaiju-claude-cut.md`** (slug `kaijucut`, prefix KC, 18 rules), written from the brief and this plan.
+The multiballs, the wizard's play, Protocol 2, bonus, multiplier, extra ball, skill shot and tilt are written there as
+plans, marked `untested`.
+- **New `KcRules.swift`:** the upper table now only reports what happened (`KcEvent`: tower hit/fall, jaw, railgun
+  loaded/fired, ramps, orbits, spinner, lanes, pops, scoop, banks, hex save, slings). The rules score it, say it, light
+  the inserts, fire the flashers and choose the mood. The grey-box placeholders (KcUpperPoints, the upper table's
+  own banners, flashes and insert logic, the mood guess) are gone.
+- **The shield:** a jaw hit damages a Kaiju only through a fallen tower's channel (the layout already makes the jaw
+  unreachable otherwise; the rules also refuse it: `SHIELDED`). The railgun flies over the skyline: in a fight it always
+  aims at the jaw and lands a 2 HP crit; outside a fight it topples the weakest tower.
+- **Three Kaiju in order, drawn out by a falling tower:**
+  - **Tidebreaker,** 3 HP, 150,000. The tide raises every fallen tower after each hit.
+  - **Voltjaw,** 4 HP, 250,000. 20 spinner spins charge the Power Surge, worth +1 HP on the next hit.
+  - **Apex Rex,** 5 HP, 400,000. His stomp jolts the table and pops his foot up in the plaza (a new post at (284, 860),
+    from kc_upper.py's STOMP), first 6 s after he surfaces and then every 18 s after it comes down. The Mecha bank
+    knocks it down.
+
+  A fight lasts until the Kaiju is beaten, across balls. Beating one rebuilds the skyline. All three light Omega
+  Protocol (the flag and the banner; its play is next).
+- **Lamps, flashers, mood from the rules:**
+  - The skyline arrow flashes red when the Kaiju is exposed, and chases in his colour while he is shielded.
+  - The right orbit chases yellow (Voltjaw charging) and flashes when the surge is ready.
+  - The Mecha bank flashes orange while the foot is up.
+  - Flashers: the Kaiju's colour when he surfaces and on hits, all four when one is beaten.
+  - Mood: alert while a Kaiju is exposed, blackout while the railgun charges.
+- **Scores:** sling 500, pop 1,000, lane 2,500, orbit 10,000, ramp 15,000, scoop 10,000, target 2,500, bank 10,000,
+  spin 300 (1,000 against Voltjaw), tower hit 2,500, fall 15,000, railgun shot 5,000, 50,000 per Kaiju HP, plus each
+  Kaiju's prize.
+- **Ball save:** 14 s from when the ball leaves the plunger, once per ball (`BALL SAVED`, back on the plunger).
+- **HUD:** the status line under the score is the goal, e.g. `TIDEBREAKER ●●○ · HIT THE JAW`,
+  `VOLTJAW ●●●● · TOPPLE A TOWER · SPIN FOR SURGE 7/20`, `MECHA BANK: KNOCK THE FOOT DOWN`, plus `· BALL SAVE`.
+- **Rules Lab:** Table 13's own host in KcTableScene (DEBUG), run with `-playlab kaijucut -kcRules all`. 7 scripts
+  (calibrate, shield, railgun, tidebreaker, voltjaw, apexRex, ballSave): **53 pass, 0 fail**. The first run had 5
+  failures, all in one script's setup (its first jaw shot also counted as a tower hit), now fixed. A note for the lab
+  thread is in docs/rules/PLAYLAB-NOTE-KAIJUCUT-RULES.md (the README coverage sync is theirs).
+- **Simulator:** a 3-minute random-shot run had 0 stuck balls, 319,200 points, and Tidebreaker drawn out. 60 fps,
+  low 52, worst 17 ms (that run fires a new ball every few seconds); the HUD read `TIDEBREAKER ●●● · HIT THE JAW`.
+- **To check (⌘R "T13 M4 v1"):**
+  - Topple a tower: the Kaiju surfaces, the table goes red, and the skyline arrow flashes.
+  - Hit the jaw through the open channel and watch the HP pips. Tidebreaker's tower comes back up after each hit.
+  - The railgun (every 3rd left ramp) takes 2 HP.
+  - Voltjaw's spinner surge, and Apex Rex's stomp foot with the Mecha bank.
+  - The ball save, and fps against the 117 baseline.
+  - Do the fights feel too long or too short? HP, the surge count and the stomp time are each one number in KcRules.
+
+### M4 v1 r2 + M4 v2 (2026-12-26) — tighter rule checks, and the railgun loop (tag "T13 M4 v2"); uncommitted
+- **Aaron: "Kaiju got stuck in railgun charging, shooting and back to charging… loop."** Cause: in a fight the rules
+  aim the railgun at the jaw, and the shot's path ended at (284, 1000), behind tower C, on the subway portal
+  (284, 990). The portal sent the ball back to the railgun, again and again. Fix (KcUpperTable): after a jaw hit the
+  flying ball falls back over the skyline to (284, 895) in the plaza and rolls to the flippers; for 2 s after a railgun
+  shot lands, the portal ignores that ball. No geometry changed. New check `railgunStates` fires the railgun in 4
+  states (no fight; a fight with a channel open; a fight with every tower standing; all towers down, Omega lit). Each
+  time it checks that no ride is left, the railgun is empty, the blackout is off, and no "RAILGUN" banner follows for
+  3 s: 27 pass.
+- **Checks tightened** from the lab thread's Table 13 list in RULES-AUDIT.md. Exact scores; Apex Rex on his real 6 s
+  and 18 s clocks; a drain after the 14 s save costs the ball; towers C and R's channels; the 0.3 s and 140 pt/s hit
+  rule; 2 ramps don't load the railgun; the railgun topples the weakest tower; a Kaiju stays across balls and no second
+  one comes; the tide after a railgun hit; Voltjaw's 4 HP, 1,000 a spin, 19 spins not enough, the surge on a railgun
+  crit, his 250,000; the hex shield's raise, save and 20 s; the tilt. Rulesheet: 7 rules `asserted: full`,
+  3 `partial` (Omega, hex shield, tilt: their unbuilt parts are pending), 8 **Pending (not built yet)**.
+- **Shared route:** `HEADLESS=0 FAST=0 DEVICE="iPhone 17 Pro Max · kaijucut" DERIVED=build/playlab-kc python3
+  tools/lab_health.py kaijucut --only rules --sync-rules`: **148 passed, 0 failed across 16 scripts**, 3.3 min,
+  ShotLab/health-kaijucut-2026-12-26T12-47-32Z.json; README coverage refreshed by the tool. The default headless
+  fast-forward run (8 steps a frame, zero render) hung for ~17 h on this table and was stopped. Not yet known why
+  (probably Table 13's own `-kcRules` start under headless stepping). Use HEADLESS=0 FAST=0 for Table 13 for now.
+- Bugs found by the checks: none in the rules. The railgun loop came from Aaron's play. Script setup fixes only:
+  shots right after a hit act, the log window for a `.forbid` after a shot, a drain taking the plunger ball counting
+  as a launch (lab only: `rulesLabDrain` now clears ballOnPlunger), and the spin counters carrying over between scripts.

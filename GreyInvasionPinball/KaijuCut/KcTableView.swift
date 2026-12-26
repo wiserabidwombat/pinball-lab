@@ -66,6 +66,15 @@ struct KcTableView: View {
             }
             // T13 M2 v3: -kcLightTest keeps every live light pulsing (the look, and the worst-case frame cost).
             KcLighting.test = ProcessInfo.processInfo.arguments.contains("-kcLightTest")
+            // T13 M4 v1: -kcRules <script|all> starts a game and runs the Rules Lab (quits when done).
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-kcRules"), i + 1 < args.count {
+                let script = args[i + 1]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    startGame()
+                    scene.debugStartRulesLab(script)
+                }
+            }
             #endif
         }
         .onDisappear { LabGamepad.shared.release("kaijuCut") }

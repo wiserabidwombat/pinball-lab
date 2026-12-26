@@ -37,7 +37,16 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private var upper: KcUpperTable!
     /// T13 M3 v4: the flasher domes, their light pools and the lighting moods.
     private var flashers: KcFlashers!
+    /// T13 M4 v1: the rules (bosses, the shield, scoring, ball save, lamps; docs/rules/kaiju-claude-cut.md).
+    private var rules: KcRules!
     #if DEBUG
+    fileprivate var rulesLab: RulesLab?
+    /// Rules Lab: balls set aside between shots (frozen off the table), and whether the next drain costs a ball.
+    fileprivate var labParked: Set<ObjectIdentifier> = []
+    fileprivate var labDrainCosts = false
+    #endif
+    #if DEBUG
+    fileprivate var rulesHold = false
     /// `-kcMood alert|blackout` holds that mood; `-kcFlashTest` fires each flasher in turn every 0.7 s (look checks).
     private static let forcedMood: KcFlashers.Mood? = {
         let a = ProcessInfo.processInfo.arguments
@@ -158,7 +167,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M3 v4"
+    static let buildTagText = "T13 M4 v2"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -230,12 +239,18 @@ final class KcTableScene: SKScene, RendererHostedScene {
         addPlunger()
         addLaunchGate()
         upper = KcUpperTable(in: self)
-        upper.onScore = { [weak self] in self?.game.add($0) }
-        upper.onBanner = { [weak self] in self?.showBanner($0) }
         upper.onSound = { [weak self] in self?.sfx($0) }
         upper.onShake = { [weak self] in self?.cameraRig.shake(strength: $0, duration: 0.25) }
         flashers = KcFlashers(in: self)
-        upper.onFlash = { [weak self] f, color, strength in self?.flash(f, color: color, strength: strength) }
+        rules = KcRules(game: game, upper: upper)
+        upper.onEvent = { [weak self] in self?.rules.handle($0) }
+        rules.onBanner = { [weak self] in self?.showBanner($0) }
+        rules.onSound = { [weak self] in self?.sfx($0) }
+        rules.onShake = { [weak self] in self?.cameraRig.shake(strength: $0, duration: 0.25) }
+        rules.onFlash = { [weak self] f, color, strength in self?.flash(f, color: color, strength: strength) }
+        #if DEBUG
+        rules.onEventLog = { [weak self] in self?.rulesLab?.log($0) }
+        #endif
     }
 
     private func addFloor() {
@@ -546,6 +561,11 @@ final class KcTableScene: SKScene, RendererHostedScene {
         bannerClearAt = nil
         slingHits = 0
         game.reset()
+        rules?.reset()
+        rules?.newBall()
+        #if DEBUG
+        labParked.removeAll()
+        #endif
         updateStatus()
         padAArmed = false                          // the A press that started the game isn't a plunger pull
         plungerPull = 0
@@ -558,12 +578,15 @@ final class KcTableScene: SKScene, RendererHostedScene {
         #if DEBUG
         if Self.shotTest { print("KCBANNER \(text) score \(game.score)") }
         #endif
+        #if DEBUG
+        rulesLab?.log(text)
+        #endif
         game.banner = text
         bannerClearAt = gameTime + KcTableLayout.bannerSeconds
     }
 
     private func updateStatus() {
-        game.status = "KAIJU PROTOCOL · CLAUDE CUT · BALL \(game.ball) OF \(KcTableLayout.ballsPerGame)"
+        game.status = rules?.statusLine ?? "KAIJU PROTOCOL · CLAUDE CUT"
     }
 
     private func sfx(_ s: MonSound) {
@@ -631,6 +654,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private func updateFlippers() {
         var left = activeTouches.values.contains(.left) || padLeft
         var right = activeTouches.values.contains(.right) || padRight
+        #if DEBUG
+        if rulesHold { left = true; right = true }
+        #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
         if left && !leftFlipper.isPressed { sfx(.flipper) }
         if right && !rightFlipper.isPressed { sfx(.flipper) }
@@ -726,6 +752,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
         gameTime += step
         let now = gameTime
         if isAttractMode { return }
+        #if DEBUG
+        rulesLab?.update(now: now)
+        #endif
 
         let dt = CGFloat(step)
         lastStep = dt
@@ -736,7 +765,8 @@ final class KcTableScene: SKScene, RendererHostedScene {
         slingshots.forEach { $0.settle() }
         governInlanes()
         upper.step(dt: dt, now: now, balls: balls)
-        var mood = upper.mood
+        rules.update(now: now, balls: balls)
+        var mood = rules.mood
         #if DEBUG
         if let forced = Self.forcedMood { mood = forced }
         if Self.flashTest, now >= flashTestAt {
@@ -751,7 +781,10 @@ final class KcTableScene: SKScene, RendererHostedScene {
         flashers.update(dt: dt)
         upper.setBrightness(flashers.brightness)
         let onPlunger = isBallOnPlunger
-        if game.ballOnPlunger != onPlunger { game.ballOnPlunger = onPlunger }
+        if game.ballOnPlunger != onPlunger {
+            if game.ballOnPlunger { rules.ballLaunched(at: now) }      // the ball left the plunger: the save's clock starts
+            game.ballOnPlunger = onPlunger
+        }
         #if DEBUG
         // T13 M2 v3: -kcAutoLaunch plunges each ball 1.5 s after it lands on the plunger (Simulator look checks).
         if Self.autoLaunch {
@@ -840,7 +873,10 @@ final class KcTableScene: SKScene, RendererHostedScene {
         }
 
         // A drain: the last ball in play costs a ball; the next comes on the plunger.
-        let drained = balls.filter { $0.isOnFloor && $0.position.y < KcLayout.drainLineY }
+        var drained = balls.filter { $0.isOnFloor && $0.position.y < KcLayout.drainLineY }
+        #if DEBUG
+        drained.removeAll { labParked.contains(ObjectIdentifier($0)) }
+        #endif
         if !drained.isEmpty {
             drained.forEach { removeBall($0) }
             #if DEBUG
@@ -849,11 +885,15 @@ final class KcTableScene: SKScene, RendererHostedScene {
             cameraRig.shake(strength: 3, duration: 0.25)
             sfx(.drain)
             #if DEBUG
-            let costsBall = !Self.shotTest
+            let costsBall = rulesLab != nil ? labDrainCosts : !Self.shotTest
+            labDrainCosts = false
             #else
             let costsBall = true
             #endif
-            if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver {
+            if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver, rules.saveDrain(at: now) {
+                nextBallAt = now + 0.8                                  // the ball save: the same ball again
+            } else if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver {
+                rules.newBall()
                 game.ballDrained()
                 showBanner(game.isGameOver ? "GAME OVER" : "BALL \(game.ball)")
                 updateStatus()
@@ -956,7 +996,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         switch other.categoryBitMask {
         case KcPhysicsCategory.slingshot:
             if let sling = node.parent as? KcSlingshot, sling.hit(ball: ballBody, at: gameTime) {
-                game.add(KcPoints.slingshot)
+                rules?.handle(.sling)
                 slingHits += 1
                 lightRig?.flash(ballNode.position.x < KcLayout.centerX ? .slingLeft : .slingRight)
                 hitHaptic.impactOccurred(intensity: 0.6)
@@ -975,3 +1015,318 @@ extension KcTableScene: SKPhysicsContactDelegate {
         MainActor.assumeIsolated { handleContact(contact) }
     }
 }
+
+// MARK: - Rules Lab host (T13 M4 v1; docs/rules/kaiju-claude-cut.md). Launch: -playlab kaijucut -kcRules all
+
+#if DEBUG
+extension KcTableScene: RulesLabHost {
+    /// T13 M4 v1 (checks tightened in M4 v1 r2, from docs/rules/RULES-AUDIT.md's Table 13 list): one script per rule
+    /// where it can be, exact points (.assertScoreRange n...n) wherever a check counts score.
+    static let rulesScripts: [String: [RulesStep]] = {   // a closure, as tools/rules_doc.py reads it
+        return [
+        "calibrate": [
+            .shot("towerC"), .expect("event:towerC"),
+            .shot("subwayRamp"), .expect("event:subwayRamp"),
+            .shot("mechaRamp"), .expect("event:mechaRamp"),
+            .shot("harborOrbit"), .expect("event:harborOrbit"),
+            .shot("airstrikeOrbit"), .expect("event:spinner"),
+            .shot("evacScoop"), .expect("event:evacScoop"),
+            .shot("mecha0"), .expect("event:mecha0"),
+            .shot("grid1"), .expect("event:grid1"),
+        ],
+        // KC-PRG-01: the skyline shields the Kaiju
+        "shield": [
+            .assertFlag("bossActive", false),
+            .shot("jawL"), .expect("event:towerL"), .forbid("event:jaw", 2),    // tower L takes the hit (2 HP left)
+            .assertValue("towerL", 2...2),
+            .shot("towerL"), .shot("towerL"), .expect("TIDEBREAKER SURFACES"),
+            .assertFlag("bossActive", true), .assertFlag("exposed", true), .assertValue("bossHP", 3...3),
+            .markScore,
+            .shot("jawL"), .expect("TIDEBREAKER HIT"), .assertValue("bossHP", 2...2), .assertScoreRange(50_000...50_000),
+            .wait(1.5), .assertValue("towersDown", 0...0),          // the tide: the tower rises again
+            .shot("jawL"), .expect("event:towerL"), .forbid("event:jaw", 2),
+        ],
+        "skylineChannels": [
+            .act("hitR"), .act("hitR"), .assertValue("towerR", 2...2),     // 2 hits at once: the 0.3 s rule counts 1
+            .act("slowHitR"), .assertValue("towerR", 2...2),               // slower than 140 pt/s: no hit
+            .wait(0.5),                                                    // past the 0.3 s after the acts' hit
+            .shot("jawR"), .expect("event:towerR"), .forbid("event:jaw", 2),
+            .shot("towerR"), .expect("event:towerFallR"), .expect("TIDEBREAKER SURFACES"),   // its 3rd hit
+            .shot("jawR"), .expect("TIDEBREAKER HIT"),                     // through tower R's channel
+            .wait(1.5),
+            .shot("towerC"), .shot("towerC"), .shot("towerC"), .expect("event:towerFallC"),
+            .shot("towerC"), .expect("RAILGUN LOCKED ON TIDEBREAKER"),     // tower C's channel: the subway portal
+        ],
+        // KC-PRG-02: the railgun
+        "railgun": [
+            .act("toppleC"), .expect("TIDEBREAKER SURFACES"),
+            .act("ramps2"),
+            .markScore,
+            .shot("subwayRamp"), .expect("SUBWAY RAMP → RAILGUN"),
+            .expect("RAILGUN LOCKED ON TIDEBREAKER"), .assertFlag("railgunLoaded", true),
+            .expect("RAILGUN CRIT"), .assertValue("bossHP", 1...1),
+            .assertScoreRange(120_000...120_000),                          // ramp 15,000 + shot 5,000 + 2 HP 100,000
+        ],
+        "railgunLoad": [
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 1/3"),
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 2/3"), .forbid("RAILGUN", 2), .assertFlag("railgunLoaded", false),
+            .act("hitR"),                                                  // tower R is the weakest (2 HP)
+            .shot("subwayRamp"), .expect("SUBWAY RAMP → RAILGUN"), .expect("RAILGUN CHARGING"),
+            .expect("event:towerFallR"), .assertValue("towerR", 0...0), .assertValue("towerL", 3...3),
+            .assertFlag("bossActive", true),                               // the falling tower drew Tidebreaker out
+        ],
+        // T13 M4 v2 (Aaron's railgun loop): after each railgun shot the ball is free, the railgun idle, the blackout
+        // over, and nothing reloads it, in each state: no fight, a fight with a channel open, a fight with every tower
+        // standing, and all towers down with no Kaiju (Omega lit)
+        "railgunStates": [
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"), .expect("event:railgunFired"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
+            .act("mark"), .forbid("RAILGUN", 3), .assertFlag("bossActive", true),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN CRIT"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
+            .act("mark"), .forbid("RAILGUN", 3), .assertValue("towersDown", 0...0),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("TIDEBREAKER DEFEATED"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
+            .act("mark"), .forbid("RAILGUN", 3),
+            .act("defeat3"), .act("toppleL"), .act("toppleC"), .act("toppleR"), .assertValue("towersDown", 3...3),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"), .expect("KAIJU CORE"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
+            .act("mark"), .forbid("RAILGUN", 3),
+        ],
+        // KC-MOD-01: Kaiju fights
+        "fights": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"),
+            .act("toppleR"), .expect("TOWER R DOWN · CHANNEL OPEN"), .forbid("SURFACES", 1),
+            .assertValue("bossHP", 3...3),
+            .drain, .expect("BALL 2"), .wait(1.2),
+            .assertFlag("bossActive", true), .assertValue("bossHP", 3...3), .assertValue("defeated", 0...0),
+        ],
+        // KC-MOD-02: Tidebreaker
+        "tidebreaker": [
+            .markScore,
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .assertValue("bossHP", 3...3), .act("bossHP1"),
+            .shot("jawL"), .expect("TIDEBREAKER DEFEATED"),
+            .assertValue("defeated", 1...1), .assertFlag("bossActive", false),
+            .assertScoreRange(215_000...215_000),                          // fall 15,000 + 1 HP 50,000 + 150,000
+            .wait(1.5), .assertValue("towersDown", 0...0),
+        ],
+        "tideAfterRailgun": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .act("toppleR"), .act("ramps2"),
+            .shot("subwayRamp"), .expect("RAILGUN CRIT"), .wait(1.5), .assertValue("towersDown", 0...0),
+        ],
+        // KC-MOD-03: Voltjaw
+        "voltjaw": [
+            .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"), .assertValue("bossHP", 4...4),
+            .shot("airstrikeOrbit"), .expect("event:spinner"), .assertValue("spinRate", 1_000...1_000),
+            .act("surge19"), .assertFlag("surgeReady", false),
+            .shot("jawL"), .expect("VOLTJAW HIT"), .forbid("SURGE", 1), .assertValue("bossHP", 3...3),
+            .act("surge19"), .shot("airstrikeOrbit"), .expect("POWER SURGE READY"), .assertFlag("surgeReady", true),
+            .shot("jawL"), .expect("SURGE VOLTJAW HIT"), .assertValue("bossHP", 1...1), .assertFlag("surgeReady", false),
+            .markScore,
+            .shot("jawL"), .expect("VOLTJAW DEFEATED"), .assertScoreRange(300_000...300_000),
+        ],
+        "surgeRailgun": [
+            .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"),
+            .act("surge19"), .shot("airstrikeOrbit"), .expect("POWER SURGE READY"),
+            .act("ramps2"), .shot("subwayRamp"), .expect("SURGE RAILGUN CRIT"), .assertValue("bossHP", 1...1),
+        ],
+        // KC-MOD-04: Apex Rex, on his real clocks
+        "apexRex": [
+            .act("defeat2"), .act("toppleL"), .expect("APEX REX SURFACES"), .assertValue("bossHP", 5...5),
+            .forbid("STOMP", 5.4), .expect("STOMP"), .assertFlag("footUp", true),      // 6 s after he surfaces
+            .shot("mecha0"), .expect("event:mecha0"),
+            .markScore,
+            .shot("mecha1"), .expect("FOOT KNOCKED DOWN"), .assertFlag("footUp", false),
+            .assertScoreRange(37_500...37_500),                            // target 2,500 + bank 10,000 + 25,000
+            .forbid("STOMP", 16.5), .expect("STOMP"),                      // 18 s after the foot came down
+            .act("bossHP1"), .markScore,
+            .shot("jawL"), .expect("APEX REX DEFEATED"), .assertScoreRange(450_000...450_000),
+            .expect("OMEGA PROTOCOL LIT"), .assertFlag("omegaLit", true), .assertFlag("footUp", false),
+        ],
+        // KC-SAV-01: the ball save
+        "ballSave": [
+            .assertValue("ballsLeft", 3...3),
+            .plunge(0.75), .wait(2.5), .drain, .expect("BALL SAVED"), .wait(1.2), .assertValue("ballsLeft", 3...3),
+            .plunge(0.75), .wait(2.5), .drain, .expect("BALL 2"), .assertValue("ballsLeft", 2...2),
+        ],
+        "ballSaveTimeout": [
+            .plunge(0.75), .wait(15), .drain, .expect("BALL 2"), .forbid("BALL SAVED", 1),
+            .assertValue("ballsLeft", 2...2),
+        ],
+        // KC-SAV-02: the hex shield (the toy part)
+        "hexShield": [
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("HEX SHIELD UP"), .wait(0.3),
+            .assertFlag("hexUp", true),
+            .shot("hexDrain"), .expect("ZAP! HEX SHIELD SAVE"), .assertFlag("hexUp", false),
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("HEX SHIELD UP"), .wait(0.3),
+            .assertFlag("hexUp", true), .wait(19), .assertFlag("hexUp", false),
+        ],
+        // KC-NEG-01: the tilt (dead flippers until the next ball)
+        "tilt": [
+            .nudge(.left), .wait(0.5), .nudge(.right), .expect("TILT WARNING"), .wait(0.5), .nudge(.up),
+            .expect("TILT"), .assertFlag("tilted", true),
+            .drain, .expect("BALL 2"), .wait(1.2), .assertFlag("tilted", false),
+        ],
+        ]
+    }()
+
+    func debugStartRulesLab(_ script: String) {
+        isAttractMode = false
+        guard let lab = RulesLab.make(host: self, scripts: Self.rulesScripts, requested: script) else { exit(1) }
+        rulesLab = lab
+    }
+
+    var rulesLabTableName: String { "kaijucut" }
+    var rulesLabBallRadius: CGFloat { KcTableLayout.ballRadius }
+    var rulesLabBallCount: Int { balls.count }
+    var rulesLabScore: Int { game.score }
+    var rulesLabFlags: Set<String> {
+        var f: Set<String> = []
+        if rules.boss != nil { f.insert("bossActive") }
+        if rules.exposed { f.insert("exposed") }
+        if upper.footUp { f.insert("footUp") }
+        if rules.surgeReady { f.insert("surgeReady") }
+        if rules.ballSaveOn { f.insert("ballSave") }
+        if rules.omegaLit { f.insert("omegaLit") }
+        if upper.railgunLoaded { f.insert("railgunLoaded") }
+        if upper.hexUp { f.insert("hexUp") }
+        if nudge.tilted { f.insert("tilted") }
+        if rules.mood == .blackout { f.insert("blackout") }
+        return f
+    }
+    func rulesLabValue(_ key: String) -> Int? {
+        switch key {
+        case "bossHP": return rules.bossHP
+        case "defeated": return rules.defeated
+        case "towersDown": return upper.towersDown
+        case "surge": return rules.surge
+        case "ballsLeft": return game.ballsLeft
+        case "riding": return upper.debugRidingCount
+        case "towerL": return upper.debugTowerHP(0)
+        case "towerC": return upper.debugTowerHP(1)
+        case "towerR": return upper.debugTowerHP(2)
+        case "spinRate": return rules.labSpins > 0 ? rules.labSpinPoints / rules.labSpins : nil
+        default: return nil
+        }
+    }
+    var rulesLabBalls: [PlayRobotView.Ball] {
+        balls.map {
+            PlayRobotView.Ball(position: $0.position, velocity: $0.physicsBody?.velocity ?? .zero, isUpper: false,
+                               isHeld: !$0.isOnFloor, onPlunger: isOnPlunger($0), id: ObjectIdentifier($0).hashValue)
+        }
+    }
+
+    /// Each shot: where the ball starts and how fast it goes. The flipper shots are -kcShotTest's gravity-solved aims
+    /// at 1900 pt/s from the sweet spots; the rest fire straight at their part.
+    func rulesLabCannon(_ name: String) -> (CGPoint, CGVector)? {
+        func aimed(_ test: String) -> (CGPoint, CGVector)? {
+            guard let t = KcUpperTable.testShots.first(where: { $0.name == test }) else { return nil }
+            let d = CGVector(dx: t.to.x - t.from.x, dy: t.to.y - t.from.y)
+            let len = hypot(d.dx, d.dy)
+            return (t.from, CGVector(dx: d.dx / len * 1900, dy: d.dy / len * 1900))
+        }
+        func at(_ seg: [CGPoint]) -> (CGPoint, CGVector) {
+            // a standup face: start 50 pt out from its middle on the table's side, fire straight at it
+            let a = seg[0], b = seg[1]
+            let m = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+            var n = CGVector(dx: -(b.y - a.y), dy: b.x - a.x)
+            let len = hypot(n.dx, n.dy)
+            n = CGVector(dx: n.dx / len, dy: n.dy / len)
+            if (284 - m.x) * n.dx + (500 - m.y) * n.dy < 0 { n = CGVector(dx: -n.dx, dy: -n.dy) }
+            return (CGPoint(x: m.x + n.dx * 50, y: m.y + n.dy * 50), CGVector(dx: -n.dx * 1100, dy: -n.dy * 1100))
+        }
+        switch name {
+        case "subwayRamp": return aimed("left ramp")
+        case "mechaRamp": return aimed("right ramp")
+        case "skyline": return aimed("skyline (tower C)")
+        case "evacScoop": return aimed("evac scoop")
+        case "harborOrbit": return aimed("left orbit")
+        case "airstrikeOrbit": return aimed("right orbit")
+        case "towerL": return (CGPoint(x: 222, y: 900), CGVector(dx: 0, dy: 1100))
+        case "towerC": return (CGPoint(x: 284, y: 885), CGVector(dx: 0, dy: 1100))
+        case "towerR": return (CGPoint(x: 346, y: 900), CGVector(dx: 0, dy: 1100))
+        case "jawL":
+            // up tower L's channel, past the divider, onto the jaw (blocked by tower L while it stands)
+            let from = CGPoint(x: 209, y: 912), to = CGPoint(x: 255, y: 1036)
+            let d = CGVector(dx: to.x - from.x, dy: to.y - from.y), len = hypot(d.dx, d.dy)
+            return (from, CGVector(dx: d.dx / len * 1100, dy: d.dy / len * 1100))
+        case "jawR":
+            let from = CGPoint(x: 359, y: 912), to = CGPoint(x: 313, y: 1036)
+            let d = CGVector(dx: to.x - from.x, dy: to.y - from.y), len = hypot(d.dx, d.dy)
+            return (from, CGVector(dx: d.dx / len * 1100, dy: d.dy / len * 1100))
+        case "hexDrain": return (CGPoint(x: 284, y: 240), CGVector(dx: 0, dy: -500))
+        case "mecha0", "mecha1": return at(KcUpperLayout.mechaTargets[name == "mecha0" ? 0 : 1])
+        case "grid0", "grid1", "grid2": return at(KcUpperLayout.gridTargets[Int(String(name.last!))!])
+        default: return nil
+        }
+    }
+
+    func rulesLabFireShot(at point: CGPoint, velocity: CGVector) -> Bool {
+        let parked = balls.first { labParked.contains(ObjectIdentifier($0)) }
+        if let old = parked ?? balls.first(where: { $0.isOnFloor && !isOnPlunger($0) && !upper.isRiding($0) }) {
+            labParked.remove(ObjectIdentifier(old))
+            removeBall(old)
+        }
+        let ball = KcBall(at: point)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = velocity
+        return true
+    }
+
+    /// Sets free balls aside: frozen, hidden, off the table (right of the cabinet), until a drain or the next shot.
+    func rulesLabParkBalls() {
+        for b in balls where b.isOnFloor && !isOnPlunger(b) && !upper.isRiding(b) {
+            labParked.insert(ObjectIdentifier(b))
+            b.physicsBody?.isDynamic = false
+            b.physicsBody?.velocity = .zero
+            b.position = CGPoint(x: 720, y: 400 + CGFloat(labParked.count) * 40)
+            b.isHidden = true
+        }
+    }
+
+    func rulesLabSetHold(_ hold: Bool) {}
+    func rulesLabNudge(_ direction: Nudge.Direction) { applyNudge(direction) }
+
+    func rulesLabPlunge(power: CGFloat) -> Bool {
+        guard isBallOnPlunger else { return false }
+        plungerPull = KcTableLayout.plungerMaxPull * power
+        releasePlunger()
+        return true
+    }
+
+    func rulesLabDrain() {
+        labDrainCosts = true
+        game.ballOnPlunger = false        // a ball taken off the plunger here wasn't launched: no ball save
+        for b in balls where b.isOnFloor {
+            labParked.remove(ObjectIdentifier(b))
+            b.isHidden = false
+            b.physicsBody?.isDynamic = true
+            b.position = CGPoint(x: 284, y: KcLayout.drainLineY - 30)
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: -500)
+        }
+    }
+
+    func rulesLabResetForNextScript() { newGame() }
+
+    func rulesLabAct(_ action: String) {
+        switch action {
+        case "toppleL": upper.debugTopple(0)
+        case "toppleC": upper.debugTopple(1)
+        case "toppleR": upper.debugTopple(2)
+        case "bossHP1": rules.debugSetHP(1)
+        case "defeat1": rules.debugDefeat(1)
+        case "defeat2": rules.debugDefeat(2)
+        case "defeat3": rules.debugDefeat(3)
+        case "mark": break                       // starts a fresh log window (for a .forbid after a shot's banners)
+        case "surge19": rules.debugSetSurge(19)
+        case "stompNow": rules.debugStompNow()
+        case "ramps2": upper.debugSetLeftRamps(2)
+        case "expireBallSave": rules.debugExpireBallSave()
+        case "hitR": upper.debugHitTower(2, speed: 600, at: gameTime)
+        case "slowHitR": upper.debugHitTower(2, speed: 100, at: gameTime + 1)
+        default: print("RULES unknown act \(action)")
+        }
+    }
+}
+#endif

@@ -230,7 +230,7 @@ enum NatStationLayout {
     static let branch: (CGPoint, CGPoint) = (CGPoint(x: 578.00, y: 1150.00), CGPoint(x: 530.00, y: 1185.00))
 
     // MARK: the pops — three under the deck's water
-    static let bumpers: [CGPoint] = [CGPoint(x: 190.00, y: 1160.00), CGPoint(x: 300.00, y: 1165.00), CGPoint(x: 245.00, y: 1250.00)]
+    static let bumpers: [CGPoint] = [CGPoint(x: 118.00, y: 1186.00), CGPoint(x: 235.00, y: 1210.00), CGPoint(x: 332.00, y: 1190.00)]
     static let bumperRadius: CGFloat = 22.00
 
     // MARK: THE POND DECK (raised: a second playfield)

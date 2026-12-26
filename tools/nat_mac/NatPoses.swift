@@ -25,12 +25,14 @@ import SpriteKit
         case "lanes": g.labSet(points: 188_000, times: 3); for i in [0, 1, 3] { g.labSet(letters: [i <= 3, true, false, true]) }; s.labBall(at: CGPoint(x: 496, y: 470))
         case "saves": g.labSet(points: 88_000, save: 9); s.labBall(at: CGPoint(x: 47, y: 330))
         case "clear": break
+        case "cave": s.labBall(at: CGPoint(x: 180, y: 700), velocity: CGVector(dx: 0, dy: 1500))
         case "ready": g.labSet(ready: true, points: 402_000); s.labBall(at: CGPoint(x: 226, y: 235))
         case "survey": g.labSet(survey: true, points: 1_402_000); s.labBall(at: CGPoint(x: 226, y: 235))
         case let n where n.hasPrefix("station"): s.look.setStation(Int(n.dropFirst(7))!, animated: false); g.labSet(points: 50_000)
         default: break
         }
-        for _ in 0..<(["saves", "lanes"].contains(name) ? 4 : 45) { step() }
+        let wait = name.hasPrefix("cave") ? 12 + 60 * (Int(name.split(separator: "-").last ?? "") ?? 0) : ["saves", "lanes"].contains(name) ? 4 : 45      // cave-3: 1.5 s after the shot
+        for _ in 0..<wait { step() }
         if name == "saves" { g.labSet(save: 9); for _ in 0..<6 { step() } }
     }
 }

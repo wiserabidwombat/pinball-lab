@@ -52,7 +52,7 @@ ORBIT_R_SWITCH_Y = 860.0
 ORBIT_L_SWITCH_Y = 830.0
 
 POP_R = 22.0
-POPS = [(190.0, 1160.0), (300.0, 1165.0), (245.0, 1250.0)]   # search_pops(): every gap 54-66 (each other, roof, arch)
+POPS = [(118.0, 1186.0), (235.0, 1210.0), (332.0, 1190.0)]   # none above the culvert (x 180): a straight shot goes between the first two
 
 
 def left_divider():

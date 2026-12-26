@@ -60,6 +60,11 @@ final class NatLook {
     private var herons: [SKSpriteNode] = [], reedLight: SKSpriteNode!
     private var spinner: SKSpriteNode!, spin: CGFloat = 0, spinSpeed: CGFloat = 0
     private var fireflies: SKNode?
+    /// The crystal cave under the pond. The water opens on it when a ball goes in, and stays open this long after the last one has left.
+    private var cavern: SKSpriteNode!, cavernGlow: SKSpriteNode!
+    private static let caveSeconds: CGFloat = 3
+    private var caveLeft: CGFloat = 0, caveFlare: CGFloat = 0, water: CGFloat = 0.94
+    private(set) var caveOpen: CGFloat = 0
     private var time: CGFloat = 0
     private(set) var isNight = false
 
@@ -84,6 +89,18 @@ final class NatLook {
         paint("nat_page", CGRect(origin: .zero, size: F.worldSize), z: -20)
         // past the table's edges (iPad, landscape): the desk the journal lies on
         paint("nat_desk", CGRect(x: 320 - 1300, y: 680 - 1300, width: 2600, height: 2600), z: -21)
+        let pond = CGRect(x: 30, y: 980, width: 390, height: 350)
+        cavern = SKSpriteNode(imageNamed: "nat_cavern")           // not tinted at night: it has its own light
+        cavernGlow = SKSpriteNode(imageNamed: "nat_cavern_glow")
+        for (n, z) in [(cavern!, 3), (cavernGlow!, 5.5)] as [(SKSpriteNode, CGFloat)] {
+            n.size = pond.size
+            n.position = CGPoint(x: pond.midX, y: pond.midY)
+            n.zPosition = z
+            n.alpha = 0
+            scene.addChild(n)
+        }
+        cavernGlow.blendMode = .add
+        SKTexture.preload([cavern.texture!, cavernGlow.texture!]) {}      // so the first shot in doesn't wait for them
         deck = paint("nat_deck", CGRect(x: 30, y: 980, width: 390, height: 350), z: 13)
         paint("nat_deck_rim", CGRect(x: 30, y: 980, width: 390, height: 350), z: 13.5)
         ripples = SKSpriteNode(imageNamed: "nat_ripple")
@@ -201,7 +218,7 @@ final class NatLook {
 
     // MARK: Things that move
 
-    func hitMushroom(_ i: Int) { mushroomBounce[i] = 1 }
+    func hitMushroom(_ i: Int) { mushroomBounce[i] = 1; caveFlare = 1 }
     func hitLily(at p: CGPoint) { lilyBounce = 1; ripple(at: p) }
     func ripple(at p: CGPoint) {
         ripples.removeAllActions()
@@ -284,9 +301,21 @@ final class NatLook {
         let canNetHere = game.quarry.map { $0.isStunned && $0.creature.habitat == .pond } ?? false
         reedLight.alpha += ((canNetHere ? blink : ballOnPond ? 0.35 : 0) - reedLight.alpha) * k
         stationGlow.alpha += ((game.isStationLit && !attract ? 0.35 + 0.35 * blink : isNight ? 0.3 : 0) - stationGlow.alpha) * k
-        // the water clears when there's something to see under it: a ball, or the lit mushroom before the launch
-        let clear = !ballOnPond && (ballUnderPond || !attract && (game.ballOnPlunger || game.skillLeft > 0))
-        deck.alpha += ((clear ? 0.35 : 0.94) - deck.alpha) * min(1, dt * 7)
+        // The water opens on the cave while a ball is in it, stays open a while after, then closes slowly; a ball on the pond
+        // itself needs its water at once. Before the launch the water only thins, to show the lit mushroom.
+        if ballOnPond { caveLeft = 0 }
+        else if ballUnderPond && !attract {
+            if caveLeft == 0 { caveFlare = 1 }
+            caveLeft = Self.caveSeconds
+        } else { caveLeft = max(0, caveLeft - dt) }
+        caveOpen += ((caveLeft > 0 ? 1 : 0) - caveOpen) * min(1, dt * (caveLeft > 0 ? 12 : ballOnPond ? 8 : 1.6))
+        caveFlare = max(0, caveFlare - dt * 2.2)
+        let isAiming = !attract && !ballOnPond && (game.ballOnPlunger || game.skillLeft > 0)
+        water += ((isAiming ? 0.35 : 0.94) - water) * min(1, dt * 7)
+        deck.alpha = water * (1 - caveOpen)
+        cavern.alpha = caveOpen
+        cavernGlow.alpha = caveOpen * min(1, 0.42 + 0.10 * sin(t * 2.6) + 0.55 * caveFlare)
+        lily.alpha = 1 - 0.6 * caveOpen                           // it floats right over a mushroom
         if spinSpeed > 0 {
             spin += spinSpeed * dt
             spinSpeed = max(0, spinSpeed - dt * (14 + spinSpeed * 0.5))

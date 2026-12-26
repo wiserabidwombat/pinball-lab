@@ -310,6 +310,49 @@ def deck():
     for x, y, r_, a in ((383, 1135, 13, 1), (70, 1135, 12, 2.5), (150, 1296, 14, .5), (300, 1298, 12, 4)): pad(q, x, y, r_, a, 0)
     q.draw(lambda c: (text(c, 'Reed Bed', 122, 1251, 12, 'Caveat Brush', (.95, 1, .96), .95, -1.05)))
     q.save('nat_deck_rim')
+def cavern():
+    """What the pond's water hides: a crystal cave round the three mushrooms, and its light as a second picture (added on top, so it can flare)."""
+    box = (30, 980, 390, 350); plan = G['deckPlan'][:-1]; f = lambda c: (path(c, plan, True), c.fill()); p = Page(box); g = Page(box); inside = p.mask(f)
+    mid = (232, 1172); bumpers = G['bumpers']; r = np.random.default_rng(31)
+    b = Page(box); b.draw(lambda c: (c.set_source_rgb(.36, .28, .52), f(c))); n = noise(b.ph, b.pw, 150, 5, 4)[..., None]; b.a[..., :3] *= .72 + .6 * n
+    # the floor is lit in the middle and falls away into the dark at the walls
+    yy, xx = np.mgrid[0:b.ph, 0:b.pw].astype(np.float32); X, Y = box[0] + xx / S, box[1] + box[3] - yy / S
+    d = np.hypot((X - mid[0]) / 165, (Y - mid[1]) / 135); b.a[..., :3] *= np.clip(1.5 - .95 * d, .30, 1.4)[..., None]
+    b.draw(lambda c: [ink(c, circle(*mid, q, 40, .3 * i), .8, (.12, .07, .2), .35, 2.2, True, 70 + i) for i, q in enumerate((52, 78, 101, 122))] and None)
+    for i in range(46):                                           # pebbles
+        t, q = r.uniform(0, 6.28), r.uniform(30, 150); x, y = mid[0] + q * math.cos(t) * 1.1, mid[1] + q * math.sin(t) * .85
+        if min(math.dist((x, y), c) for c in bumpers) > 34: rock(b, x, y, r.uniform(2, 4.5), (.42, .34, .58), 1400 + i, .8, .7, (.55, .48, .68))
+    # teeth of rock all round, pointing in
+    edge = resample(plan + plan[:1], 15)
+    for ring, (l0, l1, w, col) in enumerate(((34, 52, 12, (.17, .12, .27)), (18, 34, 10, (.27, .20, .40)))):
+        for i, (x, y) in enumerate(edge):
+            if y < 1040 and x < 226: continue                    # the way in from the Cave lane stays open
+            a = math.atan2(mid[1] - y, mid[0] - x) + r.uniform(-.22, .22); l = r.uniform(l0, l1) * (.6 if y < 1100 else 1); u = lambda s, t: (x + s * math.cos(a) - t * math.sin(a), y + s * math.sin(a) + t * math.cos(a))
+            sh = [u(-8, -w), u(l * .45, -w * .5), u(l, 0), u(l * .5, w * .55), u(-8, w)]
+            b.draw(lambda c: (path(c, sh, True), c.set_source_rgb(*col), c.fill(), path(c, [sh[0], sh[1], sh[2], u(-8, -w * .1)], True), c.set_source_rgba(.62, .52, .82, .30), c.fill(), ink(c, sh[:], 1.3, (.07, .04, .12), .95, .25, False, i + 90 * ring)) and None)
+    # crystals
+    CY, MG, AM = (.30, .92, .98), (.98, .42, .86), (1., .76, .30)
+    for k, (x, y, col, z) in enumerate(((62, 1138, CY, .9), (134, 1288, MG, .95), (196, 1302, CY, .9), (292, 1296, AM, .95), (366, 1256, CY, 1.), (350, 1100, MG, .95), (290, 1050, CY, .75), (112, 1092, AM, .9))):
+        a0 = math.atan2(mid[1] - y, mid[0] - x); z *= .86
+        for j, (da, l) in enumerate(((-.95, 24), (.95, 26), (-.5, 36), (.55, 33), (0, 46))):
+            a = a0 + da + r.uniform(-.1, .1); l *= z; w = l * .19; u = lambda s, t: (x + s * math.cos(a) - t * math.sin(a), y + s * math.sin(a) + t * math.cos(a))
+            L, R, C = [u(0, w), u(l * .74, w), u(l, 0)], [u(0, -w), u(l * .74, -w), u(l, 0)], [u(0, w * .2), u(l * .70, w * .2), u(l, 0)]
+            def d_(c):
+                path(c, L + C[::-1], True); c.set_source_rgb(*[.35 + .65 * v for v in col]); c.fill(); path(c, R + C[::-1], True); c.set_source_rgb(*[v * .62 for v in col]); c.fill()
+                ink(c, L + R[::-1], 1.3, (.07, .04, .12), .95, .12, True, k * 9 + j); ink(c, C, .8, (1, 1, 1), .8, .1, seed=k * 9 + j)
+            b.draw(d_); g.draw(lambda c: (path(c, L + R[::-1], True), c.set_source_rgba(*col, .8), c.fill()) and None)
+        cx, cy = x + 20 * z * math.cos(a0), y + 20 * z * math.sin(a0)
+        def halo(c, q=62 * z, col=col):
+            m = cairo.RadialGradient(cx, cy, 0, cx, cy, q); [m.add_color_stop_rgba(t, *col, v) for t, v in ((0, .60), (.35, .26), (1, 0))]; c.set_source(m); c.arc(cx, cy, q, 0, 7); c.fill()
+        g.draw(halo)
+    for i in range(70):                                           # glow-worms
+        t, q = r.uniform(0, 6.28), r.uniform(60, 165); x, y = mid[0] + q * math.cos(t), mid[1] + q * math.sin(t) * .82; k = r.uniform(.7, 1.5)
+        for pg, a in ((b, 1), (g, .9)): pg.draw(lambda c: (c.set_source_rgba(.72, 1, .80, a), c.arc(x, y, k, 0, 7), c.fill()) and None)
+    for x, y in bumpers:                                          # each mushroom stands in its own pool of light
+        def pool(c):
+            m = cairo.RadialGradient(x, y, 18, x, y, 56); [m.add_color_stop_rgba(t, 1, .62, .34, v) for t, v in ((0, .62), (.4, .26), (1, 0))]; c.set_source(m); c.arc(x, y, 56, 0, 7); c.fill()
+        g.draw(pool)
+    p.over(b.a * inside[..., None]); p.save('nat_cavern'); g.a *= inside[..., None]; g.save('nat_cavern_glow')
 def pad(q, x, y, r, a, flower=1):
     sh = [(x, y)] + [(x + r * math.cos(t), y + r * math.sin(t)) for t in np.linspace(a + .25, a + 2 * math.pi - .25, 30)]
     q.draw(lambda c: (c.set_source_rgba(0, .1, .1, .3), path(c, [(u + 2, v - 3) for u, v in sh], True), c.fill(), c.set_source_rgb(.60, .74, .36), path(c, sh, True), c.fill())); q.wash(lambda c: (path(c, sh, True), c.fill()), (.36, .58, .22), .8, int(x), .3, .6)
@@ -466,5 +509,5 @@ def desk():
     v *= np.where((x % 163) < 2.5, .35, 1); w[:] = v[..., None] * np.array([.36, .23, .15]); r = np.hypot(x - n / 2, y - n / 2) / n; w *= np.clip(1.15 - r * .9, .3, 1)[..., None]
     cv2.imwrite(f'{OUT}/nat_desk.png', (np.clip(w, 0, 1)[..., ::-1] * 255).astype(np.uint8)); print('nat_desk')
 if __name__ == '__main__':
-    todo = dict(page=page, deck=deck, ramp=ramp, waterfall=waterfall, stations=stations, flippers=flippers, bits=bits, desk=desk)
+    todo = dict(page=page, deck=deck, cavern=cavern, ramp=ramp, waterfall=waterfall, stations=stations, flippers=flippers, bits=bits, desk=desk)
     for k in (sys.argv[2].split(',') if len(sys.argv) > 2 else todo): todo[k]()

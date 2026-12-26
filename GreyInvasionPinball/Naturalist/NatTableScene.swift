@@ -145,7 +145,7 @@ final class NatTableScene: SKScene, RendererHostedScene {
         }
     }
 
-    static let buildTagText = "T11 M2 v1"
+    static let buildTagText = "T11 M2 v4"
 
     init(game: NatGame, settings: GameSettings, silent: Bool = false) {
         self.game = game
@@ -939,6 +939,13 @@ final class NatTableScene: SKScene, RendererHostedScene {
 
     // MARK: - Game loop
 
+    /// Under the pond, or in the Cave lane on the way there, so the water is already open when the ball arrives.
+    private static func isInCave(_ ball: NatBall) -> Bool {
+        guard ball.isOnFloor else { return false }
+        let p = ball.position
+        return p.y > 985 && p.x < 420 || p.y > 800 && p.x > F.culvertLeftX && p.x < F.culvertRightX
+    }
+
     override func update(_ realTime: TimeInterval) {
         let step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
         lastRealTime = realTime
@@ -947,7 +954,7 @@ final class NatTableScene: SKScene, RendererHostedScene {
         let dt = CGFloat(step)
         lastStep = dt
         defer {
-            look.step(dt, game: game, attract: isAttractMode, ballUnderPond: balls.contains { $0.isOnFloor && $0.position.y > 985 && $0.position.x < 420 },
+            look.step(dt, game: game, attract: isAttractMode, ballUnderPond: balls.contains { Self.isInCave($0) },
                       ballOnPond: balls.contains { $0.isOnDeck })
             sound.volume = settings.soundVolume
             let free = isAttractMode ? [] : balls.filter(\.isFree)

@@ -134,11 +134,18 @@ enum KcBallShader {
     private static func make() -> SKShader? {
         guard UIImage(named: "kc_lower") != nil else { return nil }
         let r = KcTableScene.lowerArtRect
+        let u = KcTableScene.upperArtRect
         let s = SKShader(source: source)
         s.uniforms = [
             SKUniform(name: "u_floor", texture: SKTexture(imageNamed: "kc_lower")),
             SKUniform(name: "u_floorRect", vectorFloat4: vector_float4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))),
+            SKUniform(name: "u_upper", texture: SKTexture(imageNamed: UIImage(named: "kc_upper") != nil ? "kc_upper" : "kc_lower")),
+            SKUniform(name: "u_upperRect", vectorFloat4: UIImage(named: "kc_upper") != nil
+                ? vector_float4(Float(u.minX), Float(u.minY), Float(u.width), Float(u.height))
+                : vector_float4(0, -10000, 1, 1)),                // no upper art: never inside
             SKUniform(name: "u_lean", float: Float(KcTableLayout.oblique)),
+            SKUniform(name: "u_gloss", texture: SKTexture(imageNamed: UIImage(named: "kc_gloss") != nil ? "kc_gloss" : "kc_lower")),
+            SKUniform(name: "u_glossRect", vectorFloat4: vector_float4(-40, -75, 680, 1415)),
             SKUniform(name: "u_radius", float: Float(KcTableLayout.ballRadius)),
         ]
         s.attributes = [SKAttribute(name: "a_ball", type: .vectorFloat4),
@@ -193,9 +200,18 @@ enum KcBallShader {
                + texture2D(u_floor, clamp(uv + vec2(-o.x, -o.y * 0.4), 0.001, 0.999))
                + texture2D(u_floor, clamp(uv + vec2(o.x * 0.4, -o.y), 0.001, 0.999));
         t *= 0.25;
-        vec3 dark = vec3(0.035, 0.04, 0.06);                      // the grey-box upper table
+        // T13 G1 v1: the upper table's bake under the lower's fade (the same 4 taps over u_upper)
+        vec2 uv2 = (hit - u_upperRect.xy) / u_upperRect.zw;
+        vec2 o2 = vec2(clamp(tFloor * 0.05, 0.6, 22.0)) / u_upperRect.zw;
+        vec4 t2 = texture2D(u_upper, clamp(uv2 + vec2(o2.x, o2.y * 0.4), 0.001, 0.999))
+                + texture2D(u_upper, clamp(uv2 + vec2(-o2.x * 0.4, o2.y), 0.001, 0.999))
+                + texture2D(u_upper, clamp(uv2 + vec2(-o2.x, -o2.y * 0.4), 0.001, 0.999))
+                + texture2D(u_upper, clamp(uv2 + vec2(o2.x * 0.4, -o2.y), 0.001, 0.999));
+        t2 *= 0.25;
+        float inside2 = step(0.0, uv2.x) * step(uv2.x, 1.0) * step(0.0, uv2.y) * step(uv2.y, 1.0);
+        vec3 dark = mix(vec3(0.035, 0.04, 0.06), t2.rgb, inside2);   // what shows through the lower's fade
         vec3 floorCol = t.rgb + dark * (1.0 - t.a);               // premultiplied: the dark shows through the fade
-        float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+        float inside = max(step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0), inside2);
         floorCol = mix(dark, floorCol, inside) * (1.0 - 0.9 * exp(-tFloor / R * 1.1)) * 1.05;   // its own shadow at the contact
         vec3 col = mix(floorCol, room, smoothstep(-0.10, 0.02, r.z));
         float wall = (tSide < tFloor || r.z > 0.0) ? smoothstep(140.0, 118.0, sideZ) * smoothstep(-6.0, 6.0, sideZ) : 0.0;
@@ -212,6 +228,11 @@ enum KcBallShader {
 
         if (mirrored) {                                          // the clear coat: a faint copy below, fading away from the contact
             float k = 0.14 * v_tex_coord.y * v_tex_coord.y;
+            // T13 G1 v6: the clear coat's gloss under the ball (kc_gloss: the bakes' gloss masks), so the reflection is
+            // strong on the coated playfield and inserts and all but gone on matte or metal (one tap, small sprites only)
+            vec2 guv = (a_ball.xy - u_glossRect.xy) / u_glossRect.zw;
+            float gloss = texture2D(u_gloss, clamp(guv, 0.001, 0.999)).r;
+            k *= mix(0.25, 1.8, gloss);
             gl_FragColor = vec4(col * cover * k, cover * k);
         } else {
             gl_FragColor = vec4(min(col, vec3(1.0)) * cover, cover);

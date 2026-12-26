@@ -1,6 +1,6 @@
 // Kaiju Protocol: Claude Cut (Table 13): the table's screen, from the Naturalist's (T11 M1 v1) view with the "Kc"
 // prefix: menu, LED strip with the ball number and the score, the plunger hint, pause (with the camera button) and
-// game over cards, "‹ Tables". How to Play and the labs come later.
+// game over cards, "‹ Tables". T13 H1 v1: How to Play (menu and pause card; KcHowToPlay.swift).
 import SwiftUI
 import SpriteKit
 import Foundation
@@ -13,11 +13,19 @@ struct KcTableView: View {
     @State private var scene: KcTableScene
     @State private var screen: Screen = .menu
     @State private var isPaused = false
+    @State private var showHowTo = false          // T13 H1 v1: How to Play (menu and pause)
     @Environment(\.scenePhase) private var scenePhase
 
     /// Harbour-alert amber, the table's accent (Table 12 is red; this one is told apart at a glance).
     static let accent = Color(red: 1.0, green: 0.66, blue: 0.20)
     private let onExit: () -> Void
+
+    #if DEBUG
+    /// T13 H1 v1: DEBUG `-kcPose <goal>`: no HUD and no build tag, for the How to Play pictures.
+    static let cleanShot = ProcessInfo.processInfo.arguments.contains("-kcPose")
+    #else
+    static let cleanShot = false
+    #endif
 
     init(onExit: @escaping () -> Void = {}) {
         self.onExit = onExit
@@ -35,7 +43,7 @@ struct KcTableView: View {
             TableSKView(scene: scene, preferredFramesPerSecond: DisplayRate.max)   // 120 or the screen's 60; SKRenderer on devices (iPad pacing)
                 .ignoresSafeArea()
 
-            if screen == .playing {
+            if screen == .playing, !Self.cleanShot {
                 playingOverlay
             }
 
@@ -48,6 +56,10 @@ struct KcTableView: View {
                 gameOverOverlay
             default:
                 EmptyView()
+            }
+
+            if showHowTo {                                  // T13 H1 v1
+                KcHowToPlayView { showHowTo = false }
             }
         }
         .background(Color.black)
@@ -68,6 +80,16 @@ struct KcTableView: View {
             KcLighting.test = ProcessInfo.processInfo.arguments.contains("-kcLightTest")
             // T13 M4 v1: -kcRules <script|all> starts a game and runs the Rules Lab (quits when done).
             let args = ProcessInfo.processInfo.arguments
+            KcLab.startIfLaunched(scene) { screen = .playing; setPaused(false) }
+            // T13 H1 v1: `-kcHowTo` opens How to Play over the menu; `-kcPose <goal>` poses the table for its picture.
+            if args.contains("-kcHowTo") { showHowTo = true }
+            if let i = args.firstIndex(of: "-kcPose"), i + 1 < args.count {
+                let pose = args[i + 1]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    startGame()
+                    scene.debugPose(pose)
+                }
+            }
             if let i = args.firstIndex(of: "-kcRules"), i + 1 < args.count {
                 let script = args[i + 1]
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -233,6 +255,7 @@ struct KcTableView: View {
                 Spacer()
 
                 overlayButton("Play", prominent: true, action: startGame)
+                overlayButton("How to Play") { showHowTo = true }
 
                 Text("Touch left or right to flip · pull down to launch")
                     .font(.system(.footnote))
@@ -272,6 +295,7 @@ struct KcTableView: View {
             overlayButton("Resume", prominent: true) { setPaused(false) }
                 .padding(.top, 8)
             volumeRow
+            overlayButton("How to Play") { showHowTo = true }
             overlayButton("Camera: \(settings.cameraMode.label)") {
                 settings.cameraMode = settings.cameraMode.next
             }

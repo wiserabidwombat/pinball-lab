@@ -35,17 +35,69 @@ final class KcUpperTable {
     /// The lowest HP of a standing tower (0 if none stands).
     var weakestTowerHP: Int { towers.filter { !$0.fallen && !$0.fallPending }.map(\.hp).min() ?? 0 }
     var railgunLoaded: Bool { railgunBall != nil }
+    /// T13 T1 v2: the ball in the railgun came in through the subway portal (an aimed centre-channel shot).
+    private(set) var railgunFromPortal = false
+    /// T13 T1 v2: the shot now flying (or just landed) was loaded through the portal: read by the rules' jaw hit.
+    private(set) var railgunShotFromPortal = false
+    private var portalRiders: Set<ObjectIdentifier> = []
     /// The rules: the railgun flies over the skyline at the Kaiju (in a fight); otherwise it topples the weakest tower.
     var railgunAtJaw = false
     /// Left ramps made toward the next railgun load (0, 1, 2).
-    var subwayRampsTowardRailgun: Int { leftRampsMade % Self.railgunEvery }
+    var subwayRampsTowardRailgun: Int { leftRampsMade % KcTuning.railgunEvery }
     var scoopHolding: Bool { rides.values.contains { $0.points.count == 1 && $0.points[0] == L.scoopCentre } }
     var mechaBankLit: Bool { mechaLit.allSatisfy { $0 } }
     var hexUp: Bool { hexUntil != nil }
+    /// True while a Rules Lab topple reports its fall (the rules don't count it toward Evac's two-tower start).
+    /// Declared in every build (always false in Release) because KcRules reads it.
+    private(set) var debugToppling = false
+    /// T13 M5 v1: Mecha Deployment: the right ramp's diverter sends every ball across the crossover wire to the railgun.
+    var mechaRampToRailgun = false
+    /// T13 M6 v1: the Omega Core is ready: every subway ramp goes to the railgun as well.
+    var subwayRampToRailgun = false
+    /// The railgun holds a ball, or one is already on its way in (two balls never load at once).
+    var railgunBusy: Bool {
+        railgunBall != nil || rides.values.contains { if case .railgunLoad = $0.end { return true }; return false }
+    }
+    /// Balls held in the Evac scoop (one ejects at a time).
+    var scoopCount: Int { rides.values.filter { $0.points.count == 1 && $0.points[0] == L.scoopCentre }.count }
     private(set) var footUp = false
     private(set) var footPending = false
     /// The fallen towers rise again once their channels are clear (the rules: Tidebreaker's tide, a Kaiju beaten).
     func raiseTowers() { raiseWanted = true }
+    /// T13 M7 v1: City Rebuild: one fallen tower rises (when no ball is in its way). False if every tower stands.
+    @discardableResult
+    func rebuildOne() -> Bool {
+        guard towersDown > 0 else { return false }
+        raiseOneWanted = true
+        return true
+    }
+    /// T13 M7 v1: the skill shot's lane pulses (nil: none).
+    var skillLane: Int? { didSet { if skillLane == nil, oldValue != nil { refreshLamps() } } }
+    /// T13 M7 v1: the tilt: the hex shield drops and a ball held in the railgun falls out unfired.
+    func tiltCancel() {
+        hexWanted = false
+        if let b = railgunBall {
+            railgunBall = nil
+            railgunFromPortal = false
+            rides.removeValue(forKey: ObjectIdentifier(b))
+            begin(Ride(ball: b, points: [b.position], speed: 0, hold: 0.05, end: .floor(CGVector(dx: 120, dy: -60))))
+        }
+    }
+    /// T13 T1 v1: a Kaiju surfaced: the subway ramps toward the railgun count from zero again (KcTuning).
+    func resetRailgunCount() { leftRampsMade = 0 }
+    /// The next subway ramp loads the railgun (the skill shot's award).
+    func chargeRailgun() {
+        let r = leftRampsMade % KcTuning.railgunEvery
+        leftRampsMade += (KcTuning.railgunEvery - 1 - r + KcTuning.railgunEvery) % KcTuning.railgunEvery
+    }
+    /// T13 M6 v1: Omega Protocol: every standing tower falls at once (no tower events: the rules start the mode).
+    func toppleAll() {
+        for t in towers where !t.fallen && !t.fallPending {
+            t.hp = 0
+            t.fallPending = true
+            drawTower(t)
+        }
+    }
     /// Apex Rex's foot: up as soon as no ball is under it; down at once.
     func setFoot(_ up: Bool) {
         if up {
@@ -61,8 +113,8 @@ final class KcUpperTable {
     func stompJolt(_ balls: [KcBall]) {
         for b in balls where b.isOnFloor && rides[ObjectIdentifier(b)] == nil {
             guard let body = b.physicsBody else { continue }
-            body.velocity.dx += .random(in: -220...220)
-            body.velocity.dy += .random(in: 150...350)
+            body.velocity.dx += .random(in: -220...220, using: &labRandom)
+            body.velocity.dy += .random(in: 150...350, using: &labRandom)
         }
     }
     /// From tools/kc_upper.py (STOMP, STOMP_R): the foot stands in the plaza, on the line to tower C.
@@ -88,10 +140,67 @@ final class KcUpperTable {
         var fallen = false
         var fallPending = false
         var lastHit: TimeInterval = -1
+        var sprite: SKSpriteNode?          // T13 G1 v2: the rendered toy (nil: the grey-box drawing)
+        var shown = -1                     // the stage on show: 3…1 standing, 0 rubble
         init(rect: CGRect) { self.rect = rect }
     }
+    /// T13 G1 v2: the towers' rendered stages (tools/kc_render_towers.py): kc_tower_<L|C|R>_<3|2|1|0> intact, cracked,
+    /// broken, rubble, and _rise1…3 (scaffolded, 25/50/75 % tall) played when the tide or a rebuild raises one; each
+    /// with a normal map (_n) for the live lights. Box (−10, −12)–(70, 62) around the tower rect's bottom-left corner.
+    private static let towerArtBox = CGRect(x: -10, y: -12, width: 80, height: 74)
+    private static let towerArtNames = ["L", "C", "R"]
+    private static var towerTextures: [String: SKTexture] = [:]
+    private static func towerTexture(_ name: String) -> SKTexture {
+        if let t = towerTextures[name] { return t }
+        let t = SKTexture(imageNamed: name)
+        towerTextures[name] = t
+        return t
+    }
+    private static var hasTowerArt: Bool { UIImage(named: "kc_tower_L_3") != nil }
+
+    /// T13 G1 v3: the Kaiju in the lair (tools/kc_render_kaiju.py): kc_kaiju_<T|V|A>_<hidden|up|hit|down> for
+    /// Tidebreaker, Voltjaw and Apex Rex (submerged while no fight, the next one waiting; surfaced for the fight; a hit
+    /// reaction; slumped when beaten), each with a normal map; kc_kaiju_foot is Apex Rex's stomp post. Art only: the
+    /// jaw's catch post and the foot's body are unchanged. Box (−60, −34)–(60, 54) around the jaw.
+    private static let kaijuArtBox = CGRect(x: -60, y: -34, width: 120, height: 88)
+    private static let footArtBox = CGRect(x: -22, y: -20, width: 44, height: 46)
+    private static var hasKaijuArt: Bool { UIImage(named: "kc_kaiju_T_up") != nil }
+    private let kaijuSprite = SKSpriteNode()
+    private var kaijuShown = ""
+    private var kaijuFighting: Int?
+    private var kaijuDefeated = 0
+    private var kaijuDownUntil: TimeInterval = 0
+    private var kaijuHitUntil: TimeInterval = 0
+    private var kaijuClock: TimeInterval = 0
+
+    /// The scene tells the lair who's fighting and how many are beaten, every frame.
+    func setKaiju(fighting: Int?, defeated: Int) {
+        guard Self.hasKaijuArt else { return }
+        let letters = ["T", "V", "A"]
+        if let was = kaijuFighting, fighting == nil, defeated > kaijuDefeated {
+            kaijuDownUntil = kaijuClock + 3.0                      // beaten: slumped for a while
+            kaijuDownWho = was
+        }
+        if fighting != nil { kaijuDownUntil = 0 }
+        kaijuFighting = fighting
+        kaijuDefeated = defeated
+        let name: String
+        if kaijuClock < kaijuDownUntil {
+            name = letters[kaijuDownWho] + "_down"
+        } else if let f = fighting {
+            name = letters[f] + (kaijuClock < kaijuHitUntil ? "_hit" : "_up")
+        } else {
+            name = letters[defeated % letters.count] + "_hidden"
+        }
+        guard name != kaijuShown else { return }
+        kaijuShown = name
+        kaijuSprite.texture = Self.towerTexture("kc_kaiju_" + name)
+        if kaijuSprite.normalTexture != nil { kaijuSprite.normalTexture = Self.towerTexture("kc_kaiju_" + name + "_n") }
+    }
+    private var kaijuDownWho = 0
     private var towers: [Tower] = []
     private var raiseWanted = false
+    private var raiseOneWanted = false
     private static let towerHP = 3
     private static let towerHeight: CGFloat = 44
 
@@ -148,7 +257,6 @@ final class KcUpperTable {
     private var rightRamp: KcRamp!
     private var leftRampsMade = 0
     /// Every 3rd left ramp drops into the railgun (a placeholder for "the railgun is charged", rules M7).
-    private static let railgunEvery = 3
 
     // MARK: railgun
     private let barrel = SKShapeNode(rectOf: CGSize(width: 46, height: 10), cornerRadius: 3)
@@ -168,6 +276,29 @@ final class KcUpperTable {
     private var laneNodes: [SKShapeNode] = []
     private var targetLastHit: [String: TimeInterval] = [:]
     private var spinnerNode: SKShapeNode?
+
+    // T13 G1 v5: the remaining toys rendered in Blender (tools/kc_render_toys.py), each with a normal map: the railgun
+    // (base, barrel, charged barrel, muzzle flash), the Evac scoop, the Power Grid and Mecha standups (lit / unlit),
+    // the Reactor pops (and their hit flash), the spinner's spin frames, the D-E-F rollovers and the Hex-Shield post.
+    // Art only: every physics body and sensor is the one it was. Boxes are the renderer's, in world pt.
+    private static var hasToyArt: Bool { UIImage(named: "kc_pop") != nil }
+    private func toyArt(_ name: String, rect: CGRect, z: CGFloat, in parent: SKNode, at origin: CGPoint = .zero,
+                        lit normal: Bool = true) -> SKSpriteNode {
+        let s = SKSpriteNode(texture: Self.towerTexture(name))
+        s.size = rect.size
+        s.position = CGPoint(x: rect.midX - origin.x, y: rect.midY - origin.y)
+        s.zPosition = z
+        if normal { KcLightRig.light(s, normal: name + "_n") }
+        parent.addChild(s)
+        return s
+    }
+    private var barrelArt: SKSpriteNode?
+    private var barrelCharged = false
+    private var gridArt: [SKSpriteNode] = []
+    private var mechaArt: [SKSpriteNode] = []
+    private var laneArt: [SKSpriteNode] = []
+    private var spinnerFrames: [SKTexture] = []
+    private var spinnerArt: SKSpriteNode?
     private let hexNode = SKShapeNode(circleOfRadius: L.hexShieldRadius)
     private var hexUntil: TimeInterval?
     private var hexWanted: Bool?
@@ -200,6 +331,14 @@ final class KcUpperTable {
         footNode.zPosition = -18.5
         footNode.isHidden = true
         scene.addChild(footNode)
+        if Self.hasKaijuArt {                                         // T13 G1 v3: the rendered foot rides the post
+            footNode.fillColor = .clear; footNode.strokeColor = .clear
+            let f = SKSpriteNode(texture: Self.towerTexture("kc_kaiju_foot"))
+            f.size = Self.footArtBox.size
+            f.position = CGPoint(x: Self.footArtBox.midX, y: Self.footArtBox.midY)
+            KcLightRig.light(f, normal: "kc_kaiju_foot_n")
+            footNode.addChild(f)
+        }
         label("APEX", at: CGPoint(x: Self.stompFoot.x, y: Self.stompFoot.y - 3), size: 7, in: scene, z: -18.4)
     }
 
@@ -272,6 +411,9 @@ final class KcUpperTable {
 
     private func label(_ text: String, at p: CGPoint, size: CGFloat = 10, color: SKColor = KcTableScene.labelColor,
                        in scene: SKScene, z: CGFloat = -18) {
+        // T13 G1 v6: the placards (EVAC, MECHA, POWER GRID, RAILGUN, APEX, D/E/F) are printed in the bakes
+        // (tools/kc_placards.py), so no floating labels over the art
+        if KcTableScene.hasUpperArt { return }
         let l = SKLabelNode(text: text)
         l.fontName = "Menlo-Bold"
         l.fontSize = size
@@ -290,7 +432,11 @@ final class KcUpperTable {
         }
         // The right island's face is the Mecha 2-bank (targets) plus its short end.
         _ = wall(Array(L.islandFaceR.suffix(2)), in: scene)
-        for p in [L.nosePostL, L.nosePostR] { post(at: p, radius: L.nosePostRadius, in: scene) }
+        buildSolids(in: scene)
+        for p in [L.nosePostL, L.nosePostR] {
+            let n = post(at: p, radius: L.nosePostRadius, in: scene)
+            if KcTableScene.hasUpperArt { n.fillColor = .clear; n.strokeColor = .clear }   // T13 G1 v1: in the bake
+        }
         for seg in L.topLanePosts { _ = wall(seg, in: scene, width: 2 * L.topLanePostRadius) }
     }
 
@@ -299,7 +445,9 @@ final class KcUpperTable {
             let t = Tower(rect: r)
             t.node.zPosition = -18.6
             scene.addChild(t.node)
-            let body = SKPhysicsBody(edgeLoopFrom: CGPath(rect: r, transform: nil))
+            // T13 T1 v2: a solid block, not an edge loop (a fast ball got inside one and lay there, (368, 946))
+            let body = SKPhysicsBody(polygonFrom: CGPath(rect: r, transform: nil))
+            body.isDynamic = false
             body.categoryBitMask = KcPhysicsCategory.target
             body.collisionBitMask = KcPhysicsCategory.ball
             body.restitution = 0.35
@@ -315,6 +463,11 @@ final class KcUpperTable {
     /// The grey-box tower: its footprint plus a lighter roof lifted by its height × the table's lean. Each lost HP
     /// takes a third off its height and warms its colour; fallen, it's a dim footprint of rubble.
     private func drawTower(_ t: Tower) {
+        if Self.hasTowerArt, let i = towers.firstIndex(where: { $0 === t }) ?? L.towers.firstIndex(of: t.rect) {
+            showTowerArt(t, index: i)
+            inserts.setHP(tower: i, hp: t.hp, fallen: t.fallen)
+            return
+        }
         t.node.removeAllChildren()
         let r = t.rect
         let frac = t.fallen ? 0.12 : CGFloat(t.hp) / CGFloat(Self.towerHP)
@@ -350,6 +503,42 @@ final class KcUpperTable {
         }
     }
 
+    /// T13 G1 v2: the stage for its HP (a tower waiting to fall already shows its rubble); risen from rubble, it plays
+    /// the scaffold frames up to the intact tower.
+    private func showTowerArt(_ t: Tower, index i: Int) {
+        let stage = (t.fallen || t.fallPending) ? 0 : max(0, min(Self.towerHP, t.hp))
+        guard stage != t.shown else { return }
+        let base = "kc_tower_\(Self.towerArtNames[i])_"
+        let sprite: SKSpriteNode
+        if let s = t.sprite { sprite = s } else {
+            sprite = SKSpriteNode(texture: Self.towerTexture(base + "3"))
+            let b = Self.towerArtBox
+            sprite.size = b.size
+            sprite.position = CGPoint(x: t.rect.minX + b.midX, y: t.rect.minY + b.midY)
+            KcLightRig.light(sprite, normal: base + "3_n")
+            t.node.removeAllChildren()
+            t.node.addChild(sprite)
+            t.sprite = sprite
+        }
+        let lit = sprite.normalTexture != nil
+        func set(_ name: String) {
+            sprite.texture = Self.towerTexture(base + name)
+            if lit { sprite.normalTexture = Self.towerTexture(base + name + "_n") }
+        }
+        sprite.removeAction(forKey: "rise")
+        if t.shown == 0 && stage == Self.towerHP {
+            var steps: [SKAction] = []
+            for f in ["rise1", "rise2", "rise3", "3"] {
+                steps.append(.run { set(f) })
+                if f != "3" { steps.append(.wait(forDuration: 0.14)) }
+            }
+            sprite.run(.sequence(steps), withKey: "rise")
+        } else {
+            set("\(stage)")
+        }
+        t.shown = stage
+    }
+
     private static func lighter(_ c: SKColor) -> SKColor {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         c.getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -359,7 +548,19 @@ final class KcUpperTable {
     private func buildChamber(in scene: SKScene) {
         jawNode = post(at: L.kaijuJaw, radius: L.kaijuJawRadius, in: scene, category: KcPhysicsCategory.target,
                        fill: SKColor(red: 0.70, green: 0.15, blue: 0.17, alpha: 1), name: "kcJaw", restitution: 0.4)
-        label("KAIJU", at: L.kaijuJaw, size: 11, color: .white, in: scene, z: -18.5)
+        if Self.hasKaijuArt {
+            jawNode?.fillColor = .clear; jawNode?.strokeColor = .clear
+            kaijuSprite.texture = Self.towerTexture("kc_kaiju_T_hidden")
+            kaijuSprite.size = Self.kaijuArtBox.size
+            kaijuSprite.position = CGPoint(x: L.kaijuJaw.x + Self.kaijuArtBox.midX,
+                                           y: L.kaijuJaw.y + Self.kaijuArtBox.midY - 14)   // kept under the roof's peak
+            kaijuSprite.zPosition = -18.55
+            KcLightRig.light(kaijuSprite, normal: "kc_kaiju_T_hidden_n")
+            scene.addChild(kaijuSprite)
+            kaijuShown = "T_hidden"
+        } else {
+            label("KAIJU", at: L.kaijuJaw, size: 11, color: .white, in: scene, z: -18.5)
+        }
         let portal = SKShapeNode(circleOfRadius: L.portalRadius)
         portal.position = L.portal
         portal.fillColor = SKColor(red: 0, green: 0.06, blue: 0.09, alpha: 1)
@@ -380,8 +581,25 @@ final class KcUpperTable {
         }
         leftRamp = ramp(false)
         rightRamp = ramp(true)
-        label("SUBWAY RAMP", at: CGPoint(x: 172, y: 880), size: 8, in: scene, z: 45)
-        label("MECHA RAMP", at: CGPoint(x: 396, y: 880), size: 8, in: scene, z: 45)
+        // T13 G1 v4: the clear polycarbonate ramps rendered in Blender (tools/kc_render_ramps.py) from this same path and
+        // height profile: the ramp over floor balls and under a riding one (z 29.5; the floor and towers show through
+        // it), its soft shadow on the playfield under the toys (z −18.65). The drawn tube goes; the ride is unchanged.
+        if UIImage(named: "kc_ramp_subway") != nil {
+            for (r, name, rect) in [(leftRamp, "subway", CGRect(x: 34, y: 457, width: 199, height: 616)),
+                                    (rightRamp, "mecha", CGRect(x: 351, y: 457, width: 199, height: 616))] {
+                r?.removeAllChildren()
+                for (suffix, z) in [("", CGFloat(29.5)), ("_lo", CGFloat(-18.65))] {
+                    let art = SKSpriteNode(texture: SKTexture(imageNamed: "kc_ramp_" + name + suffix))
+                    art.size = rect.size
+                    art.position = CGPoint(x: rect.midX, y: rect.midY)
+                    art.zPosition = z
+                    scene.addChild(art)
+                }
+            }
+        } else {
+            label("SUBWAY RAMP", at: CGPoint(x: 172, y: 880), size: 8, in: scene, z: 45)
+            label("MECHA RAMP", at: CGPoint(x: 396, y: 880), size: 8, in: scene, z: 45)
+        }
     }
 
     private func buildToys(in scene: SKScene) {
@@ -452,7 +670,56 @@ final class KcUpperTable {
         hexNode.name = "kcHex"
         hexNode.isHidden = true
         scene.addChild(hexNode)
+        if Self.hasToyArt { addToyArt(in: scene) }
         refreshLamps()
+    }
+
+    private func addToyArt(in scene: SKScene) {
+        func clear(_ n: SKShapeNode?) { n?.fillColor = .clear; n?.strokeColor = .clear }
+        // the railgun: its base on the floor, the barrel riding the turning node (pivot at the node's origin)
+        let p = L.railgunPivot
+        _ = toyArt("kc_rail_base", rect: CGRect(x: p.x - 22, y: p.y - 22, width: 44, height: 46), z: -18.55, in: scene)
+        clear(barrel)
+        barrelArt = toyArt("kc_rail_barrel", rect: CGRect(x: -12, y: -11, width: 64, height: 22), z: 0.01, in: barrel)
+        // the scoop
+        for n in scene.children where (n as? SKShapeNode)?.position == L.scoopCentre && n.zPosition == -19.3 {
+            clear(n as? SKShapeNode)
+        }
+        let sc = L.scoopCentre
+        _ = toyArt("kc_scoop", rect: CGRect(x: sc.x - 24, y: sc.y - 24, width: 48, height: 50), z: -19.25, in: scene)
+        // the standups
+        func segRect(_ seg: [CGPoint]) -> CGRect {
+            let xs = seg.map(\.x), ys = seg.map(\.y)
+            return CGRect(x: xs.min()! - 14, y: ys.min()! - 14, width: xs.max()! - xs.min()! + 28,
+                          height: ys.max()! - ys.min()! + 34)
+        }
+        gridArt = L.gridTargets.enumerated().map { toyArt("kc_target_grid\($0.offset)", rect: segRect($0.element), z: -18.7, in: scene) }
+        mechaArt = L.mechaTargets.enumerated().map { toyArt("kc_target_mecha\($0.offset)", rect: segRect($0.element), z: -18.7, in: scene) }
+        // the pops: the art rides each post (so the hit fade still applies)
+        for n in scene.children where n.name?.hasPrefix("kcBumper") == true {
+            clear(n as? SKShapeNode)
+            let a = toyArt("kc_pop", rect: CGRect(x: -30, y: -30, width: 60, height: 64), z: 0.01, in: n)
+            a.name = "popArt"
+        }
+        // the spinner's frames
+        clear(spinnerNode)
+        spinnerNode?.setScale(1)
+        let a = L.spinner[0], b = L.spinner[1]
+        spinnerFrames = (0..<6).map { Self.towerTexture("kc_spinner_\($0)") }
+        spinnerArt = toyArt("kc_spinner_0", rect: CGRect(x: a.x - 8, y: a.y - 16, width: b.x - a.x + 16, height: 38),
+                            z: -18.7, in: scene)
+        // the D-E-F rollovers and their lamps (the round insert)
+        for (i, r) in L.topLaneRollovers.enumerated() {
+            _ = toyArt("kc_rollover", rect: CGRect(x: r.x - 10, y: r.y - 14, width: 20, height: 30), z: -18.85, in: scene)
+            let lamp = SKSpriteNode(texture: Self.towerTexture("kc_insert_round_off"))
+            lamp.size = CGSize(width: 16, height: 16)
+            lamp.position = .zero
+            laneNodes[i].addChild(lamp)
+            laneArt.append(lamp)
+        }
+        // the Hex-Shield post rides its node (shown and hidden with it)
+        clear(hexNode)
+        _ = toyArt("kc_hex", rect: CGRect(x: -16, y: -16, width: 32, height: 38), z: 0.01, in: hexNode)
     }
 
     private func refreshLamps() {
@@ -464,6 +731,24 @@ final class KcUpperTable {
         for (i, n) in mechaNodes.enumerated() {
             n.strokeColor = mechaLit[i] ? .white : SKColor(red: 1, green: 0.70, blue: 0.28, alpha: 1)
         }
+        if Self.hasToyArt {
+            for (i, a) in gridArt.enumerated() {
+                gridNodes[i].strokeColor = .clear
+                setTex(a, "kc_target_grid\(i)" + (gridLit[i] ? "_lit" : ""))
+            }
+            for (i, a) in mechaArt.enumerated() {
+                mechaNodes[i].strokeColor = .clear
+                setTex(a, "kc_target_mecha\(i)" + (mechaLit[i] ? "_lit" : ""))
+            }
+            for (i, a) in laneArt.enumerated() {
+                laneNodes[i].fillColor = .clear; laneNodes[i].strokeColor = .clear
+                a.texture = Self.towerTexture(lanesLit[i] ? "kc_insert_round_on" : "kc_insert_round_off")
+            }
+        }
+    }
+    private func setTex(_ s: SKSpriteNode, _ name: String) {
+        s.texture = Self.towerTexture(name)
+        if s.normalTexture != nil { s.normalTexture = Self.towerTexture(name + "_n") }
     }
 
     // MARK: - Game
@@ -473,6 +758,9 @@ final class KcUpperTable {
         rides.removeAll()
         captures.removeAll()
         railgunBall = nil
+        railgunFromPortal = false
+        railgunShotFromPortal = false
+        portalRiders.removeAll()
         barrel.zRotation = Self.barrelRest
         for t in towers {
             t.hp = Self.towerHP
@@ -483,6 +771,8 @@ final class KcUpperTable {
             drawTower(t)
         }
         raiseWanted = false
+        raiseOneWanted = false
+        skillLane = nil
         leftRampsMade = 0
         shotsMade = 0
         gridLit = [false, false, false]
@@ -500,7 +790,8 @@ final class KcUpperTable {
     /// A ball left the game (drained or the game was reset): drop its ride.
     func forget(_ ball: KcBall) {
         rides.removeValue(forKey: ObjectIdentifier(ball))
-        if railgunBall === ball { railgunBall = nil }
+        portalRiders.remove(ObjectIdentifier(ball))
+        if railgunBall === ball { railgunBall = nil; railgunFromPortal = false }
     }
 
     func isRiding(_ ball: KcBall) -> Bool { rides[ObjectIdentifier(ball)] != nil }
@@ -552,6 +843,12 @@ final class KcUpperTable {
     }
 
     private func flash(_ node: SKNode) {
+        if let art = node.childNode(withName: "popArt") as? SKSpriteNode {          // T13 G1 v5: the cap flashes
+            art.removeAction(forKey: "flash")
+            art.run(.sequence([.run { self.setTex(art, "kc_pop_lit") }, .wait(forDuration: 0.12),
+                               .run { self.setTex(art, "kc_pop") }]), withKey: "flash")
+            return
+        }
         node.run(.sequence([.fadeAlpha(to: 0.35, duration: 0.04), .fadeAlpha(to: 1, duration: 0.12)]))
     }
 
@@ -583,6 +880,7 @@ final class KcUpperTable {
         onEvent(.jaw(railgun: railgun))
         onSound(.jackpot)
         onShake(7)
+        kaijuHitUntil = kaijuClock + 0.35
         if let jaw = jawNode {
             jaw.run(.sequence([.scale(to: 1.25, duration: 0.06), .scale(to: 1, duration: 0.18)]))
             if let scene { Effects.burst(in: scene, at: jaw.position, color: .red, count: 18, speed: 240) }
@@ -647,9 +945,15 @@ final class KcUpperTable {
             let spins = Int(min(max(abs(body.velocity.dy) / 70, 2), 30))
             onEvent(.spinner(spins))
             onSound(.spinner)
-            spinnerNode?.removeAllActions()
-            spinnerNode?.run(.repeat(.sequence([.scaleY(to: 0.15, duration: 0.03), .scaleY(to: 1, duration: 0.03)]),
-                                     count: spins))
+            if let art = spinnerArt, !spinnerFrames.isEmpty {
+                art.removeAllActions()
+                art.run(.sequence([.repeat(.animate(with: spinnerFrames, timePerFrame: 0.025), count: spins),
+                                   .setTexture(spinnerFrames[0])]))
+            } else {
+                spinnerNode?.removeAllActions()
+                spinnerNode?.run(.repeat(.sequence([.scaleY(to: 0.15, duration: 0.03), .scaleY(to: 1, duration: 0.03)]),
+                                         count: spins))
+            }
         }
     }
 
@@ -698,7 +1002,7 @@ final class KcUpperTable {
         onSound(.ramp)
         if left {
             leftRampsMade += 1
-            let toRailgun = leftRampsMade % Self.railgunEvery == 0 && railgunBall == nil
+            let toRailgun = (leftRampsMade % KcTuning.railgunEvery == 0 || subwayRampToRailgun) && !railgunBusy
             if toRailgun, let cut = pts.indices.last(where: { pts[$0].y >= L.railgunDropY && dist[$0] > 300 }) {
                 pts = Array(pts[...cut])
                 dist = Array(dist[...cut])
@@ -711,6 +1015,16 @@ final class KcUpperTable {
                 end = .floor(Self.exitVelocity(path))
                 onEvent(.ramp(left: true, toRailgun: false))
             }
+        } else if mechaRampToRailgun, !railgunBusy,
+                  let cut = pts.indices.last(where: { dist[$0] <= Self.rampApex }) {
+            // T13 M5 v1: up to the apex, then across the crossover wire over the skyline to the railgun
+            pts = Array(pts[...cut])
+            dist = Array(dist[...cut])
+            let last = pts[pts.count - 1]
+            dist.append(dist[dist.count - 1] + hypot(L.railgunPivot.x - last.x, L.railgunPivot.y - last.y))
+            pts.append(L.railgunPivot)
+            end = .railgunLoad
+            onEvent(.ramp(left: false, toRailgun: true))
         } else {
             end = .floor(Self.exitVelocity(path))
             onEvent(.ramp(left: false, toRailgun: false))
@@ -723,6 +1037,8 @@ final class KcUpperTable {
     }
     /// Where on the ramp's own centre line a ramp ride's s = 0 is (for the drawn height).
     private var rampOffset: [ObjectIdentifier: CGFloat] = [:]
+    /// The ramps' top (distance along the centre line), where the mecha diverter sits.
+    static let rampApex: CGFloat = 262
 
     private static func exitVelocity(_ path: KcRampPath) -> CGVector {
         let h = path.headings.last ?? -.pi / 2
@@ -735,6 +1051,122 @@ final class KcUpperTable {
     private var railgunQuietUntil: TimeInterval = 0
     private var clock: TimeInterval = 0
 
+    // MARK: - T13 T1 v2: solid islands, grid strip and towers
+
+    /// The islands were closed outlines of thin edges (the Mecha bank and the Evac scoop's back are their faces), and
+    /// the lab traced how balls got in: fast shots (1,500–2,800 pt/s, 12–24 pt a physics step, 3+ balls in play) went
+    /// straight through the Mecha face. Now each island is filled with solid convex polygons behind its edges, so a
+    /// ball that slips past an edge meets a body it can't cross. The Mecha face's solid sits 2 pt behind the targets,
+    /// so their thin edges still take the hit first (the contacts score). The towers are solid blocks too. (The Power
+    /// Grid's strip to the side wall is 2.5–9.7 pt wide, too narrow for a ball, and the plunger lane is behind it.)
+    static let solidIslandR: [[CGPoint]] = [[CGPoint(x: 415, y: 792), CGPoint(x: 496, y: 772), CGPoint(x: 496, y: 860),
+                                             CGPoint(x: 415, y: 910.62)]]
+    static let solidIslandL: [[CGPoint]] = [
+        [CGPoint(x: 72, y: 770), CGPoint(x: 93.08, y: 775.21), CGPoint(x: 85.41, y: 806.27), CGPoint(x: 72, y: 860)],
+        [CGPoint(x: 72, y: 860), CGPoint(x: 85.41, y: 806.27), CGPoint(x: 124.25, y: 815.86), CGPoint(x: 153, y: 910.62)],
+        [CGPoint(x: 124.25, y: 815.86), CGPoint(x: 131.92, y: 784.79), CGPoint(x: 153, y: 790), CGPoint(x: 153, y: 910.62)],
+    ]
+
+    /// A point inside the islands' solid pieces (not the Evac scoop's pocket, which is open).
+    static func inSolidIsland(_ p: CGPoint) -> Bool {
+        (solidIslandR + solidIslandL).contains { inside(p, $0) }
+    }
+
+    private func buildSolids(in scene: SKScene) {
+        for polys in [Self.solidIslandR, Self.solidIslandL] {
+            let bodies = polys.map { pts -> SKPhysicsBody in
+                let path = CGMutablePath()
+                path.addLines(between: pts)
+                path.closeSubpath()
+                return SKPhysicsBody(polygonFrom: path)
+            }
+            let body = bodies.count == 1 ? bodies[0] : SKPhysicsBody(bodies: bodies)
+            body.isDynamic = false
+            body.friction = KcTableLayout.wallFriction
+            body.restitution = KcTableLayout.wallRestitution
+            body.categoryBitMask = KcPhysicsCategory.wall
+            body.collisionBitMask = KcPhysicsCategory.ball
+            let node = SKNode()
+            node.physicsBody = body
+            scene.addChild(node)
+        }
+    }
+
+    // MARK: - T13 T1 v1: trapped balls (the backstop)
+
+    /// T1 v1 found balls inside the islands, resting beside the Mecha targets at (480, 791) and over the scoop at
+    /// (88, 824) / (137, 826). The cause was fast shots through the thin faces (fixed at the source in T1 v2, above).
+    /// Kept as a backstop: a ball that lies still inside one for 0.6 s is put back in front of that island, rolling
+    /// away (as Grey Invasion's fighter bank).
+    /// The islands' whole outlines (the lab's KcLab reads these; the Evac one includes the scoop's pocket).
+    static let islandL: [CGPoint] = [CGPoint(x: 72, y: 770), CGPoint(x: 72, y: 860), CGPoint(x: 153, y: 910.6),
+                                     CGPoint(x: 153, y: 790)]
+    static let islandR: [CGPoint] = [CGPoint(x: 415, y: 790), CGPoint(x: 496, y: 770), CGPoint(x: 496, y: 860),
+                                     CGPoint(x: 415, y: 910.6)]
+    static let islandFrontL = CGPoint(x: 142, y: 748)
+    static let islandFrontR = CGPoint(x: 456, y: 744)
+    /// Behind a standing tower, the channel's floor is the tower's flat top, boxed in by the side wall and the channel
+    /// divider: a ball that drops there from the chamber stops (238, 986). After 0.8 s still it's kicked up over the
+    /// divider toward a fallen tower's channel (towers only rise when the chamber is empty, so there is one).
+    static let trappedRestSeconds: TimeInterval = 0.6
+    private var restingSince: [ObjectIdentifier: TimeInterval] = [:]
+
+    static func inside(_ p: CGPoint, _ poly: [CGPoint]) -> Bool {
+        var c = false
+        var j = poly.count - 1
+        for i in poly.indices {
+            let a = poly[i], b = poly[j]
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { c.toggle() }
+            j = i
+        }
+        return c
+    }
+
+    /// Any floor ball in the skyline's chamber (behind the towers, below the roof), or within 60 pt in front of the
+    /// towers: towers wait for it to leave. T1 v2: the 60 pt, because a ball at 2,500 pt/s moves ~20 pt a physics
+    /// step and could be outside the zone one step and inside a tower that had just risen the next.
+    private func chamberBusy(_ balls: [KcBall]) -> Bool {
+        let r = KcTableLayout.ballRadius + 2
+        return balls.contains { b in
+            b.isOnFloor && b.position.x > L.towers[0].minX - r && b.position.x < L.towers[2].maxX + r
+                && b.position.y > L.towers[0].minY - r - 60 && b.position.y < L.chamberTopY
+        }
+    }
+
+    private func freeTrappedBalls(_ balls: [KcBall], now: TimeInterval) {
+        var resting: [ObjectIdentifier: TimeInterval] = [:]
+        for ball in balls {
+            guard ball.isOnFloor, !ball.isHidden, rides[ObjectIdentifier(ball)] == nil, ball !== railgunBall,
+                  let body = ball.physicsBody, hypot(body.velocity.dx, body.velocity.dy) < 25 else { continue }
+            let p = ball.position
+            // T1 v2: inside the solid pieces (the scoop's pocket is open and belongs to the scoop)
+            let inL = Self.solidIslandL.contains { Self.inside(p, $0) }, inR = Self.solidIslandR.contains { Self.inside(p, $0) }
+            let behind = towers.firstIndex { t in
+                !t.fallen && !t.fallPending && p.x > t.rect.minX - 6 && p.x < t.rect.maxX + 6
+                    && p.y > t.rect.maxY && p.y < t.rect.maxY + 40
+            }
+            guard inL || inR || behind != nil else { continue }
+            let id = ObjectIdentifier(ball)
+            let since = restingSince[id] ?? now
+            let wait = behind != nil ? Self.trappedRestSeconds + 0.2 : Self.trappedRestSeconds
+            if now - since < wait { resting[id] = since; continue }
+            if inL || inR {
+                ball.position = inL ? Self.islandFrontL : Self.islandFrontR
+                body.velocity = CGVector(dx: inL ? 60 : -60, dy: -160)
+            } else if let i = behind {
+                // toward the nearest fallen tower (or the middle, if somehow none has fallen)
+                let fallen = towers.indices.filter { towers[$0].fallen }
+                let goal = fallen.min { abs($0 - i) < abs($1 - i) } ?? 1
+                let dir: CGFloat = goal == i ? (i == 0 ? 1 : -1) : (goal > i ? 1 : -1)
+                body.velocity = CGVector(dx: dir * 210, dy: 340)
+            }
+            #if DEBUG
+            print("KC trapped ball freed from (\(Int(p.x)), \(Int(p.y))) at \(String(format: "%.1f", now))")
+            #endif
+        }
+        restingSince = resting
+    }
+
     private func capture(_ ball: KcBall, _ name: String) {
         guard ball.isOnFloor, rides[ObjectIdentifier(ball)] == nil else { return }
         if name == "kcScoop" {
@@ -742,17 +1174,28 @@ final class KcUpperTable {
             onEvent(.scoop)
             onSound(.scoopIn)
             let out = L.scoopOut
-            begin(Ride(ball: ball, points: [L.scoopCentre], speed: 0, hold: 1.2,
-                       end: .floor(CGVector(dx: out.x * 520, dy: out.y * 520))))
+            // T13 M5 v1: one ball ejects at a time; a ball that drops in while another is held waits (hidden) its turn
+            let queued = rides.values.filter { $0.points.count == 1 && $0.points[0] == L.scoopCentre }
+            let after = queued.map(\.hold).max().map { $0 + 0.7 } ?? 0
+            var hold: TimeInterval = 1.2
+            #if DEBUG
+            if let h = debugScoopHold { hold = h }
+            #endif
+            begin(Ride(ball: ball, points: [L.scoopCentre], speed: 0, hold: max(hold, after),
+                       hidden: !queued.isEmpty, end: .floor(CGVector(dx: out.x * 520, dy: out.y * 520))))
         } else if name == "kcPortal" {
-            guard railgunBall == nil else { return }
+            // T13 H1 v2 (the lab's robots: a ball stuck for good at the railgun): busy, not just loaded, so a ball on
+            // its way in from a ramp counts too; two balls never load at once
+            guard !railgunBusy else { return }
             if railgunShotBall == ObjectIdentifier(ball), clock < railgunQuietUntil { return }   // its own shot
             onSound(.scoopIn)
+            portalRiders.insert(ObjectIdentifier(ball))
             begin(Ride(ball: ball, points: L.subway, speed: 700, hold: 0.25, hidden: true, end: .railgunLoad))
         }
     }
 
     private func loadRailgun(_ ball: KcBall) {
+        let fromPortal = portalRiders.remove(ObjectIdentifier(ball)) != nil
         guard railgunBall == nil else {
             ball.setLayer(.floor)
             ball.isHidden = false
@@ -760,12 +1203,17 @@ final class KcUpperTable {
             return
         }
         railgunBall = ball
+        railgunFromPortal = fromPortal
         onSound(.kickback)
         onEvent(.railgunLoaded)
         railgunTimer = 0
         railgunAimFrom = barrel.zRotation
         railgunAimTo = aimAngle(for: railgunTarget())
-        begin(Ride(ball: ball, points: [L.railgunPivot], speed: 0, hold: Self.railgunSweep + 0.2, end: .railgunHit(nil)))
+        var hold = Self.railgunSweep + 0.2
+        #if DEBUG
+        hold += debugRailgunExtra
+        #endif
+        begin(Ride(ball: ball, points: [L.railgunPivot], speed: 0, hold: hold, end: .railgunHit(nil)))
     }
 
     /// The railgun's target: the jaw (nil) when the rules say so or no tower stands, else the weakest standing tower
@@ -788,6 +1236,8 @@ final class KcUpperTable {
 
     private func fireRailgun(_ ball: KcBall) {
         railgunBall = nil
+        railgunShotFromPortal = railgunFromPortal
+        railgunFromPortal = false
         let target = railgunTarget()
         barrel.zRotation = aimAngle(for: target)
         onSound(.upKick)
@@ -798,6 +1248,15 @@ final class KcUpperTable {
         pts.append(targetPoint(target))
         begin(Ride(ball: ball, points: pts, speed: 1500, lift: 28, end: .railgunHit(target)))
         barrel.run(.sequence([.wait(forDuration: 0.6), .rotate(toAngle: Self.barrelRest, duration: 0.5)]))
+        if barrelArt != nil {
+            let f = SKSpriteNode(texture: Self.towerTexture("kc_rail_flash"))
+            f.size = CGSize(width: 32, height: 32)
+            f.position = CGPoint(x: 52, y: 0)
+            f.zPosition = 0.02
+            f.blendMode = .add
+            barrel.addChild(f)
+            f.run(.sequence([.group([.scale(to: 1.5, duration: 0.15), .fadeOut(withDuration: 0.2)]), .removeFromParent()]))
+        }
     }
 
     private func finish(_ ride: Ride, now: TimeInterval) {
@@ -831,12 +1290,12 @@ final class KcUpperTable {
             railgunQuietUntil = now + 2
             if let target {
                 hitTower(target, by: ball, at: now, damage: towers[target].hp, railgun: true)
-                land(CGVector(dx: CGFloat.random(in: -60...60), dy: -260))
+                land(CGVector(dx: CGFloat.random(in: -60...60, using: &labRandom), dy: -260))
             } else {
                 kaijuHit(railgun: true)
                 let back = Self.railgunFallBack
                 begin(Ride(ball: ball, points: [ball.position, back], speed: 900, lift: 28,
-                           end: .floor(CGVector(dx: CGFloat.random(in: -40...40), dy: -260))))
+                           end: .floor(CGVector(dx: CGFloat.random(in: -40...40, using: &labRandom), dy: -260))))
                 railgunQuietUntil = now + 2 + Double(hypot(back.x - ball.position.x, back.y - ball.position.y) / 900)
             }
         }
@@ -848,6 +1307,7 @@ final class KcUpperTable {
         clock = now
         for (ball, name) in captures { capture(ball, name) }
         captures.removeAll()
+        freeTrappedBalls(balls, now: now)
 
         for (id, ride) in rides {
             let ball = ride.ball
@@ -885,15 +1345,27 @@ final class KcUpperTable {
             t.body.physicsBody?.collisionBitMask = 0
             drawTower(t)
         }
+        // T13 T1 v1: a tower rises only while the whole chamber is empty, not just its own channel: a ball in the
+        // chamber could otherwise drop onto a risen tower's roof and stop there
+        let chamberFull = chamberBusy(balls)
+        if raiseOneWanted, !raiseWanted {
+            if !chamberFull, let t = towers.first(where: { $0.fallen }) {
+                raiseOneWanted = false
+                t.fallen = false
+                t.hp = Self.towerHP
+                t.body.physicsBody?.categoryBitMask = KcPhysicsCategory.target
+                t.body.physicsBody?.collisionBitMask = KcPhysicsCategory.ball
+                drawTower(t)
+                onSound(.gate)
+            } else if towersDown == 0 {
+                raiseOneWanted = false
+            }
+        }
         if raiseWanted {
+            raiseOneWanted = false
             var still = false
             for t in towers where t.fallen {
-                let r = KcTableLayout.ballRadius + 2
-                let busy = balls.contains { b in
-                    b.position.x > t.rect.minX - r && b.position.x < t.rect.maxX + r
-                        && b.position.y > t.rect.minY - r && b.position.y < L.chamberTopY
-                }
-                if busy { still = true; continue }
+                if chamberFull { still = true; continue }
                 t.fallen = false
                 t.hp = Self.towerHP
                 t.body.physicsBody?.categoryBitMask = KcPhysicsCategory.target
@@ -904,6 +1376,17 @@ final class KcUpperTable {
             raiseWanted = still
         }
 
+        // the skill shot's lane pulses
+        if let k = skillLane, k < laneNodes.count {
+            let on = SKColor(red: 1, green: 0.83, blue: 0.3, alpha: 1), off = SKColor(red: 0.25, green: 0.2, blue: 0.06, alpha: 1)
+            laneNodes[k].fillColor = Int(now * 6) % 2 == 0 ? on : off
+        }
+
+        kaijuClock = now
+        if let art = barrelArt, (railgunBall != nil) != barrelCharged {
+            barrelCharged = railgunBall != nil
+            setTex(art, barrelCharged ? "kc_rail_barrel_charged" : "kc_rail_barrel")
+        }
         // hex shield
         if let want = hexWanted {
             hexWanted = nil
@@ -954,6 +1437,8 @@ final class KcUpperTable {
     }
 
     #if DEBUG
+    /// T13 H1 v1: How to Play poses light a D-E-F lane as if rolled over.
+    func debugLane(_ i: Int) { laneHit(i) }
     /// Rules Lab: a tower falls at once (as if hit out), and the left ramps made so far.
     func debugTopple(_ i: Int) {
         let t = towers[i]
@@ -961,7 +1446,9 @@ final class KcUpperTable {
         t.hp = 0
         t.fallPending = true
         drawTower(t)
+        debugToppling = true
         onEvent(.towerFall(i, railgun: false))
+        debugToppling = false
     }
     func debugSetLeftRamps(_ n: Int) { leftRampsMade = n }
     /// Rules Lab: a tower hit from a ball at this speed (the real hit rule: faster than 140 pt/s, 0.3 s apart).
@@ -971,6 +1458,9 @@ final class KcUpperTable {
         hitTower(i, by: b, at: now)
     }
     var debugRidingCount: Int { rides.count }
+    /// Rules Lab: a longer scoop hold / railgun hold, so a second ball arrives while the first is held.
+    var debugScoopHold: TimeInterval?
+    var debugRailgunExtra: TimeInterval = 0
     func debugTowerHP(_ i: Int) -> Int { towers[i].fallen || towers[i].fallPending ? 0 : towers[i].hp }
 
     /// `-kcShotTest`: test shots from the flippers' sweet spots at 1900 pt/s, each aimed (through the point given) so its

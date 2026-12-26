@@ -122,6 +122,22 @@ Aaron (2026-12-12): "the most realistic table with the most advanced graphics we
 10. **M10** Juice (~3): effects, sounds, haptics.
 11. **M11** Polish: How to Play with a picture for every goal, card picture, story page with the side-by-side comparison, frame-rate check.
 
+**Where it actually stands (2026-12-26), and the order from here.** The build tags ran ahead of the list above (the
+lights came with M3, the rules with M4–M6). Done: lower table and look (M1–M2), upper table and toys (M3), rules part 1
+with three Kaiju fights (M4, committed 734bbc9), the two multiballs and the Evac hurry-up (M5 v1), Omega Protocol and
+Protocol 2 (M6 v1). Next, in this order:
+1. ~~**The last rules**~~ (done in M7 v1): the skill shot, the D-E-F multiplier, the bonus, the extra ball, the City
+   Rebuild and kickback, Evac's two-tower start, the tilt's losses.
+2. **The upper-table graphics pass** (Aaron, 2026-12-26: "we still have a graphics pass on the top of the table"):
+   a Blender-rendered upper playfield and plaza art; towers that crumble in stages with their HP; a rendered Kaiju and
+   jaw; clear plastic ramps with the lean-correct look; the railgun, the Evac scoop, the target banks, pops and
+   plastics. All baked with the table's materials, light and oblique shear, each with a normal map for the live lights.
+3. **How to Play** with a picture for every goal (each Kaiju, both multiballs, the hurry-up, Omega, Protocol 2, the
+   ball saves, D-E-F).
+4. **Shot Lab and Play Lab tuning** against the brief's skill targets, including Omega's reach (5–15% of
+   intermediates should get there; see the M6 v1 note on path length).
+5. **The story page:** the side-by-side comparison with Table 12.
+
 ## Log
 ### M0 (2026-12-10) — plan; Table 12 frozen
 - Committed the Gemini table as-is: **d2d86e4** (Kaiju/, design doc, rulesheet, render tools, lab reference, its
@@ -517,7 +533,7 @@ plans, marked `untested`.
   - The ball save, and fps against the 117 baseline.
   - Do the fights feel too long or too short? HP, the surge count and the stomp time are each one number in KcRules.
 
-### M4 v1 r2 + M4 v2 (2026-12-26) — tighter rule checks, and the railgun loop (tag "T13 M4 v2"); uncommitted
+### M4 v1 r2 + M4 v2 (2026-12-26) — tighter rule checks, and the railgun loop; committed with M4 v1 as 734bbc9
 - **Aaron: "Kaiju got stuck in railgun charging, shooting and back to charging… loop."** Cause: in a fight the rules
   aim the railgun at the jaw, and the shot's path ended at (284, 1000), behind tower C, on the subway portal
   (284, 990). The portal sent the ball back to the railgun, again and again. Fix (KcUpperTable): after a jaw hit the
@@ -540,3 +556,298 @@ plans, marked `untested`.
 - Bugs found by the checks: none in the rules. The railgun loop came from Aaron's play. Script setup fixes only:
   shots right after a hit act, the log window for a `.forbid` after a shot, a drain taking the plunger ball counting
   as a launch (lab only: `rulesLabDrain` now clears ballOnPlunger), and the spin counters carrying over between scripts.
+
+### M5 v1 (2026-12-26) — the two multiballs and the Evac hurry-up (tag "T13 M5 v1"); committed
+- **Evacuation (2-ball), virtual lock.** Each subway ramp lights the Evac lock; the scoop locks it and kicks the ball
+  back. The 3rd lock starts it: a second ball auto-launched up the shooter lane, 12 s ball save (drained balls served
+  again). Both ramps pay 50,000 jackpots, +25,000 each; every 3rd lights the jaw for a 250,000 super.
+- **Mecha Deployment (3-ball).** Lit by beating the 2nd Kaiju, or 2 Mecha bank completions (standing in for City
+  Rebuild); started at the mecha ramp; 15 s save. The mecha ramp's diverter sends every ball to the railgun at its top
+  (`mechaRampToRailgun`), each railgun shot pays 150,000 double jackpot; both orbits and the subway ramp are 100,000
+  jackpots, all three light the jaw for a 500,000 super (which relights them).
+- **Stacking.** One multiball at a time (a lit Mecha waits while Evac runs). A Kaiju fight goes on through either: the
+  jaw pays a lit super and still deals damage. The blackout mood is off in multiball (the railgun keeps loading).
+- **Evac hurry-up.** A lock while a Kaiju is out: 15 s on the ramps, 50,000 counting down to 10,000.
+- **Ball handling (KcUpperTable).** The scoop holds one ball at a time; a ball dropping in while one is held waits
+  hidden and ejects 0.7 s after it. The railgun takes one ball: `railgunBusy` (loaded or one on its way) shuts the
+  portal and stops both ramps diverting, so a second ball rolls on. Multiball drains: during the save every drained
+  ball is served again; with one ball left the multiball ends; nothing costs a ball while it runs.
+- **Inserts and flashers.** Start: all four flashers in the multiball's colour, shake. Jackpots flash their ramp
+  flasher and the skyline; the jackpot shots' inserts flash, the skyline insert flashes white for a lit super.
+- **Rules Lab:** 8 new scripts (evacMultiball, evacSave, mechaMultiball, mechaFromKaiju, oneMultiball, hurryUp,
+  scoopQueue, portalBusy). In the lab the extra balls wait parked so shots stay one at a time. Shared route with only
+  DEVICE and DERIVED (the lab thread's watchdog): **220 passed, 0 failed across 24 scripts**, 4.9 min,
+  health-kaijucut-2026-12-26T13-27-03Z.json. The RULES lines don't appear in lab_health's own output (it prints only
+  the summary); the per-script counts are in the health JSON.
+- **Robot runs** (`-kcAutoPlay -kcShotTest -kcStuckRun -kcMultiball evac|mecha`, a multiball forced on every shot,
+  no flippers, 6 min each): Evac 23 multiballs, 138 drains, **0 stuck**, Simulator fps low 58; Mecha 19 multiballs,
+  224 drains, **0 stuck**, fps low 52. The robot can't flip, so it mostly tests serving, re-serving and draining with
+  3–4 balls out; the scoop queue and the busy railgun are checked by scoopQueue and portalBusy.
+- Rulesheet: KC-MB-01 partial (toppling 2 towers in a ball is pending), KC-MB-02 and KC-MOD-05 full; 13 of 18 covered.
+
+### M6 v1 (2026-12-26) — Omega Protocol, City Saved, Protocol 2 (tag "T13 M6 v1"); committed
+- **Omega Protocol (4-ball).** Lit by beating all three Kaiju; started by the next jaw hit through a channel or by the
+  railgun. 4 balls (3 served), 20 s save, the alert mood; every tower falls (`toppleAll`). The four major shots (both
+  orbits, both ramps) chase in Omega white-blue, 250,000 each. All four make the Omega Core ready: both ramps feed the
+  railgun (`subwayRampToRailgun`, `mechaRampToRailgun`), a plain jaw hit is shielded, and the railgun's shot at the
+  jaw is the Omega Core Sniper Shot: CITY SAVED 2,500,000 and the mode's total. One ball left before that: FAILED,
+  still lit, the towers rise.
+- **Protocol 2+.** `KcRules.ProtocolSpec.table` (data): HP bonus, score ×, surge spins, Apex Rex's stomp clocks,
+  Tidebreaker's tide clock. P2: +2 HP, ×2, 25 spins, stomp 4 s / 12 s, tide every 20 s. P3: +3, ×3, 30, 3 s / 9 s,
+  14 s. Every score goes through `add()`, which multiplies (banners for jackpots still show the base value; to fix).
+- **Bug found by the checks:** Protocol 2 crashed the status line (the HP pips counted the base HP); fixed.
+- **Reach (design target 5–15% of intermediates).** The path: topple a tower and deal 3 + 4 + 5 = 12 Kaiju HP (1 a
+  channel shot, 2 a railgun shot, +1 a surge), through the shield, Apex Rex's foot and the tide, then 4 Omega shots
+  and a ramp into the railgun with 4 balls out. That is long, near Table 12's wizard, which looks right for 5–15% but
+  is not measured: Table 13 has no flipping Play Lab robot yet. Measure it in the tuning milestone.
+- **Rules Lab:** 5 new scripts (omegaProtocol, omegaFail, omegaNotEarly, protocol2, protocol2Stomp); railgunStates'
+  last state now expects Omega to start. Normal route: **259 passed, 0 failed across 29 scripts**, 5.8 min
+  (health-kaijucut-2026-12-26T14-18-33Z.json). Fast route (HEADLESS=1 FAST=8): the same 259 / 0, 0.1 min, RULES lines
+  printed live (290). DEVICE must be the full simulator name; "kaijucut" alone ran nothing (0 / 0).
+- **Robot run, 4 balls** (`-kcMultiball omega`, 8 min): 20 Omega starts, 400 drains, **0 stuck**, Simulator fps low 51.
+
+### M7 v1 (2026-12-26) — the last rules (tag "T13 M7 v1"); committed
+- **Skill shot:** each served ball pulses one D-E-F lane (KcUpperTable `skillLane`); through it within 5 s of the launch:
+  25,000, and the railgun is charged (`chargeRailgun`: the next subway ramp loads it).
+- **D-E-F multiplier:** each completion raises the playfield multiplier 1X–5X for the ball; every score goes through
+  `add()` (× Protocol × playfield), and the banners show the value paid (`shown()`), which fixes M6's Protocol banners.
+- **City Defense bonus** at the end of each (unsaved) ball: 15,000 a standing tower + 10,000 a Kaiju HP dealt, ×.
+- **Extra ball:** lit at the Evac scoop by beating the 2nd Kaiju, once a game.
+- **City Rebuild and the kickback:** the Power Grid (hex shield) also rebuilds one fallen tower (`rebuildOne`, waits
+  for a clear tower) and relights the left outlane kickback (KcLayout.kickback (45, 300); lit at the game's start; it
+  sends a falling ball up at 1,450 pt/s). 2 City Rebuilds light Mecha (the bank-twice stand-in is gone).
+- **Evacuation's second start:** 2 towers toppled in one ball (Rules Lab topples don't count).
+- **Tilt:** also drops the hex shield, drops a held railgun ball unfired (`tiltCancel`), and forfeits the bonus.
+- **Rules Lab:** 10 new scripts (skillShot, skillMiss, multiplier, bonus, extraBall, cityRebuild, kickback,
+  evacTwoTowers, tiltLosses, protocol2Surge); mechaMultiball now lights Mecha by City Rebuilds and checks the bank
+  doesn't. Default route (fast headless, the lab thread's new default): **327 passed, 0 failed across 39 scripts**,
+  health-kaijucut-2026-12-26T14-31-57Z.json; the rulesheet: **all 18 rules `asserted: full`, 18/18 live-passing.**
+- Not checked by a robot yet: the skill shot from a real plunge (the lab sets the lane and fires down it), and the
+  kickback in real play (the lab fires down the outlane). Worth a look on the phone.
+
+### G1 v1 (2026-12-26) — the upper-table graphics pass begins: the upper playfield baked (tag "T13 G1 v1"); committed
+- **Painting** (`tools/kc_floor_upper.py out.png Orbitron.ttf`, 3 px/pt over world (−40, 740)–(640, 1340)): the
+  harbour city carried on from the lower floor (12° grid, dark roofs, rooftop and window lights, sodium street lights,
+  traffic, parks, a street glow); the plaza under the skyline (dark paving, amber chevrons to the towers, an original
+  civil-defence roundel); the towers' footings; the lair behind them (churned dark ground, cyan fissures up the three
+  channels to the jaw, red hazard chevrons, a red glow ring round the jaw); both orbit lanes as highways (dashed amber
+  centre line, blue edge lights); dark D-E-F lane beds; the pops' cyan reactor rings; insert holes exactly at
+  kc_upper.TOWER_HP_LAMPS (the positions KcInserts uses), sized from the round insert sprite (102 px / 6 × 0.8).
+- **Bake** (`Blender -b -P tools/kc_bake_upper.py -- floor_upper.png out.png 1.0 64 color`, Blender 5.3.1 on the Mac,
+  ~1 min): the lower bake's materials, light (moonlight from the upper left, the city's warm fill from the right, the
+  same soft boxes moved up the table) and oblique shear (K 0.404), on the upper geometry: clear-coated floor, black
+  flake cabinet with chrome rails, the head beyond the arch with a chrome arch cap, the side walls, the shooter lane
+  wall, every upper wall (orbit, island, ramp, plaza, chamber roof, dividers) as gunmetal with a chrome cap and chrome
+  end posts, the nose posts, the D-E-F lane posts. The ramps, towers, jaw, pops, scoop, targets and spinner stay the
+  game's own (towers with crumble stages: G1 v2).
+- **RGB mask** (`… ao` and `… gloss` passes + numpy): R gloss (the clear-coated floor), G ambient occlusion (an overcast
+  white-sky pass), B a reveal map (distance from the jaw); build/kc_g1v1/kc_upper_masks.png. Not in the app yet: no
+  shader reads it until the clear-coat reflection round, so it stays out of the bundle.
+- **Swift:** KcTableScene `addUpperArt()` (kc_upper at z −19.45, under the lower bake's fade, over the wall lines it
+  replaces); the nose posts draw clear when the art is there; KcBallShader also reads kc_upper (`u_upper`), so the
+  chrome ball reflects the upper table, not the dark grey-box colour. Physics unchanged.
+- **Checks:** build/kc_g1v1/overlay.png (every wall, post and the insert holes from the game's own layout over the
+  bake): walls sit on their bases (the tops lean up the table by z × K, as on the lower bake), insert holes and reactor
+  rings centred. In the Simulator the chrome ball reads clearly on the plaza (dark core, bright rim);
+  build/kc_g1v1/T13_G1v1_screenshot.png. Simulator 60 fps, low 60.
+- **To check (⌘R "T13 G1 v1"):** the look on the phone (the seam at y 800 where the lower city meets the upper, the
+  plaza, the lair's glow, the ball on the upper table), and the fps low with the new 2040 × 1800 texture.
+
+### G1 v2 (2026-12-26): the three towers as rendered toys (tag "T13 G1 v2"); committed
+- **Render** (`Blender -b -P tools/kc_render_towers.py -- floor_upper.png out_dir 96`, ~3 min): the parts renderer's
+  scene, light, shadow catcher and normal-map pass, in the table's lean. Three original office towers (glass curtain
+  wall lit floor by floor, dark gravel roofs with an LED trim, crown, plant, water tank, beacon on an antenna), each a
+  little different. Per tower: `_3` intact, `_2` cracked (the crown sheared off a corner, charred cut faces, debris,
+  a fire), `_1` broken (a jagged stump, bare girders, fires, a heap at its foot), `_0` rubble (a heap of slabs, glass
+  and girders, smouldering), and `_rise1…3` (scaffolded at 25/50/75 % tall with a crane). Each has a normal map
+  (`_n`). Shrunk to 3 px/pt (240 × 222) with a 3 pt alpha feather: 42 PNGs, 1.4 MB in all.
+- **Swift (KcUpperTable):** `showTowerArt` swaps the stage by HP (a tower waiting to fall already shows its rubble).
+  Risen from rubble by the tide or a City Rebuild, it plays rise1 → rise2 → rise3 → intact (0.14 s a frame). The
+  sprite is lit by the table's live lights through its normal map (KcLightRig). The grey-box drawing stays as the
+  fallback if the art is missing. Physics, rules and the HP inserts are unchanged.
+- **Checks:** Rules Lab 327/0 across 39 scripts, rulesheet 18/18. Drawn robot run: 41 shots, 40 drains, 0 stuck,
+  58 fps in the Simulator. I watched every stage in the Simulator, a tower rising again in the robot run, and the
+  red Omega mood on the rubble.
+- **Next (G1 v3):** the Kaiju's jaw and head in the lair, rendered (original design), then the ramps.
+
+### G1 v3 (2026-12-26): the Kaiju heads in the lair and Apex Rex's foot (tag "T13 G1 v3"); committed
+- **Render** (`Blender -b -P tools/kc_render_kaiju.py -- floor_upper.png out_dir 64`, ~3 min): the parts renderer's
+  scene, light, shadow catcher and normal-map pass, in the table's lean. Three original heads in a dark pool at the
+  jaw, mouth on the catch:
+  - **Tidebreaker** (sea): a wet deep-teal serpent head with glassy fin fans, cyan glowing spots, barnacles and cyan eyes.
+  - **Voltjaw** (electric): faceted charcoal armour, yellow crystal spines down the ridge and on the cheeks, hot teeth.
+  - **Apex Rex** (reptile): a long olive scaly snout, swept-back horns, bony back plates and orange eyes.
+- **States** (each with a normal map), per Kaiju T/V/A: `_hidden` (submerged, only brow and eyes, ripples), `_up`
+  (surfaced, snout raised, mouth open), `_hit` (thrown back, mouth wide, a flash in its colour), `_down` (slumped
+  sideways, eyes dark). Plus `kc_kaiju_foot`, Apex Rex's three-clawed stomp foot. 3 px/pt, 26 PNGs, 1.6 MB.
+- **Swift:** each frame the scene calls `upper.setKaiju(fighting:defeated:)`:
+  - with no fight, the next Kaiju waits submerged;
+  - in a fight, the Kaiju is surfaced;
+  - a jaw hit shows `_hit` for 0.35 s;
+  - beaten, it shows `_down` for 3 s.
+
+  The jaw post and the KAIJU label draw clear when the art is there. The sprite sits 14 pt below the jaw's box centre
+  so it stays under the roof's peak. The foot sprite rides the stomp post, so it pops up with the post's own scale
+  animation. Physics unchanged.
+- **Checks:**
+  - Rules Lab: 327/0, rulesheet 18/18.
+  - Robot runs: 45 and 26 shots, 0 stuck, 58 fps in the Simulator.
+  - The voltjaw and apexRex scripts show surfaced → hit → defeated in the Simulator.
+- **Known:** the pool reads a little like a plate (its glossy rim); could tone it down after Aaron sees it.
+- **Next (per plan):** the clear plastic ramps, then the railgun, the scoop, the target banks, the pops and the spinner.
+
+### G1 v4 (2026-12-26): clear plastic ramps, and the Kaiju pool fix (tag "T13 G1 v4"); committed
+- **Ramps** (`Blender -b -P tools/kc_render_ramps.py -- floor.png floor_upper.png out_dir 64 Orbitron.ttf`, ~2 min).
+  The geometry is rebuilt from the game's own ramp path (KcUpperLayout.rampPath) and height profile
+  (KcRamp.heightAlong: rise 110 to 40, held to the apex 262, down to 12), sheared by the lean. Parts:
+  - a clear floor, lightly tinted: Subway cool blue-grey, Mecha amber; alpha 0.24;
+  - clear side walls 12 pt tall, alpha 0.16;
+  - chrome wire rails on the wall tops and a lower pair inside;
+  - chrome brackets every 90 pt where the ramp is up: a strap under the floor and two posts to the playfield;
+  - a steel entrance flap;
+  - decals on the floor: chevrons and the ramp's name in Orbitron.
+
+  Two images per ramp, 3 px/pt, 1.8 MB in all: `kc_ramp_<subway|mecha>` at z 29.5 (over floor balls, under a riding
+  ball; the floor, the city and the towers show through) and `_lo`, its soft shadow on the playfield at z −18.65.
+- **Swift:** KcUpperTable.buildRamps clears the drawn tube and the SUBWAY/MECHA labels when the art is there, and
+  places both sprites. The ride (the scene moves the ball along the path) is unchanged. A riding ball already casts
+  its own shadow, offset by its height × the lean (KcBall), so it reads lifted off the floor.
+- **Kaiju pool:** the pool now fades out toward its edge (a spherical-gradient alpha), so it soaks into the lair's
+  ground instead of reading like a plate. The foam ring is gone and the ripples are darker and smaller. All 13
+  head images were re-rendered.
+- **Checks:**
+  - Rules Lab: 327/0, rulesheet 18/18.
+  - Drawn robot run: 38 shots, 37 drains, 0 stuck, 58 fps in the Simulator.
+  - A ball seen riding the Subway ramp's turn, with the city showing through the plastic.
+- **Not this round:** the railgun art (next with the scoop, the target banks, the pops and the spinner).
+
+### G1 v5 (2026-12-26): the remaining upper toys rendered (tag "T13 G1 v5"); committed
+- **Render** (`Blender -b -P tools/kc_render_toys.py -- floor_upper.png out_dir 48`, ~1 min). Every sprite has a
+  normal map, is in the table's light and lean (the barrel is straight down, since it turns), and was shrunk to
+  3 px/pt (450 KB in all):
+  - **the railgun:** a gunmetal swivel base with chrome bolts and a cable; the barrel (copper coil rings, chrome rails,
+    a muzzle) and a charged barrel (coils and conduit glow cyan, shown while a ball is loaded); a muzzle flash
+    (additive, on firing);
+  - **the Evac scoop:** a dark steel cup, chrome lip, pink ring;
+  - **the Power Grid and Mecha standups**, each on its own segment, unlit and lit;
+  - **the Reactor pops:** red skirt, steel body, a translucent blue cap with a reactor trefoil; lit for 0.12 s on each hit;
+  - **the spinner:** six frames round its axle, animated per spin;
+  - **the D-E-F lanes:** wire rollovers, with the round insert as their lamp;
+  - **the Hex-Shield post:** a chrome post with a glowing hex cap, shown and hidden with the post.
+- **Swift:** KcUpperTable.addToyArt clears each shape's fill and stroke and places the art. Moving toys (barrel,
+  pops, hex) carry their art as a child. refreshLamps swaps the lit textures; flash() swaps the pop cap; the spinner
+  plays its frames. Physics unchanged.
+- **Checks:**
+  - Rules Lab: 327/0, rulesheet 18/18.
+  - Drawn robot run: 44 shots, 43 drains, 0 stuck, 58 fps in the Simulator.
+- **Still plain shapes:**
+  - the shooter lane's one-way launch gate (an orange line);
+  - the two slingshots (flat filled triangles with posts, from the M1 grey box);
+  - the text placards (EVAC, MECHA, POWER GRID, RAILGUN, APEX, the D/E/F letters).
+
+  Proposed for G1 v6, with the clear-coat reflection from the RGB mask.
+
+### G1 v6 (2026-12-26): the last graphics round (tag "T13 G1 v6"); committed
+- **Placards printed in the bakes** (`python3 tools/kc_placards.py lower_base upper_base lower_out upper_out Orbitron.ttf`;
+  the bases are the G1 v1 kc_upper.png and the committed kc_lower.png, kept in build/kc_g1v6/). EVAC, MECHA, POWER GRID,
+  RAILGUN, APEX and the D/E/F letters are ink under the clear coat: a soft dark key line, the colour, a faint highlight.
+  KcUpperTable.label() draws nothing once the upper art exists, so no floating labels remain.
+- **Slingshots:** the baked smoky plastics now carry printed art (a dark skyline with lit windows over a cyan glow,
+  an amber stripe along the kicking face), printed on the plastic's top (lifted 23·K) and clipped to it. The rubber,
+  posts, plastic and screws were already rendered in the lower bake; the code shapes stay hidden (artBaked).
+- **Launch gate:** rendered (`kc_render_toys.py … gate`): a steel flap on a chrome hinge rod with an amber edge
+  strip, with a normal map; the orange line is cleared.
+- **Clear coat:** kc_gloss.png (680×1415, 1 px/pt over the whole table) joins the upper bake's gloss mask with a
+  lower one (coat everywhere, brightest on the inserts). The ball's mirrored reflection reads it with one tap at the
+  ball's spot, so the reflection is strong on coated art and inserts and faint on metal. It's only on the ball's
+  small mirror sprite, as the cost rules say.
+- Physics unchanged. Rules Lab 327/0, 18/18; drawn robot run 40 shots, 0 stuck, 58 fps.
+- **Nothing on the table is a plain shape now** except debug-only overlays and the HUD.
+
+### H1 v1 (2026-12-26): How to Play (tag "T13 H1 v1"); committed
+- **KcHowToPlay.swift** (Quest & Flipper's screen, Kc colours): opens from the menu and the pause card ("How to Play").
+  An intro, a numbered map of the table (15 spots), then sections: the skill shot, the skyline shield, the railgun, the
+  three Kaiju, Evacuation (and the hurry-up), Mecha Deployment, the extra ball, Omega Protocol, Protocol 2, the city's
+  defences (hex shield and City Rebuild, kickback, ball save), and the multiplier and bonus. 14 goal pictures.
+- **Pictures:** DEBUG `-playlab kaijucut -cameraMode topDown -kcPose <goal>` (KcTableScene.debugPose) sets the goal up
+  with the real rules (topples, Rules Lab shots and setters), lets it settle, freezes it, and prints the camera
+  (`KCPOSE cam`); `-kcPose` also hides the HUD and build tag. `-kcHowTo` opens the screen at launch.
+  `python3 tools/kc_howto_goals.py <poses> <out>` draws the gold shot paths, numbers and rings and saves
+  kc_goal_*.jpg and kc_howto_map.jpg (~900 px, 140–255 KB each) into GreyInvasionPinball/KaijuCut/.
+  Poses: map skill towers jaw railgun voltjaw apex second evac mecha omega protocol2 lanes hex.
+- Rules Lab 327/0 (the rules are untouched).
+
+### H1 v2 (2026-12-26): lab hooks and the railgun double load (tag "T13 H1 v2"); committed
+- **Lab hooks** (the lab thread's build/kc_lab/kc_hooks.py, read first): `private` dropped on the KcTableScene members
+  KcLab reads; DEBUG `var lab: KcLab?` with event, banner, silent-sfx, speed and update hooks; `KcLab.startIfLaunched`
+  in KcTableView's DEBUG onAppear; five game random calls take `using: &labRandom` (the system generator in normal
+  play). KcLab.swift (DEBUG-only) sits in KaijuCut/. Note: `-playlab kaijucut` now starts the lab's robots unless
+  `-kcRules` is given, so `-kcPose` / `-kcAutoPlay` runs need a guard there.
+- **Release build fix:** KcUpperTable.debugToppling (read by KcRules) was declared inside `#if DEBUG`, so Release
+  didn't compile since M7 v1; it is declared in every build now (always false in Release).
+- **Railgun double load** (the lab's first robot games: a ball stuck for good at (69, 617)): the subway portal checked
+  only `railgunBall == nil`, missing a ramp ball already riding in, so both loaded and the second was dropped in the
+  breech. The portal now checks `railgunBusy`. The ramp feed, the mecha crossover and Omega's feed already did; the
+  skill shot's charge goes through the ramp's check. New Rules Lab script `railgunRace` (a ball dropped on the portal
+  the moment a ramp ball rides in): failed before the fix (a ball left still), passes after.
+
+### T1 v1 (2026-12-26): stuck spots and the railgun's weight (tag "T13 T1 v1"); committed
+The lab's 60-game runs at H1 v2: 60% of intermediates reached Omega Protocol (the brief: 5–15%; Table 12: 17%), the
+railgun made about 17 of 21 jaw hits, and median ball times were 34 / 119 / 210 s.
+- **KcTuning.swift (new):** every balance knob in one place, read when used, overridable in Debug with `-override`:
+  `Kc.railgunDamage` 1 (was 2), `Kc.railgunEvery` 4 (was 3), `Kc.railgunReset` 1 (the count starts again when a Kaiju
+  surfaces; was 0), `Kc.railgunKills` 0 (the railgun can't take the last HP; was 1), `Kc.ballSave` 10 s (was 14),
+  `Kc.kickbackGrids` 2 (Power Grids to relight the kickback; was 1). The old build is
+  `Kc.railgunDamage=2,Kc.railgunEvery=3,Kc.railgunReset=0,Kc.railgunKills=1,Kc.ballSave=14,Kc.kickbackGrids=1`.
+- **The railgun:** a jaw shot is "RAILGUN HIT" (1 HP; a Power Surge adds 1). At 1 HP it does nothing but score:
+  "RAILGUN · <name> 1 HP · FINISH IT THROUGH A CHANNEL". The ramp count banner reads `SUBWAY RAMP n/3`.
+- **Kickback:** after it fires, the first Power Grid says `KICKBACK 1/2`, the second `KICKBACK LIT`. Reset per game.
+- **Stuck spots:**
+  - (480, 791) and (88, 824) / (137, 826): balls found inside the closed islands (behind the Mecha bank; above the
+    Evac scoop). No way in was found in the flight files (the ball is already there at the window's start), so a ball
+    lying still inside either island's outline for 0.6 s is put back in front of it, rolling away (KcUpperTable
+    `freeTrappedBalls`, as Grey Invasion's fighter bank).
+  - (238, 986): a ball on a standing tower's roof behind it, boxed in by the side wall and the divider. Towers now
+    rise only while the whole chamber is empty (they checked only their own channel), and a ball still on a standing
+    tower's roof for 0.8 s is kicked up and over toward the nearest fallen tower's channel.
+  - (450, 285) + (461, 257): two balls locked in the right inlane in multiball. Two or more still at either inlane's
+    bend for 1 s: all but the lowest are pushed back up the lane (Grey Invasion's Lab v10 fix; KcTableScene
+    `freeInlaneJams`).
+  - Gap check (tools/kc_checks.py): 0 wedges (the geometry is unchanged).
+- **Rules Lab:** 7 scripts updated for the new values (kickback, railgun, railgunLoad, railgunStates (now also
+  "can't kill" and the channel finish), skillShot, surgeRailgun, tideAfterRailgun) and a new `railgunReset`:
+  352 passed, 0 failed across 41 scripts; rulesheet 18/18.
+- **Drop test** (150 drops): the Mecha corner 0 (was 4 of 300). Left: 2 drops placed inside tower R's own slot rest at
+  (368, 946) (not seen in games), and 1 in the plunger lane (normal).
+- How to Play text and the rulesheet (KC-PRG-02, KC-SAV-01, the Power Grid) carry the new numbers.
+
+### T1 v2 (2026-12-26): solid islands and towers; the railgun finisher (tag "T13 T1 v2"); committed
+The lab's replay at T1 v1 (beginner / intermediate / expert): Omega 0 / 7 / 5%, one Kaiju beaten 2 / 38 / 57%, median
+ball time 28 / 68 / 139 s, no stuck balls. Experts stalled on the last HP (about 1.4 channel hits a game). The lab also
+traced how balls got into the islands: fast shots (1,500–2,800 pt/s, 12–24 pt a step, 3+ balls) through the Mecha face.
+- **Solid islands:** each island is filled with static convex polygons behind its thin edges (right: one quad with its
+  face 2 pt behind the Mecha targets, so their edges still take the hit and score; left: three quads round the Evac
+  scoop's pocket, which stays open). The towers are solid blocks, not edge loops: two drop-test balls lay inside
+  tower R's outline at (368, 946). The balls already had usesPreciseCollisionDetection. The Power Grid strip to the
+  side wall (2.5–9.7 pt, the plunger lane behind it) can't hold a ball and is left as it was. The T1 v1 rescue stays as
+  a backstop (now tested against the solid pieces, so a ball in the scoop's pocket is never moved), and its comment says
+  what the cause was. Gap check: 0 wedges.
+- **The railgun finisher** (KcTuning): a railgun the subway portal loaded may land the last hit
+  (`Kc.railgunKillsFromPortal` 1), and says `RAILGUN ARMED · FINISHER` as it loads in a fight. A ramp-loaded one still
+  can't (`FINISH IT THROUGH A CHANNEL`). `Kc.railgunKills` 1 still lets every railgun finish.
+- **The first Kaiju:** on Tidebreaker in Protocol 1 any railgun shot may finish (`Kc.firstKaijuEasyFinish` 1). Chosen
+  over "Tidebreaker 3 HP with the first tide skipped": one rule, and the fight plays as the rulesheet has it.
+- The railgun insert's chase (one ramp from loading) followed the old 3 (`== 2`); it reads `railgunEvery − 1` now.
+- **New Rules Lab scripts:** `fastShots` (600 balls at 1,500–3,000 pt/s straight at the Mecha face, the Evac faces and
+  scoop walls and the standing towers' fronts, 6+ in play; a ball seen inside a solid or a standing tower counts as
+  through; expects 0), `railgunNoKill`, `railgunFinisher`, `firstKaijuFinish`; `railgunStates` now finishes
+  Tidebreaker with the railgun.
+- How to Play and the rulesheet (KC-PRG-02) carry the new rules.
+- **Results:** fastShots alone, 5 seeds × 600 (`-override Kc.fastSeed=n`): 0 through. In the first full run 1 of 600 got
+  in (the flight file starts after it, so the spot is unknown). Likely cause: a tower rising on the tide while a ball
+  flew at it (~20 pt a step at 2,500 pt/s, outside the rise check one step, inside the risen tower the next). Towers now
+  also wait for any ball within 60 pt in front of them. Then the full run: 367 passed, 0 failed across 45 scripts,
+  rulesheet 18/18. Two scripts that load the railgun through the portal in a fight (portalBusy, skylineChannels) now
+  expect `RAILGUN ARMED · FINISHER`.
+- The first fast-shot run (14 "through" at (118, 831)) was a harness bug: the starts were on the closed side of most
+  faces, so balls began inside the solids. Fixed before the results above.

@@ -14,7 +14,7 @@ import Foundation
 final class KcTableScene: SKScene, RendererHostedScene {
     private enum Control { case left, right, plunger }
 
-    private let game: KcGameState
+    let game: KcGameState
     private let settings: GameSettings
     private let cameraRig = KcCameraRig()
     private let sound = MonSoundPlayer()
@@ -34,13 +34,24 @@ final class KcTableScene: SKScene, RendererHostedScene {
     /// T13 M2 v3: the live lights (the slings' kick, the launch) on the normal-mapped parts and the ball's rim.
     private var lightRig: KcLightRig?
     /// T13 M3 v1: the upper table (grey box): skyline towers, the Kaiju, ramps, orbits, scoop, banks, pops, railgun.
-    private var upper: KcUpperTable!
+    var upper: KcUpperTable!
     /// T13 M3 v4: the flasher domes, their light pools and the lighting moods.
     private var flashers: KcFlashers!
     /// T13 M4 v1: the rules (bosses, the shield, scoring, ball save, lamps; docs/rules/kaiju-claude-cut.md).
-    private var rules: KcRules!
+    var rules: KcRules!
     #if DEBUG
+    /// The Shot Lab and Play Lab (KcLab.swift).
+    var lab: KcLab?
     fileprivate var rulesLab: RulesLab?
+    /// T13 H1 v2 Rules Lab: drop a ball on the subway portal the moment a ramp ball is on its way to the railgun.
+    fileprivate var labPortalPending = false
+    // T13 T1 v2: the fast-shot test (Rules Lab act "fastShots"): balls fired straight at the island faces
+    fileprivate var fastShotsLeft = 0
+    fileprivate var fastShotsFired = 0
+    fileprivate var fastThrough = 0
+    fileprivate var fastNext: TimeInterval = 0
+    fileprivate var fastLive: [(ball: KcBall, at: TimeInterval, through: Bool)] = []
+    fileprivate var fastSeed: UInt64 = 0x5EED_7131
     /// Rules Lab: balls set aside between shots (frozen off the table), and whether the next drain costs a ball.
     fileprivate var labParked: Set<ObjectIdentifier> = []
     fileprivate var labDrainCosts = false
@@ -54,6 +65,13 @@ final class KcTableScene: SKScene, RendererHostedScene {
         return a[i + 1] == "alert" ? .alert : a[i + 1] == "blackout" ? .blackout : .normal
     }()
     private static let flashTest = ProcessInfo.processInfo.arguments.contains("-kcFlashTest")
+    /// T13 M5 v1: `-kcMultiball evac|mecha` starts that multiball whenever none runs and a ball is in play (robot runs).
+    private static let forcedMultiball: KcRules.Multiball? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-kcMultiball"), i + 1 < a.count else { return nil }
+        return a[i + 1] == "mecha" ? .mecha : a[i + 1] == "omega" ? .omega : .evac
+    }()
+    private var multiballStarts = 0
     private var flashTestAt: TimeInterval = 2
     private var flashTestIndex = 0
     #endif
@@ -109,10 +127,10 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private var notchBall: (ball: KcBall, start: CGPoint, at: TimeInterval)?
     #endif
 
-    private var balls: [KcBall] = []
+    var balls: [KcBall] = []
     private var slingshots: [KcSlingshot] = []
-    private var leftFlipper: KcFlipper!
-    private var rightFlipper: KcFlipper!
+    var leftFlipper: KcFlipper!
+    var rightFlipper: KcFlipper!
     private var plunger: SKShapeNode!
     private var isBuilt = false
     /// Sling kicks this game (the build tag's only count until the rules).
@@ -121,9 +139,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
 
     // Plunger and input
     private var plungerStartY: CGFloat = 0
-    private var plungerPull: CGFloat = 0
+    var plungerPull: CGFloat = 0
     private var activeTouches: [UITouch: Control] = [:]
-    private let nudge = Nudge()
+    let nudge = Nudge()
     private var padLeft = false
     private var padRight = false
     private var padAArmed = false
@@ -133,9 +151,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
 
     // Game clock: advances by the clamped frame time only, so pauses and hitches never eat timers.
     private var lastRealTime: TimeInterval?
-    private var gameTime: TimeInterval = 0
-    private var nextBallAt: TimeInterval?
-    private var bannerClearAt: TimeInterval?
+    var gameTime: TimeInterval = 0
+    var nextBallAt: TimeInterval?
+    var bannerClearAt: TimeInterval?
     /// The menu: physics stopped, touches ignored.
     var isAttractMode = false {
         didSet {
@@ -167,7 +185,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M4 v2"
+    static let buildTagText = "T13 T1 v2"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -248,8 +266,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
         rules.onSound = { [weak self] in self?.sfx($0) }
         rules.onShake = { [weak self] in self?.cameraRig.shake(strength: $0, duration: 0.25) }
         rules.onFlash = { [weak self] f, color, strength in self?.flash(f, color: color, strength: strength) }
+        rules.onServeBalls = { [weak self] n in self?.serveBalls(n) }
         #if DEBUG
-        rules.onEventLog = { [weak self] in self?.rulesLab?.log($0) }
+        rules.onEventLog = { [weak self] in self?.rulesLab?.log($0); self?.lab?.event($0) }
         #endif
     }
 
@@ -263,6 +282,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         floor.zPosition = -20
         addChild(floor)
         addLowerArt()
+        addUpperArt()
     }
 
     /// T13 M2 v1 (look development): the lower table's Blender bake (tools/kc_floor_lower.py → tools/kc_bake_lower.py):
@@ -282,6 +302,26 @@ final class KcTableScene: SKScene, RendererHostedScene {
         addChild(art)
     }
     static let lowerArtRect = CGRect(x: -40, y: -75, width: 680, height: 875)
+
+    /// T13 G1 v1: the upper table's Blender bake (tools/kc_floor_upper.py → tools/kc_bake_upper.py): the harbour city
+    /// carried on, the plaza under the skyline, the lair and its channels to the jaw, the orbit highways, the D-E-F lanes
+    /// and the pops' reactor rings, the upper walls, arch, nose and lane posts, insert holes under the tower HP lamps.
+    /// World (−40, 740)–(640, 1340) at 3 px/pt, at z −19.45: under the lower bake (whose top 40 pt fade into it), over
+    /// the grey wall lines (−19.5) it replaces, under every toy, ramp, lamp and ball.
+    private func addUpperArt() {
+        guard UIImage(named: "kc_upper") != nil else { return }
+        let texture = SKTexture(imageNamed: "kc_upper")
+        texture.preload { }
+        let art = SKSpriteNode(texture: texture)
+        let rect = Self.upperArtRect
+        art.size = rect.size
+        art.position = CGPoint(x: rect.midX, y: rect.midY)
+        art.zPosition = -19.45
+        addChild(art)
+    }
+    static let upperArtRect = CGRect(x: -40, y: 740, width: 680, height: 600)
+    /// The upper walls and posts are in the bake.
+    static var hasUpperArt: Bool { UIImage(named: "kc_upper") != nil }
     /// The lower hardware is in the bake (checked before the table is built).
     private lazy var hasLowerArt = UIImage(named: "kc_lower") != nil
 
@@ -418,12 +458,23 @@ final class KcTableScene: SKScene, RendererHostedScene {
         body.collisionBitMask = KcPhysicsCategory.ball
         node.physicsBody = body
         addChild(node)
+        // T13 G1 v6: the rendered gate (tools/kc_render_toys.py gate): a steel flap on a chrome hinge rod
+        if UIImage(named: "kc_launch_gate") != nil {
+            node.strokeColor = .clear
+            let art = SKSpriteNode(texture: SKTexture(imageNamed: "kc_launch_gate"))
+            art.size = CGSize(width: b.x - a.x + 20, height: b.y - a.y + 28)
+            art.position = CGPoint(x: (a.x - 10 + b.x + 10) / 2, y: (a.y - 10 + b.y + 18) / 2)
+            art.zPosition = -18.5
+            KcLightRig.light(art, normal: "kc_launch_gate_n")
+            addChild(art)
+        }
     }
 
     // MARK: - Build tag (debug builds)
 
     private func addBuildTag() {
         #if DEBUG
+        if KcTableView.cleanShot { return }               // T13 H1 v1: How to Play poses have no build tag
         let label = SKLabelNode(text: Self.buildTagText)
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
@@ -498,7 +549,87 @@ final class KcTableScene: SKScene, RendererHostedScene {
         lightRig?.flash(source, color: color, strength: Float(strength))
     }
 
-    private func removeBall(_ ball: KcBall) {
+    #if DEBUG
+    /// T13 T1 v2: the fast-shot test. Every 0.05 s a ball starts 90 pt in front of a face (the Mecha bank, the Evac
+    /// island's faces and scoop walls, a standing tower's front) and flies straight at a random point on it at
+    /// 1,500–3,000 pt/s, up to 45° off square; each lives 0.4 s, so 6 or more are in play at once. A ball seen inside
+    /// an island's outline or a standing tower counts as through. Prints "KCFAST fired N through M".
+    fileprivate func stepFastShots(now: TimeInterval) {
+        for (i, f) in fastLive.enumerated().reversed() {
+            let p = f.ball.position
+            var inside = f.ball.isOnFloor && !upper.isRiding(f.ball)
+                && KcUpperTable.inSolidIsland(p)
+            if f.ball.isOnFloor, !upper.isRiding(f.ball) {
+                for (t, r) in KcUpperLayout.towers.enumerated() where upper.debugTowerHP(t) > 0 && r.insetBy(dx: 2, dy: 2).contains(p) {
+                    inside = true
+                }
+            }
+            if inside, !f.through {
+                fastLive[i].through = true
+                fastThrough += 1
+                let v = f.ball.physicsBody?.velocity ?? .zero
+                print("KCFAST through at (\(Int(p.x)), \(Int(p.y))) v (\(Int(v.dx)), \(Int(v.dy))) age \(String(format: "%.2f", now - f.at)) balls \(balls.count)")
+            }
+            if now - f.at > 0.4 {
+                removeBall(f.ball)
+                fastLive.remove(at: i)
+            }
+        }
+        guard fastShotsLeft > 0, now >= fastNext else {
+            if fastShotsLeft == 0, fastShotsFired > 0, fastLive.isEmpty {
+                print("KCFAST fired \(fastShotsFired) through \(fastThrough)")
+                fastShotsFired = -fastShotsFired     // printed once; the value hook reads it back positive
+            }
+            return
+        }
+        func rnd() -> CGFloat {
+            fastSeed = fastSeed &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat(fastSeed >> 11) / CGFloat(1 << 53)
+        }
+        fastNext = now + 0.05
+        // faces as (a, b): the open side is to the left of a→b. The scoop's pocket (the last three) is shot from
+        // below its mouth, the way a ball gets in.
+        var faces: [(CGPoint, CGPoint)] = [
+            (CGPoint(x: 496, y: 770), CGPoint(x: 415, y: 790)),            // the Mecha bank
+            (CGPoint(x: 93.08, y: 775.21), CGPoint(x: 72, y: 770)),        // Evac island, left of the scoop
+            (CGPoint(x: 153, y: 790), CGPoint(x: 131.92, y: 784.79)),      // Evac island, right of the scoop
+            (CGPoint(x: 93.08, y: 775.21), CGPoint(x: 85.41, y: 806.27)),  // the scoop's walls and back
+            (CGPoint(x: 124.25, y: 815.86), CGPoint(x: 131.92, y: 784.79)),
+            (CGPoint(x: 124.25, y: 815.86), CGPoint(x: 85.41, y: 806.27)),
+        ]
+        for (t, r) in KcUpperLayout.towers.enumerated() where upper.debugTowerHP(t) > 0 {
+            faces.append((CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.minY)))
+        }
+        let f = Int(rnd() * CGFloat(faces.count)) % faces.count
+        let (a, b) = faces[f]
+        let u = rnd() * 0.8 + 0.1
+        let target = CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+        var dir: CGVector
+        if (3...5).contains(f) {
+            let from = CGPoint(x: 112 + (rnd() - 0.5) * 30, y: 690)
+            let l = hypot(target.x - from.x, target.y - from.y)
+            dir = CGVector(dx: (target.x - from.x) / l, dy: (target.y - from.y) / l)
+        } else {
+            let len = hypot(b.x - a.x, b.y - a.y)
+            let n = CGVector(dx: -(b.y - a.y) / len, dy: (b.x - a.x) / len)    // the open side's normal
+            let ang = (rnd() - 0.5) * (.pi / 2)
+            dir = CGVector(dx: -(n.dx * cos(ang) - n.dy * sin(ang)), dy: -(n.dx * sin(ang) + n.dy * cos(ang)))
+        }
+        let start = (3...5).contains(f) ? CGPoint(x: target.x - dir.dx * 110, y: target.y - dir.dy * 110)
+            : CGPoint(x: target.x - dir.dx * 90, y: target.y - dir.dy * 90)
+        guard start.x > 70, start.x < 500, start.y > 660 || start.x > 100 else { return }   // clear of the railgun
+        let speed = 1500 + rnd() * 1500
+        let ball = KcBall(at: start)
+        addChild(ball)
+        balls.append(ball)
+        ball.physicsBody?.velocity = CGVector(dx: dir.dx * speed, dy: dir.dy * speed)
+        fastLive.append((ball, now, false))
+        fastShotsLeft -= 1
+        fastShotsFired += 1
+    }
+    #endif
+
+    func removeBall(_ ball: KcBall) {
         #if DEBUG
         ballWatch[ObjectIdentifier(ball)] = nil
         #endif
@@ -507,10 +638,34 @@ final class KcTableScene: SKScene, RendererHostedScene {
         balls.removeAll(where: { $0 === ball })
     }
 
-    private func removeAllBalls() {
+    func removeAllBalls() {
         upper?.reset()
         balls.forEach { $0.removeFromParent() }
         balls.removeAll()
+    }
+
+    /// T13 M5 v1: multiball: more balls up the shooter lane, auto-launched, a third of a second apart (above any ball
+    /// resting on the plunger).
+    private func serveBalls(_ n: Int) {
+        for k in 0..<n {
+            run(.sequence([.wait(forDuration: 0.35 * Double(k)), .run { [weak self] in
+                guard let self else { return }
+                let ball = KcBall(at: CGPoint(x: KcTableLayout.laneCenterX, y: KcTableLayout.plungerRestTop + 90))
+                self.addChild(ball)
+                self.balls.append(ball)
+                ball.physicsBody?.velocity = CGVector(dx: 0, dy: 1900)
+                self.sfx(.launch)
+                #if DEBUG
+                if self.rulesLab != nil {           // Rules Lab: the extra balls wait parked, so shots stay one at a time
+                    self.labParked.insert(ObjectIdentifier(ball))
+                    ball.physicsBody?.isDynamic = false
+                    ball.physicsBody?.velocity = .zero
+                    ball.position = CGPoint(x: 720, y: 400 + CGFloat(self.labParked.count) * 40)
+                    ball.isHidden = true
+                }
+                #endif
+            }]))
+        }
     }
 
     private func placeBallOnPlunger() {
@@ -521,13 +676,13 @@ final class KcTableScene: SKScene, RendererHostedScene {
         balls.append(ball)
     }
 
-    private func isOnPlunger(_ ball: KcBall) -> Bool {
+    func isOnPlunger(_ ball: KcBall) -> Bool {
         ball.isOnFloor && ball.position.x > KcLayout.laneWallX
             && ball.position.y < KcTableLayout.plungerRestTop + KcTableLayout.ballRadius * 3
     }
 
     private var plungerBall: KcBall? { balls.first(where: { isOnPlunger($0) }) }
-    private var isBallOnPlunger: Bool { plungerBall != nil }
+    var isBallOnPlunger: Bool { plungerBall != nil }
 
     /// Snaps the plunger back without a launch; a ball resting on the pulled plunger goes back on top of it (review:
     /// it would otherwise end up inside the plunger's body and be pushed through the lane floor).
@@ -540,7 +695,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         plunger?.position = KcTableLayout.plungerRestPosition
     }
 
-    private func releasePlunger() {
+    func releasePlunger() {
         let power = plungerPull < 4 ? KcTableLayout.tapLaunchPower : plungerPull / KcTableLayout.plungerMaxPull
         if let body = plungerBall?.physicsBody {
             let speed = KcTableLayout.minLaunchSpeed
@@ -551,6 +706,32 @@ final class KcTableScene: SKScene, RendererHostedScene {
         }
         plunger.run(.move(to: KcTableLayout.plungerRestPosition, duration: 0.04))
         plungerPull = 0
+    }
+
+    /// T13 T1 v1 (the lab: two balls at (450, 285) and (461, 257) in a multiball): in an inlane, two balls can lock at
+    /// the guide's bend, the lower on the guide and the upper wedged between it and the sling's corner post. Two or more
+    /// still there for a second: all but the lowest are pushed back up the lane (Grey Invasion's Lab v10 fix).
+    static let inlaneJamZone = CGRect(x: 428, y: 232, width: 70, height: 72)    // the right inlane's bend; the left mirrors
+    private var inlaneStillSince: [Bool: TimeInterval] = [:]
+
+    private func freeInlaneJams() {
+        for right in [false, true] {
+            let still = balls.filter { b in
+                guard b.isOnFloor, let v = b.physicsBody?.velocity, hypot(v.dx, v.dy) < 20 else { return false }
+                let p = right ? b.position : CGPoint(x: KcTableLayout.mirrorSum - b.position.x, y: b.position.y)
+                return Self.inlaneJamZone.contains(p)
+            }
+            guard still.count > 1 else { inlaneStillSince[right] = nil; continue }
+            guard let since = inlaneStillSince[right] else { inlaneStillSince[right] = gameTime; continue }
+            guard gameTime - since >= 1 else { continue }
+            inlaneStillSince[right] = nil
+            for b in still.sorted(by: { $0.position.y < $1.position.y }).dropFirst() {
+                b.physicsBody?.velocity = CGVector(dx: 0, dy: 350)
+            }
+            #if DEBUG
+            print("KC inlane jam freed: \(right ? "right" : "left"), \(still.count) balls")
+            #endif
+        }
     }
 
     func newGame() {
@@ -580,6 +761,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         #endif
         #if DEBUG
         rulesLab?.log(text)
+        lab?.banner(text)
         #endif
         game.banner = text
         bannerClearAt = gameTime + KcTableLayout.bannerSeconds
@@ -590,6 +772,9 @@ final class KcTableScene: SKScene, RendererHostedScene {
     }
 
     private func sfx(_ s: MonSound) {
+        #if DEBUG
+        if lab != nil { return }
+        #endif
         sound.play(s, volume: Float(settings.soundVolume))
     }
 
@@ -664,7 +849,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         rightFlipper.isPressed = right
     }
 
-    private func applyNudge(_ direction: Nudge.Direction) {
+    func applyNudge(_ direction: Nudge.Direction) {
         guard !isAttractMode, !game.isGameOver else { return }
         let free = balls.filter { $0.isOnFloor && !isOnPlunger($0) }
         let outcome = nudge.nudge(direction, at: gameTime, balls: free.compactMap { $0.physicsBody })
@@ -682,6 +867,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
             cameraRig.jolt(direction.unit, strength: Nudge.joltTilt, duration: 0.35)
             cameraRig.shake(strength: 8, duration: 0.7)
             showBanner("TILT")
+            rules.tilted()                                         // T13 M7 v1: the hex shield and the railgun go too
             updateFlippers()
         }
     }
@@ -747,8 +933,11 @@ final class KcTableScene: SKScene, RendererHostedScene {
     // MARK: - Game loop
 
     override func update(_ realTime: TimeInterval) {
-        let step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        var step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
         lastRealTime = realTime
+        #if DEBUG
+        if let lab { step *= lab.speed }
+        #endif
         gameTime += step
         let now = gameTime
         if isAttractMode { return }
@@ -764,7 +953,17 @@ final class KcTableScene: SKScene, RendererHostedScene {
         handBallsToSwingingFlippers()
         slingshots.forEach { $0.settle() }
         governInlanes()
+        freeInlaneJams()
         upper.step(dt: dt, now: now, balls: balls)
+        // T13 M7 v1: the left outlane's kickback, while lit
+        if rules.kickbackLit, !nudge.tilted,
+           let b = balls.first(where: { $0.isOnFloor && hypot($0.position.x - KcLayout.kickback.x, $0.position.y - KcLayout.kickback.y) < 26
+               && ($0.physicsBody?.velocity.dy ?? 0) < 0 }) {
+            b.physicsBody?.velocity = CGVector(dx: 0, dy: 1450)
+            sfx(.kickback)
+            cameraRig.shake(strength: 3, duration: 0.2)
+            rules.kickbackFired()
+        }
         rules.update(now: now, balls: balls)
         var mood = rules.mood
         #if DEBUG
@@ -777,9 +976,17 @@ final class KcTableScene: SKScene, RendererHostedScene {
             flashTestIndex += 1
         }
         #endif
+        #if DEBUG
+        if let m = Self.forcedMultiball, rules.multiball == nil,
+           balls.contains(where: { $0.isOnFloor && !isOnPlunger($0) }) {
+            multiballStarts += 1
+            rules.debugStartMultiball(m)
+        }
+        #endif
         flashers.setMood(mood)
         flashers.update(dt: dt)
         upper.setBrightness(flashers.brightness)
+        upper.setKaiju(fighting: rules.boss?.rawValue, defeated: rules.defeated)
         let onPlunger = isBallOnPlunger
         if game.ballOnPlunger != onPlunger {
             if game.ballOnPlunger { rules.ballLaunched(at: now) }      // the ball left the plunger: the save's clock starts
@@ -862,7 +1069,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
             }
             if Self.stuckRun, now >= runReportAt {
                 runReportAt = now + 60
-                print("KCRUN t \(Int(now)) shots \(runShots) drains \(runDrains) stuck \(runStuck) score \(game.score) \(upper.tagInfo)")
+                print("KCRUN t \(Int(now)) shots \(runShots) drains \(runDrains) stuck \(runStuck) score \(game.score) \(upper.tagInfo) mb \(multiballStarts) balls \(balls.count) fps \(fpsLow)")
             }
         }
         #endif
@@ -871,6 +1078,18 @@ final class KcTableScene: SKScene, RendererHostedScene {
             bannerClearAt = nil
             game.banner = nil
         }
+
+        #if DEBUG
+        if let lab, !lab.update(now: now) { return }
+        stepFastShots(now: now)
+        if labPortalPending, upper.railgunBusy, !upper.railgunLoaded {
+            labPortalPending = false
+            let ball = KcBall(at: KcUpperLayout.portal)
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: 0, dy: -20)
+        }
+        #endif
 
         // A drain: the last ball in play costs a ball; the next comes on the plunger.
         var drained = balls.filter { $0.isOnFloor && $0.position.y < KcLayout.drainLineY }
@@ -890,9 +1109,18 @@ final class KcTableScene: SKScene, RendererHostedScene {
             #else
             let costsBall = true
             #endif
-            if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver, rules.saveDrain(at: now) {
+            // T13 M5 v1: multiball: the save serves drained balls again; at one ball left the multiball ends
+            if rules.multiball != nil {
+                let back = rules.multiballDrained(drained.count)
+                if back > 0 { serveBalls(back) }
+                if back == 0, balls.count <= 1 { rules.endMultiball() }   // (a ball parked by the Rules Lab still counts)
+            }
+            if rules.multiball != nil {
+                // still in multiball: nothing costs a ball
+            } else if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver, rules.saveDrain(at: now) {
                 nextBallAt = now + 0.8                                  // the ball save: the same ball again
             } else if costsBall, balls.isEmpty, nextBallAt == nil, !game.isGameOver {
+                rules.endOfBall(tilted: nudge.tilted)             // T13 M7 v1: the City Defense bonus
                 rules.newBall()
                 game.ballDrained()
                 showBanner(game.isGameOver ? "GAME OVER" : "BALL \(game.ball)")
@@ -1055,7 +1283,7 @@ extension KcTableScene: RulesLabHost {
             .shot("jawR"), .expect("TIDEBREAKER HIT"),                     // through tower R's channel
             .wait(1.5),
             .shot("towerC"), .shot("towerC"), .shot("towerC"), .expect("event:towerFallC"),
-            .shot("towerC"), .expect("RAILGUN LOCKED ON TIDEBREAKER"),     // tower C's channel: the subway portal
+            .shot("towerC"), .expect("RAILGUN ARMED · FINISHER"),     // tower C's channel: the subway portal
         ],
         // KC-PRG-02: the railgun
         "railgun": [
@@ -1064,12 +1292,13 @@ extension KcTableScene: RulesLabHost {
             .markScore,
             .shot("subwayRamp"), .expect("SUBWAY RAMP → RAILGUN"),
             .expect("RAILGUN LOCKED ON TIDEBREAKER"), .assertFlag("railgunLoaded", true),
-            .expect("RAILGUN CRIT"), .assertValue("bossHP", 1...1),
-            .assertScoreRange(120_000...120_000),                          // ramp 15,000 + shot 5,000 + 2 HP 100,000
+            .expect("RAILGUN HIT"), .assertValue("bossHP", 2...2),          // T13 T1 v1: 1 HP (was the 2 HP Railgun Crit)
+            .assertScoreRange(70_000...70_000),                            // ramp 15,000 + shot 5,000 + 1 HP 50,000
         ],
         "railgunLoad": [
-            .shot("subwayRamp"), .expect("SUBWAY RAMP 1/3"),
-            .shot("subwayRamp"), .expect("SUBWAY RAMP 2/3"), .forbid("RAILGUN", 2), .assertFlag("railgunLoaded", false),
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 1/3"),               // T13 T1 v1: every 4th loads (3 to count)
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 2/3"),
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 3/3"), .forbid("RAILGUN", 2), .assertFlag("railgunLoaded", false),
             .act("hitR"),                                                  // tower R is the weakest (2 HP)
             .shot("subwayRamp"), .expect("SUBWAY RAMP → RAILGUN"), .expect("RAILGUN CHARGING"),
             .expect("event:towerFallR"), .assertValue("towerR", 0...0), .assertValue("towerL", 3...3),
@@ -1082,16 +1311,198 @@ extension KcTableScene: RulesLabHost {
             .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"), .expect("event:railgunFired"),
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
             .act("mark"), .forbid("RAILGUN", 3), .assertFlag("bossActive", true),
-            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN CRIT"),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN HIT · 2 TO GO"),
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
             .act("mark"), .forbid("RAILGUN", 3), .assertValue("towersDown", 0...0),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN HIT · 1 TO GO"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
+            .act("mark"), .forbid("RAILGUN", 3),
+            // T13 T1 v2: the first Kaiju's last HP may come from any railgun (Kc.firstKaijuEasyFinish)
             .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("TIDEBREAKER DEFEATED"),
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
             .act("mark"), .forbid("RAILGUN", 3),
             .act("defeat3"), .act("toppleL"), .act("toppleC"), .act("toppleR"), .assertValue("towersDown", 3...3),
-            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"), .expect("KAIJU CORE"),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"), .expect("OMEGA PROTOCOL!"),   // M6 v1: Omega lit: the railgun at the jaw starts it
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
             .act("mark"), .forbid("RAILGUN", 3),
+        ],
+        // T13 M5 v1 — KC-MB-01: Evacuation multiball (3 virtual locks at the scoop, each lit by a subway ramp)
+        "evacMultiball": [
+            .act("ramps0"), .shot("subwayRamp"), .expect("EVAC LOCK LIT"), .assertFlag("lockLit", true),
+            .shot("evacScoop"), .expect("BALL 1 LOCKED"), .assertFlag("lockLit", false),
+            .act("ramps0"), .shot("subwayRamp"), .expect("EVAC LOCK LIT"), .shot("evacScoop"), .expect("BALL 2 LOCKED"),
+            .act("ramps0"), .shot("subwayRamp"), .expect("EVAC LOCK LIT"),
+            .shot("evacScoop"), .expect("EVACUATION MULTIBALL"), .assertFlag("evac", true), .assertBalls(2...3),
+            .assertValue("locks", 0...0),
+            .act("ramps0"), .shot("subwayRamp"), .expect("JACKPOT 50,000"), .assertValue("jackpot", 75_000...75_000),
+            .shot("mechaRamp"), .expect("JACKPOT 75,000"),
+            .act("ramps0"), .shot("subwayRamp"), .expect("JACKPOT 100,000"), .expect("SUPER JACKPOT LIT"),
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"),
+            .shot("jawL"), .expect("SUPER JACKPOT 250,000"), .expect("TIDEBREAKER HIT"),   // a fight goes on in multiball
+            .act("expireMBSave"), .wait(2), .drain, .expect("EVACUATION OVER"), .assertFlag("evac", false),
+        ],
+        "evacSave": [
+            .act("startEvac"), .assertBalls(2...2), .wait(2.5),
+            .drain, .expect("BALL SAVED"), .wait(1), .assertBalls(2...2), .assertFlag("evac", true),
+        ],
+        // KC-MB-02: Mecha Deployment
+        "mechaMultiball": [
+            .shot("mecha0"), .shot("mecha1"), .expect("MECHA BANK"), .assertFlag("mechaLit", false),
+            .shot("mecha0"), .shot("mecha1"), .expect("MECHA BANK"), .assertFlag("mechaLit", false),   // M7: the bank no longer lights it
+            .act("rebuilds1"), .act("toppleL"), .expect("TIDEBREAKER SURFACES"),
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("CITY REBUILD 2"), .expect("MECHA DEPLOYMENT LIT"),
+            .assertFlag("mechaLit", true),
+            .shot("mechaRamp"), .expect("MECHA DEPLOYMENT!"), .assertBalls(3...4), .assertFlag("mecha", true),
+            .shot("mechaRamp"), .expect("MECHA RAMP → RAILGUN"), .expect("DOUBLE JACKPOT"),
+            .shot("harborOrbit"), .expect("MECHA JACKPOT"),
+            .shot("airstrikeOrbit"), .expect("MECHA JACKPOT"),
+            .act("ramps0"), .shot("subwayRamp"), .expect("MECHA JACKPOT"), .expect("SUPER JACKPOT LIT"),
+            .act("expireMBSave"), .wait(4), .drain, .expect("MECHA DEPLOYMENT OVER"), .assertFlag("mecha", false),
+        ],
+        "mechaFromKaiju": [
+            .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"), .act("bossHP1"),
+            .shot("jawL"), .expect("VOLTJAW DEFEATED"), .expect("MECHA DEPLOYMENT LIT"), .assertFlag("mechaLit", true),
+        ],
+        "oneMultiball": [
+            .act("startEvac"), .act("qualifyMecha"), .assertFlag("mechaLit", true),
+            .shot("mechaRamp"), .expect("JACKPOT"), .act("mark"), .forbid("MECHA DEPLOYMENT", 2),
+            .assertFlag("mecha", false), .assertFlag("evac", true),
+        ],
+        // KC-MOD-05: the Evac hurry-up
+        "hurryUp": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"),
+            .act("ramps0"), .shot("subwayRamp"), .expect("EVAC LOCK LIT"),
+            .shot("evacScoop"), .expect("EVAC HURRY-UP"), .assertFlag("hurry", true),
+            .shot("mechaRamp"), .expect("EVACUATED!"), .assertFlag("hurry", false),
+            .act("ramps0"), .shot("subwayRamp"), .expect("EVAC LOCK LIT"),
+            .shot("evacScoop"), .expect("EVAC HURRY-UP"), .act("mark"),
+            .forbid("EVAC HURRY-UP OVER", 13.5), .expect("EVAC HURRY-UP OVER"), .assertFlag("hurry", false),
+        ],
+        // ball handling: two balls in the scoop, a ball at the portal while the railgun is loaded
+        "scoopQueue": [
+            .act("scoopHold4"), .shot("evacScoop"), .expect("event:evacScoop"),
+            .shot("evacScoop"), .expect("event:evacScoop"), .assertValue("scoopBalls", 2...2),
+            .wait(6), .assertValue("scoopBalls", 0...0), .assertValue("riding", 0...0), .assertValue("stillBalls", 0...0),
+        ],
+        // T13 H1 v2 (the lab's robots: a ball stuck for good at the railgun, two loaded at once): a ball reaches the
+        // subway portal while a ramp ball is already on its way to the railgun. Only the ramp ball loads; the portal
+        // ball rolls on, and nothing is left still.
+        "railgunRace": [
+            .act("toppleC"), .expect("TIDEBREAKER SURFACES"), .act("ramps2"), .act("railgunHold4"),
+            .act("portalBall"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"),
+            .assertValue("riding", 1...1),                                  // the ramp ball only: the portal ball rolled on
+            .act("mark"), .forbid("RAILGUN LOCKED", 3),
+            .wait(6), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false),
+            .assertValue("stillBalls", 0...0),
+        ],
+        "portalBusy": [
+            .act("toppleC"), .expect("TIDEBREAKER SURFACES"), .act("railgunHold4"),
+            .shot("towerC"), .expect("RAILGUN ARMED · FINISHER"),
+            .shot("towerC"), .wait(2), .assertValue("riding", 1...1),      // only the railgun's ball: the lid is shut
+            .wait(5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false),
+            .assertValue("stillBalls", 0...0),
+        ],
+        // T13 M6 v1 — KC-WIZ-01: Omega Protocol, start to City Saved
+        "omegaProtocol": [
+            .act("defeat3"), .assertFlag("omegaLit", true), .act("toppleL"),
+            .shot("jawL"), .expect("OMEGA PROTOCOL!"), .assertFlag("omega", true), .assertBalls(4...5),
+            .assertValue("towersDown", 3...3), .assertValue("omegaShots", 4...4),
+            .markScore,
+            .shot("harborOrbit"), .expect("OMEGA JACKPOT 250,000 · 3 TO GO"), .assertScoreRange(260_000...260_000),   // orbit 10,000 + 250,000
+            .shot("airstrikeOrbit"), .expect("OMEGA JACKPOT 250,000 · 2 TO GO"),
+            .act("ramps0"), .shot("subwayRamp"), .expect("OMEGA JACKPOT 250,000 · 1 TO GO"),
+            .shot("mechaRamp"), .expect("OMEGA CORE READY"), .assertFlag("omegaCore", true),
+            .shot("jawL"), .expect("OMEGA CORE SHIELDED"),                 // only the railgun finishes it
+            .shot("mechaRamp"), .expect("OMEGA CORE → RAILGUN"), .expect("CITY SAVED! +2,500,000"),
+            .expect("OMEGA PROTOCOL TOTAL"), .expect("PROTOCOL 2"),
+            .assertFlag("omega", false), .assertValue("protocol", 2...2), .assertValue("defeated", 0...0),
+            .wait(3), .assertValue("riding", 0...0),
+        ],
+        "omegaFail": [
+            .act("defeat3"), .act("toppleL"), .shot("jawL"), .expect("OMEGA PROTOCOL!"),
+            .act("expireMBSave"), .wait(2), .drain, .expect("OMEGA PROTOCOL FAILED"),
+            .assertFlag("omega", false), .assertFlag("omegaLit", true), .wait(2), .assertValue("towersDown", 0...0),
+        ],
+        "omegaNotEarly": [
+            .act("defeat2"), .assertFlag("omegaLit", false), .act("toppleL"), .expect("APEX REX SURFACES"),
+            .act("mark"), .forbid("OMEGA", 2),
+        ],
+        // KC-WIZ-02: Protocol 2: the Kaiju return harder, ×2 scoring
+        "protocol2": [
+            .act("protocol2"), .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .assertValue("bossHP", 5...5),
+            .markScore,
+            .shot("jawL"), .expect("TIDEBREAKER HIT"), .assertScoreRange(100_000...100_000),   // 50,000 × 2
+            .act("toppleC"), .act("mark"), .forbid("THE TIDE RISES", 18.5), .expect("THE TIDE RISES"),
+        ],
+        "protocol2Stomp": [
+            .act("protocol2"), .act("defeat2"), .act("toppleL"), .expect("APEX REX SURFACES"),
+            .assertValue("bossHP", 7...7), .act("mark"), .forbid("STOMP", 3.4), .expect("STOMP"),
+        ],
+        // T13 M7 v1 — KC-SKL-01: the skill shot
+        "skillShot": [
+            .act("skill1"), .markScore, .shot("lane1"), .expect("SKILL SHOT 25,000 · RAILGUN CHARGED"),
+            .assertValue("railgunCharge", 3...3),                           // T13 T1 v1: every 4th (was 2 of 3)
+            .shot("subwayRamp"), .expect("RAILGUN CHARGING"),
+        ],
+        "skillMiss": [
+            .act("skill1"), .shot("lane0"), .expect("event:lane0"), .forbid("SKILL SHOT", 1),
+            .act("skill1"), .wait(5.5), .shot("lane1"), .expect("event:lane1"), .forbid("SKILL SHOT", 1),
+        ],
+        // KC-BON-01: the D-E-F playfield multiplier
+        "multiplier": [
+            .shot("lane0"), .expect("event:lane0"), .shot("lane1"), .expect("event:lane1"),
+            .shot("lane2"), .expect("2X PLAYFIELD"), .assertValue("playfieldX", 2...2),
+            .markScore, .shot("harborOrbit"), .expect("HARBOR ORBIT"), .assertScoreRange(20_000...20_000),   // 10,000 × 2
+            .drain, .expect("CITY DEFENSE BONUS 90,000"), .wait(1), .assertValue("playfieldX", 1...1),        // 45,000 × 2
+        ],
+        // KC-BON-02: the City Defense bonus
+        "bonus": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .shot("jawL"), .expect("TIDEBREAKER HIT"),
+            .wait(2.5), .assertValue("towersDown", 0...0),                           // the tide raised tower L
+            .markScore, .drain, .expect("CITY DEFENSE BONUS 55,000"), .assertScoreRange(55_000...55_000),
+            .assertValue("lastBonus", 55_000...55_000),                                // 3 towers 45,000 + 1 HP 10,000
+        ],
+        // KC-SAV-03: the extra ball
+        "extraBall": [
+            .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"), .act("bossHP1"),
+            .shot("jawL"), .expect("VOLTJAW DEFEATED"), .expect("EXTRA BALL LIT"), .assertFlag("extraBallLit", true),
+            .assertValue("ballsLeft", 3...3),
+            .shot("evacScoop"), .expect("EXTRA BALL!"), .assertValue("ballsLeft", 4...4), .assertFlag("extraBallLit", false),
+            .wait(2), .shot("evacScoop"), .expect("event:evacScoop"), .forbid("EXTRA BALL", 1),
+        ],
+        // KC-SAV-02: City Rebuild and the kickback
+        "cityRebuild": [
+            .act("toppleL"), .act("toppleC"), .assertValue("towersDown", 2...2),
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("CITY REBUILD 1"),
+            .wait(1.5), .assertValue("towersDown", 1...1), .assertFlag("mechaLit", false),
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("CITY REBUILD 2"), .expect("MECHA DEPLOYMENT LIT"),
+            .wait(1.5), .assertValue("towersDown", 0...0),
+        ],
+        "kickback": [
+            .assertFlag("kickbackLit", true), .shot("leftOutlane"), .expect("KICKBACK!"), .assertFlag("kickbackLit", false),
+            .wait(2), .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("KICKBACK 1/2"), .assertFlag("kickbackLit", false),
+            .wait(1.5), .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("KICKBACK LIT"), .assertFlag("kickbackLit", true),   // T13 T1 v1: two Power Grids
+        ],
+        // KC-MB-01: Evacuation's second start, two towers in one ball
+        "evacTwoTowers": [
+            .shot("towerR"), .shot("towerR"), .shot("towerR"), .expect("event:towerFallR"), .assertFlag("evac", false),
+            .wait(1.5), .shot("towerC"), .shot("towerC"), .shot("towerC"), .expect("TWO TOWERS DOWN · EVACUATE!"),
+            .assertFlag("evac", true),
+        ],
+        // KC-NEG-01: the tilt's other losses
+        "tiltLosses": [
+            .shot("grid0"), .shot("grid1"), .shot("grid2"), .expect("HEX SHIELD UP"), .wait(0.5), .assertFlag("hexUp", true),
+            .act("railgunHold4"), .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN CHARGING"),
+            .nudge(.left), .wait(0.5), .nudge(.right), .expect("TILT WARNING"), .wait(0.5), .nudge(.up), .expect("TILT"),
+            .wait(1), .assertFlag("hexUp", false), .assertFlag("railgunLoaded", false), .act("mark"), .forbid("RAILGUN", 5),
+            .drain, .expect("BONUS FORFEITED · TILT"), .assertValue("lastBonus", 0...0),
+        ],
+        // KC-WIZ-02: Voltjaw's longer surge in Protocol 2
+        "protocol2Surge": [
+            .act("protocol2"), .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"), .assertValue("bossHP", 6...6),
+            .act("surge19"), .assertFlag("surgeReady", false), .act("surge24"), .assertFlag("surgeReady", false),
+            .shot("airstrikeOrbit"), .expect("POWER SURGE READY"),
+            .markScore, .shot("jawL"), .expect("SURGE VOLTJAW HIT"), .assertScoreRange(200_000...200_000),   // 2 HP × 50,000 × 2
         ],
         // KC-MOD-01: Kaiju fights
         "fights": [
@@ -1110,9 +1521,39 @@ extension KcTableScene: RulesLabHost {
             .assertScoreRange(215_000...215_000),                          // fall 15,000 + 1 HP 50,000 + 150,000
             .wait(1.5), .assertValue("towersDown", 0...0),
         ],
+        // T13 T1 v2: past the first Kaiju a ramp-loaded railgun can't land the last hit; the channel finishes it
+        "railgunNoKill": [
+            .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"), .act("bossHP1"),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON VOLTJAW"),
+            .expect("FINISH IT THROUGH A CHANNEL"), .forbid("DEFEATED", 1), .assertValue("bossHP", 1...1),
+            .wait(2.5), .shot("jawL"), .expect("VOLTJAW DEFEATED"),
+        ],
+        // T13 T1 v2: a railgun the subway portal loaded (the centre channel) is a finisher, and says so
+        "railgunFinisher": [
+            .act("defeat1"), .act("toppleC"), .expect("VOLTJAW SURFACES"), .act("bossHP1"),
+            .shot("towerC"), .expect("RAILGUN ARMED · FINISHER"), .expect("VOLTJAW DEFEATED"),
+            .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false),
+        ],
+        // T13 T1 v2: on the first Kaiju any railgun shot may finish (Kc.firstKaijuEasyFinish); no FINISHER banner
+        "firstKaijuFinish": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .act("bossHP1"),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .forbid("FINISHER", 1),
+            .expect("TIDEBREAKER DEFEATED"),
+        ],
+        // T13 T1 v2: 600 balls at 1,500–3,000 pt/s straight at the island faces and tower fronts: none get in
+        "fastShots": [
+            .act("fastShots"), .wait(55), .assertValue("fastFired", 600...600), .assertValue("fastThrough", 0...0),
+        ],
+        // T13 T1 v1: the subway ramps toward the railgun count from zero when a Kaiju surfaces
+        "railgunReset": [
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 1/3"), .shot("subwayRamp"), .expect("SUBWAY RAMP 2/3"),
+            .assertValue("railgunCharge", 2...2),
+            .act("toppleC"), .expect("TIDEBREAKER SURFACES"), .assertValue("railgunCharge", 0...0),
+            .shot("subwayRamp"), .expect("SUBWAY RAMP 1/3"), .assertFlag("railgunLoaded", false),
+        ],
         "tideAfterRailgun": [
             .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .act("toppleR"), .act("ramps2"),
-            .shot("subwayRamp"), .expect("RAILGUN CRIT"), .wait(1.5), .assertValue("towersDown", 0...0),
+            .shot("subwayRamp"), .expect("RAILGUN HIT"), .wait(1.5), .assertValue("towersDown", 0...0),
         ],
         // KC-MOD-03: Voltjaw
         "voltjaw": [
@@ -1128,7 +1569,7 @@ extension KcTableScene: RulesLabHost {
         "surgeRailgun": [
             .act("defeat1"), .act("toppleL"), .expect("VOLTJAW SURFACES"),
             .act("surge19"), .shot("airstrikeOrbit"), .expect("POWER SURGE READY"),
-            .act("ramps2"), .shot("subwayRamp"), .expect("SURGE RAILGUN CRIT"), .assertValue("bossHP", 1...1),
+            .act("ramps2"), .shot("subwayRamp"), .expect("SURGE RAILGUN HIT"), .assertValue("bossHP", 2...2),   // T13 T1 v1: 1 + surge 1
         ],
         // KC-MOD-04: Apex Rex, on his real clocks
         "apexRex": [
@@ -1192,6 +1633,16 @@ extension KcTableScene: RulesLabHost {
         if upper.hexUp { f.insert("hexUp") }
         if nudge.tilted { f.insert("tilted") }
         if rules.mood == .blackout { f.insert("blackout") }
+        if rules.multiball == .evac { f.insert("evac") }
+        if rules.multiball == .mecha { f.insert("mecha") }
+        if rules.multiball == .omega { f.insert("omega") }
+        if rules.omegaCoreReady { f.insert("omegaCore") }
+        if rules.extraBallLit { f.insert("extraBallLit") }
+        if rules.kickbackLit { f.insert("kickbackLit") }
+        if rules.lockLit { f.insert("lockLit") }
+        if rules.mechaLit { f.insert("mechaLit") }
+        if rules.superLit { f.insert("superLit") }
+        if rules.hurryUntil != nil { f.insert("hurry") }
         return f
     }
     func rulesLabValue(_ key: String) -> Int? {
@@ -1202,6 +1653,22 @@ extension KcTableScene: RulesLabHost {
         case "surge": return rules.surge
         case "ballsLeft": return game.ballsLeft
         case "riding": return upper.debugRidingCount
+        case "locks": return rules.locks
+        case "protocol": return rules.protocolLevel
+        case "playfieldX": return rules.playfieldX
+        case "lastBonus": return rules.lastBonus
+        case "railgunCharge": return upper.subwayRampsTowardRailgun
+        case "rebuilds": return rules.cityRebuilds
+        case "omegaShots": return rules.omegaShotsLit.count
+        case "jackpot": return rules.jackpot
+        case "scoopBalls": return upper.scoopCount
+        case "fastFired": return abs(fastShotsFired)
+        case "fastThrough": return fastThrough
+        case "stillBalls":
+            return balls.filter {
+                $0.isOnFloor && !isOnPlunger($0) && !upper.isRiding($0) && !labParked.contains(ObjectIdentifier($0))
+                    && hypot($0.physicsBody?.velocity.dx ?? 0, $0.physicsBody?.velocity.dy ?? 0) < 3
+            }.count
         case "towerL": return upper.debugTowerHP(0)
         case "towerC": return upper.debugTowerHP(1)
         case "towerR": return upper.debugTowerHP(2)
@@ -1255,6 +1722,10 @@ extension KcTableScene: RulesLabHost {
             let d = CGVector(dx: to.x - from.x, dy: to.y - from.y), len = hypot(d.dx, d.dy)
             return (from, CGVector(dx: d.dx / len * 1100, dy: d.dy / len * 1100))
         case "hexDrain": return (CGPoint(x: 284, y: 240), CGVector(dx: 0, dy: -500))
+        case "lane0", "lane1", "lane2":                 // down through a D-E-F rollover from the arch
+            let r = KcUpperLayout.topLaneRollovers[Int(String(name.last!))!]
+            return (CGPoint(x: r.x, y: r.y + 40), CGVector(dx: 0, dy: -300))
+        case "leftOutlane": return (CGPoint(x: KcLayout.kickback.x, y: KcLayout.kickback.y + 110), CGVector(dx: 0, dy: -500))
         case "mecha0", "mecha1": return at(KcUpperLayout.mechaTargets[name == "mecha0" ? 0 : 1])
         case "grid0", "grid1", "grid2": return at(KcUpperLayout.gridTargets[Int(String(name.last!))!])
         default: return nil
@@ -1307,7 +1778,60 @@ extension KcTableScene: RulesLabHost {
         }
     }
 
-    func rulesLabResetForNextScript() { newGame() }
+    func rulesLabResetForNextScript() {
+        upper.debugScoopHold = nil
+        upper.debugRailgunExtra = 0
+        newGame()
+    }
+
+    /// T13 H1 v1: DEBUG `-kcPose <goal>` sets the table up for one How to Play picture with the real rules (topples,
+    /// Rules Lab shots, the rules' own debug setters), lets it settle, then freezes it and prints the camera
+    /// (KCPOSE cam: centre, world pt per screen pt, view size) for tools/kc_howto_goals.py.
+    func debugPose(_ name: String) {
+        enum Step { case act(String), shot(String), wait(Double), run(() -> Void), until(String, Double) }
+        let topple: [Step] = [.act("toppleL"), .wait(3)]
+        let steps: [Step]
+        switch name {
+        case "map", "towers": steps = [.wait(2)]
+        case "skill": steps = [.act("skill1"), .wait(1)]
+        case "jaw": steps = topple
+        case "railgun": steps = topple + [.act("ramps2"), .shot("subwayRamp"), .until("railgunLoaded", 8), .wait(0.6)]
+        case "voltjaw": steps = [.act("defeat1")] + topple + [.act("surge19"), .wait(0.6)]
+        case "apex": steps = [.act("defeat2")] + topple + [.act("stompNow"), .wait(2)]
+        case "second": steps = [.act("defeat1")] + topple + [.act("bossHP1"), .shot("jawL"), .wait(4)]
+        case "evac": steps = [.run { self.rules.debugSetLocks(2) }, .wait(1)]
+        case "mecha": steps = [.act("qualifyMecha"), .wait(1)]
+        case "omega": steps = [.act("defeat3"), .wait(0.5), .act("startEvacOmega"), .wait(1.6)]
+        case "protocol2": steps = [.act("protocol2")] + topple
+        case "lanes": steps = [.run { self.upper.debugLane(0); self.upper.debugLane(2) }, .wait(1)]
+        case "hex": steps = [.act("kickbackOff")] + topple + [.shot("grid0"), .wait(1), .shot("grid1"), .wait(1),
+                                                          .shot("grid2"), .wait(1.5)]
+        default: steps = [.wait(1)]
+        }
+        isAttractMode = false
+        Task { @MainActor in
+            for s in steps {
+                switch s {
+                case .act("startEvacOmega"): self.rules.debugStartMultiball(.omega)
+                case .act(let a): self.rulesLabAct(a)
+                case .shot(let c):
+                    if let (p, v) = self.rulesLabCannon(c) { _ = self.rulesLabFireShot(at: p, velocity: v) }
+                case .wait(let t): try? await Task.sleep(for: .milliseconds(Int(t * 1000)))
+                case .run(let f): f()
+                case .until(let flag, let limit):
+                    var t = 0.0
+                    while !self.rulesLabFlags.contains(flag) && t < limit {
+                        try? await Task.sleep(for: .milliseconds(50)); t += 0.05
+                    }
+                }
+            }
+            self.game.banner = nil
+            self.isGamePaused = true
+            if let cam = self.camera {
+                print("KCPOSE cam \(cam.position.x) \(cam.position.y) \(cam.xScale) \(self.size.width) \(self.size.height) \(name)")
+            }
+        }
+    }
 
     func rulesLabAct(_ action: String) {
         switch action {
@@ -1318,13 +1842,28 @@ extension KcTableScene: RulesLabHost {
         case "defeat1": rules.debugDefeat(1)
         case "defeat2": rules.debugDefeat(2)
         case "defeat3": rules.debugDefeat(3)
+        case "ramps0": upper.debugSetLeftRamps(0)
+        case "startEvac": rules.debugStartMultiball(.evac)
+        case "protocol2": rules.debugSetProtocol(2)
+        case "skill1": rules.debugSkill(1)
+        case "rebuilds1": rules.debugSetRebuilds(1)
+        case "kickbackOff": rules.debugSetKickback(false)
+        case "surge24": rules.debugSetSurge(24)
+        case "expireMBSave": rules.debugExpireMultiballSave()
+        case "qualifyMecha": rules.debugQualifyMecha()
+        case "scoopHold4": upper.debugScoopHold = 4
+        case "railgunHold4": upper.debugRailgunExtra = 4
         case "mark": break                       // starts a fresh log window (for a .forbid after a shot's banners)
         case "surge19": rules.debugSetSurge(19)
         case "stompNow": rules.debugStompNow()
-        case "ramps2": upper.debugSetLeftRamps(2)
+        case "ramps2": upper.debugSetLeftRamps(KcTuning.railgunEvery - 1)   // T13 T1 v1: the next subway ramp loads
         case "expireBallSave": rules.debugExpireBallSave()
         case "hitR": upper.debugHitTower(2, speed: 600, at: gameTime)
         case "slowHitR": upper.debugHitTower(2, speed: 100, at: gameTime + 1)
+        case "portalBall": labPortalPending = true   // a second ball onto the portal while a ramp ball rides in
+        case "fastShots":   // T13 T1 v2 (`-override Kc.fastSeed=n` for another set of shots)
+            fastShotsLeft = 600; fastShotsFired = 0; fastThrough = 0
+            fastSeed = UInt64(LabOverrides.cg("Kc.fastSeed", 1_592_620_337))
         default: print("RULES unknown act \(action)")
         }
     }

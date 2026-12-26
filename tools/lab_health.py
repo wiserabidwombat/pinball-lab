@@ -29,6 +29,7 @@ def log(msg):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+import lab_device  # noqa: E402
 import playlab_report as R  # noqa: E402
 import rules_doc as RD  # noqa: E402
 import shotlab_windows as W  # noqa: E402
@@ -634,6 +635,9 @@ def main():
     env.setdefault("SEED", "12345")
     if "HEADLESS" not in env:
         env["HEADLESS"] = "0" if args.gui else "1"
+    problem = lab_device.find(env.get("DEVICE", "iPhone 18 Pro Max"))[1]
+    if problem:
+        sys.exit(problem)
     drops, games = env.get("DROPS", "80"), env.get("GAMES", "2")
     env["DROPS"] = drops
     if args.refresh:

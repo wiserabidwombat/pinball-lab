@@ -42,6 +42,8 @@ def sh(cmd, env):
     p = subprocess.run(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if "Build failed" in p.stdout:
         sys.exit(p.stdout[-2000:])
+    if "error: no simulator named" in p.stdout:
+        sys.exit(p.stdout[p.stdout.index("error: no simulator named"):].splitlines()[0])
     return p.stdout
 
 

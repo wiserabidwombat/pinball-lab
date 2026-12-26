@@ -33,13 +33,7 @@ cd "$(dirname "$0")/.."
 DERIVED=${DERIVED:-build/playlab}   # another session's builds can live elsewhere: DERIVED=build/playlab-lab
 
 echo "▶ Simulator: $DEVICE"
-UDID=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys; d=json.load(sys.stdin)
-for devs in d['devices'].values():
-    for x in devs:
-        if x['name']=='$DEVICE': print(x['udid']); sys.exit()
-print('')")
-[ -n "$UDID" ] || { echo "No simulator named '$DEVICE' (set DEVICE=...)"; xcrun simctl list devices available | grep iPhone; exit 1; }
+UDID=$(python3 tools/lab_device.py "$DEVICE") || exit 1
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b 2>/dev/null || true
 if [ "${HEADLESS:-0}" != "1" ]; then

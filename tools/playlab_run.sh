@@ -27,13 +27,7 @@ cd "$(dirname "$0")/.."
 DERIVED=${DERIVED:-build/playlab}   # another session's builds can live elsewhere: DERIVED=build/playlab-lab
 
 echo "▶ Simulator: $DEVICE"
-UDID=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys; d=json.load(sys.stdin)
-for devs in d['devices'].values():
-    for x in devs:
-        if x['name']=='$DEVICE': print(x['udid']); sys.exit()
-print('')")
-[ -n "$UDID" ] || { echo "No simulator named '$DEVICE' (set DEVICE=...)"; xcrun simctl list devices available | grep iPhone; exit 1; }
+UDID=$(python3 tools/lab_device.py "$DEVICE") || exit 1
 # 2026-10-29: a launch on a Simulator that is already up can stall for the whole budget (app up, "no drawables",
 # the lab never starting); a launch on a freshly booted one hasn't yet. Headless mode doesn't use drawables.
 if [ "${HEADLESS:-0}" != "1" ] && [ "${FRESH_BOOT:-1}" != "0" ]; then

@@ -1,5 +1,6 @@
 // Table Y: a robot for testing (DEBUG only). Run in the Simulator with the shared headless host:
 //   -lab-headless 1 -tableY sweep              every shot off a cradle, by flip delay
+//   -lab-headless 1 -tableY notch              slow balls set down round both inlane guide ends: does any stay?
 //   -lab-headless 1 -tableY play -tyGames 6 -tySkill 1      whole games (skill 0 beginner, 1 average, 2 good, 3 expert)
 //   -tableY play -tyShow 1                     the same, at real speed, with the show on
 #if DEBUG
@@ -9,7 +10,7 @@ import Foundation
 @MainActor
 final class TyRobot {
     static var mode: String? { UserDefaults.standard.string(forKey: "tableY") }
-    static var isRequested: Bool { mode == "sweep" || mode == "play" }
+    static var isRequested: Bool { mode == "sweep" || mode == "play" || mode == "notch" }
     private static var current: TyRobot?
     static func startIfRequested(scene: TyScene, game: TyGame, begin: () -> Void) {
         guard isRequested, current == nil else { return }
@@ -52,6 +53,9 @@ final class TyRobot {
             scene.onShot = { [weak self] in self?.sweepShot($0) }
             scene.onDrain = { [weak self] _ in if self?.result == "none" { self?.result = "drain" } }
             scene.onStep = { [weak self] in self?.sweepStep($0) }
+        } else if Self.mode == "notch" {
+            scene.labStart(); scene.labNoRescue = !UserDefaults.standard.bool(forKey: "tyPocket")
+            scene.onStep = { [weak self] in self?.notchStep($0) }
         } else {
             scene.onShot = { [weak self] in self?.playShot($0) }
             scene.onDrain = { [weak self] p in self?.drained(p) }
@@ -84,6 +88,7 @@ final class TyRobot {
             scene.labBall(at: CGPoint(x: sideRight ? 378 : 190, y: 250))
             phase = 2; phaseAt = t
         case 2 where el > 5:
+            if trial % 88 == 0, let b = scene.balls.first { print("TYCRADLE \(sideRight ? "R" : "L") \(String(format: "%.2f,%.2f", b.position.x, b.position.y))") }
             hold(false)
             phase = 25; phaseAt = t
         case 25 where el >= delay:
@@ -112,6 +117,54 @@ final class TyRobot {
         print("TYROBOT done")
         sweep = []
         exit(0)
+    }
+
+    // MARK: Notch
+
+    /// Round each inlane guide's end and the resting flipper's pivot: along the guide, round the cap, slow drops down the
+    /// inlane, and the whole box above the cap (at rest, and with a small nudge). The left side; the right mirrors it.
+    private static let notchStarts: [(CGPoint, CGVector)] = {
+        var left: [(CGPoint, CGVector)] = []
+        let a = TyLayout.guideBendLeft, b = TyLayout.laneGuideLeft.last!, c = TyLayout.pivotLeft
+        let len = hypot(b.x - a.x, b.y - a.y), u = CGVector(dx: (b.x - a.x) / len, dy: (b.y - a.y) / len)
+        for s in stride(from: CGFloat(0), through: 48, by: 3) {
+            left.append((CGPoint(x: b.x - u.dx * s - u.dy * 15.3, y: b.y - u.dy * s + u.dx * 15.3), .zero))
+        }
+        for deg in stride(from: CGFloat(40), through: 140, by: 5) {
+            let t = deg * .pi / 180
+            left.append((CGPoint(x: c.x + cos(t) * 27.3, y: c.y + sin(t) * 27.3), .zero))
+        }
+        for vy in [-20, -60, -120, -250] as [CGFloat] { left.append((CGPoint(x: 103.5, y: 440), CGVector(dx: 0, dy: vy))) }
+        for y in stride(from: CGFloat(215), through: 257, by: 3) {
+            for (i, x) in stride(from: CGFloat(188), through: 212, by: 3).enumerated() {
+                left.append((CGPoint(x: x, y: y), CGVector(dx: CGFloat((i * 37 + Int(y) * 13) % 81 - 40), dy: -30)))
+            }
+        }
+        return left + left.map { (CGPoint(x: TyLayout.centerX * 2 - $0.0.x, y: $0.0.y), CGVector(dx: -$0.1.dx, dy: $0.1.dy)) }
+    }()
+    /// The walled-in space round each ramp (-tyPocket 1): the watchdog has to bring the ball back out.
+    private static let pocketStarts: [(CGPoint, CGVector)] = [98.5, 152, 177].flatMap { x in [727, 760, 850].flatMap { y in
+        [(CGPoint(x: x, y: y), .zero), (CGPoint(x: TyLayout.centerX * 2 - x, y: y), .zero)] } }
+    private var starts: [(CGPoint, CGVector)] { UserDefaults.standard.bool(forKey: "tyPocket") ? Self.pocketStarts : Self.notchStarts }
+    private var held = 0
+    private func notchStep(_ t: TimeInterval) {
+        if phase == 1, t - phaseAt >= (UserDefaults.standard.bool(forKey: "tyPocket") ? 4.5 : 3) {
+            for b in scene.balls { guard let v = b.physicsBody?.velocity else { continue }
+                let s = starts[trial - 1].0, still = hypot(v.dx, v.dy) < 10
+                if still { held += 1 }
+                print("TYN \(trial - 1) from \(Int(s.x)),\(Int(s.y)) at \(String(format: "%.1f,%.1f", b.position.x, b.position.y)) v \(Int(hypot(v.dx, v.dy)))\(still ? " HELD" : "")")
+            }
+            scene.labClear(); phase = 0; phaseAt = t
+        }
+        guard phase == 0, t - phaseAt > 0.1 else { return }
+        guard trial < starts.count else { print("TYN balls \(trial) held \(held)"); print("TYROBOT done"); exit(0) }
+        let (p, v) = starts[trial]
+        scene.labBall(at: p, v: v)
+        if UserDefaults.standard.bool(forKey: "tyPairs") {           // a second ball leaning on it from up the guide
+            let k: CGFloat = p.x > TyLayout.centerX ? 1 : -1
+            scene.labSecondBall(at: CGPoint(x: p.x + k * 29.5, y: p.y + 10.7), v: v)
+        }
+        trial += 1; phase = 1; phaseAt = t
     }
 
     // MARK: Play

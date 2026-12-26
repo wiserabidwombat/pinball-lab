@@ -543,7 +543,10 @@ final class TyScene: SKScene, RendererHostedScene {
         let b = TyBall(at: p); addChild(b); balls.append(b); b.physicsBody?.velocity = v
         return b
     }
+    func labSecondBall(at p: CGPoint, v: CGVector) { let b = TyBall(at: p); addChild(b); balls.append(b); b.physicsBody?.velocity = v }
     func labClear() { removeAllBalls() }
+    /// Lab: leave a ball that has stopped where it is, so a test can see it.
+    var labNoRescue = false
     func labStart() { labMode = true; mode = .live; removeAllBalls() }
 
     /// A made-up minute for pictures: a path through some shots.
@@ -849,7 +852,30 @@ final class TyScene: SKScene, RendererHostedScene {
 
     private var slowSince: [ObjectIdentifier: (CGPoint, TimeInterval, Int)] = [:]
     private(set) var stuckLog: [CGPoint] = []
+    private var onCapSince: [ObjectIdentifier: TimeInterval] = [:]
+    /// The inlane guide passes a hair under the crown of the flipper's pivot cap, so a slow ball could stop dead on top.
+    /// Once it has stood there 0.15 s with that flipper down, it rolls on. (A piece of guide over the cap also cured it,
+    /// but it moved a cradled ball 1 pt and every shot off a cradle 40 ms.)
+    private func rollOffCap(_ now: TimeInterval) {
+        for b in balls where b.isOnFloor {
+            let id = ObjectIdentifier(b), p = b.position, right = p.x > TyLayout.centerX
+            guard let body = b.physicsBody, !(right ? rightFlipper : leftFlipper).isPressed,
+                  abs((right ? TyLayout.centerX * 2 - p.x : p.x) - 189.5) < 3, p.y > 224, p.y < 229,
+                  hypot(body.velocity.dx, body.velocity.dy) < 4 else { onCapSince[id] = nil; continue }
+            guard let since = onCapSince[id] else { onCapSince[id] = now; continue }
+            if now - since > 0.15 {
+                body.isResting = false
+                body.velocity = CGVector(dx: right ? -40 : 40, dy: 15)
+                onCapSince[id] = nil
+            }
+        }
+        if onCapSince.count > 12 { onCapSince.removeAll() }
+    }
     private func rescueStuck(_ now: TimeInterval) {
+        rollOffCap(now)
+        #if DEBUG
+        if labNoRescue { return }
+        #endif
         for b in balls where !isOnPlunger(b) {
             let id = ObjectIdentifier(b)
             let p = b.position
@@ -861,6 +887,14 @@ final class TyScene: SKScene, RendererHostedScene {
             if p.y < 300 && (leftFlipper.isPressed || rightFlipper.isPressed) { slowSince[id] = (p, now, 0); continue }
             if now - s.1 > 1.6 + Double(s.2) * 0.8 {
                 stuckLog.append(p)
+                let right = p.x > TyLayout.centerX, side = right ? TyLayout.centerX * 2 - p.x : p.x
+                if b.isOnFloor, side > TyLayout.orbitLeftX, side < 200, p.y > 690, p.y < 930 {
+                    // it came off the ramp into the walled-in space round it, where no kick gets it out: roll it out at the ramp's mouth
+                    b.position = CGPoint(x: right ? TyLayout.centerX * 2 - 146 : 146, y: 652); b.previousPosition = b.position
+                    b.physicsBody?.velocity = CGVector(dx: right ? -30 : 30, dy: -160)
+                    slowSince[id] = nil
+                    continue
+                }
                 b.physicsBody?.velocity = CGVector(dx: .random(in: -260...260, using: &labRandom), dy: s.2 == 0 ? 120 : 420)
                 slowSince[id] = (s.0, s.1, s.2 + 1)
                 if s.2 > 4 { b.setLayer(.floor); b.position = CGPoint(x: 284, y: 640); b.previousPosition = b.position; slowSince[id] = nil }

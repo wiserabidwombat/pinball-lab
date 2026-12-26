@@ -182,6 +182,18 @@ def audit_file(path):
     }
 
 
+def rulesheet(slug):
+    """The path of a table's rulesheet: <slug>.md, or the file whose header names the slug (kaiju-claude-cut.md)."""
+    own = os.path.join(RULES_DIR, f"{slug}.md")
+    if os.path.isfile(own):
+        return own
+    for p in sorted(glob.glob(os.path.join(RULES_DIR, "*.md"))):
+        with open(p, encoding="utf-8") as f:
+            if parse_frontmatter(f.read()).get("slug") == slug:
+                return p
+    return own
+
+
 def load_all(table_filter=None):
     paths = sorted(glob.glob(os.path.join(RULES_DIR, "*.md")))
     audits = []

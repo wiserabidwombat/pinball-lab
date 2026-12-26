@@ -40,7 +40,8 @@ SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight",
          "grandtour": "grand-tour", "quest": "quest---flipper"}
 ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest", "kaiju", "alive")
-RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon", "kaiju", "alive"}
+RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon", "kaiju", "alive", "kaijucut"}
+RULES_ONLY = {"kaijucut"}      # tables with a Rules Lab and no Shot Lab or robots yet: the other steps are left out
 
 
 # ---------------------------------------------------------------- running the labs
@@ -53,7 +54,7 @@ def run(cmd, env, prefix=""):
     out = []
     for line in p.stdout:
         out.append(line)
-        if line.startswith("▶") or "Build failed" in line or "error:" in line:
+        if line.startswith(("▶", "RULES ")) or "Build failed" in line or "error:" in line:
             log(f"    {tag}" + line.rstrip())
     rc = p.wait()
     text = "".join(out)
@@ -390,6 +391,10 @@ def run_table(table, steps, args, env, games, prefix=""):
     summary = dict(table=table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), fast=env["FAST"], seed=env["SEED"])
     name = None
     slug = SLUGS.get(table, table)
+    if table in RULES_ONLY:
+        steps = steps & {"rules"}
+        if not steps:
+            raise SystemExit(f"{table} has a Rules Lab only: --only rules")
     run_rules = "rules" in steps and table in RULES_TABLES
     active_steps = [k for k in ("layout", "stuck", "windows", "inlane", "pass", "play") if k in steps] + (["rules"] if run_rules else [])
     total_steps = len(active_steps)
@@ -481,6 +486,7 @@ def run_table(table, steps, args, env, games, prefix=""):
         log(f"{tag}▶ {step_idx}/{total_steps} rules lab ({rules_env['RULES_SCRIPT']})")
         out = run(["tools/shotlab_run.sh", table, "ruleslab"], rules_env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
+        out = out.rsplit("▶ Retrying launch", 1)[-1]        # a first try that broke off printed its lines too
         passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
         fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
         scripts = {}
@@ -493,9 +499,22 @@ def run_table(table, steps, args, env, games, prefix=""):
                     scripts[sn.strip()] = {"pass": int(sp.strip()), "fail": int(sf.strip())}
         done = any(l.startswith("RULES DONE ") for l in out.splitlines())
         summary["rules"] = {"script": rules_env["RULES_SCRIPT"], "pass": passes, "fail": len(fails),
-                            "done": done, "scripts": scripts, "failures": fails}
-        md_path = os.path.join(RD.RULES_DIR, f"{table}.md")
-        if os.path.isfile(md_path):
+                            "done": done, "scripts": scripts, "failures": fails,
+                            "fast": rules_env["FAST"], "headless": rules_env.get("HEADLESS", "0") == "1"}
+        if passes + len(fails) == 0 and not any(l.startswith("RULES TIMEOUT ") for l in out.splitlines()):
+            # Nothing was checked: a failure, and no result (the coverage table keeps the last real one).
+            del summary["rules"]
+            said = [l.strip() for l in out.splitlines() if l.strip()]
+            summary["rules_error"] = "no script ran" + (f"; the last line was: {said[-1][:200]}" if said else "")
+        if active_steps == ["rules"]:
+            summary["fast"] = rules_env["FAST"]             # the speed that was played, not the other steps' default
+        late = [l[len("RULES TIMEOUT "):].strip() for l in out.splitlines() if l.startswith("RULES TIMEOUT ")]
+        if late:                         # tools/lab_watch.py ended it
+            said = [l[len("RULES LAST "):].rstrip() for l in out.splitlines() if l.startswith("RULES LAST ")]
+            summary["rules"].update(status="TIMEOUT", done=False, timeout=late[-1], last_lines=said)
+            summary["rules"]["failures"] = [f"TIMEOUT: {late[-1]}" + (f"; last: {said[-1]}" if said else "")] + fails
+        md_path = RD.rulesheet(table)
+        if "rules" in summary and os.path.isfile(md_path):
             a = RD.audit_file(md_path)
             passing = 0
             for rule in a["rules"]:
@@ -522,12 +541,12 @@ def run_table(table, steps, args, env, games, prefix=""):
     acc_path = os.path.join(ACCEPTED, table + ".json")
     old = json.load(open(acc_path)) if os.path.isfile(acc_path) else None
     checks = (layout_checks(table, summary["layout"]) if "layout" in summary else []) + compare(summary, old)
-    for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error"):
+    for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error", "rules_error"):
         if k in summary:
             checks.append(("FAIL", f"{k.split('_')[0]} step produced nothing: {summary[k]}"))
     rc = show(name or table, checks, path)
     print(f"  took {summary['minutes']} min" + ("" if old else " · no accepted results yet: rerun with --accept to save these"))
-    if args.accept and any(k in summary for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error")):
+    if args.accept and any(k in summary for k in ("layout_error", "stuck_error", "windows_error", "inlane_error", "pass_error", "play_error", "rules_error")):
         print("  NOT accepted: a step produced nothing (an incomplete reference would hide later problems)")
     elif args.accept:
         os.makedirs(ACCEPTED, exist_ok=True)

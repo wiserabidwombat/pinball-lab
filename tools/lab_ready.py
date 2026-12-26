@@ -54,7 +54,7 @@ def reference(table):
 
 def fully_tested(table, scripts):
     """The rules whose sheet says every clause is asserted, and which of them pass in this run."""
-    path = os.path.join(RD.RULES_DIR, table + ".md")
+    path = RD.rulesheet(table)
     if not os.path.isfile(path):
         return None
     full, passing, partly, failing = [], [], [], []
@@ -330,6 +330,8 @@ def main():
         steps = [s for s in (a.only or ",".join(STEPS)).split(",") if s]
         if set(steps) - set(STEPS):
             ap.error("no such check: " + ", ".join(sorted(set(steps) - set(STEPS))))
+        if a.table in H.RULES_ONLY and set(steps) != {"rules"}:
+            ap.error(f"{a.table} has a Rules Lab only: --only rules")
         now = measure(a.table, steps, dict(os.environ), a.play, reference(a.table))
         stem = os.path.join(LAB, f"ready-{a.table}-{now['date']}")
         json.dump(now, open(stem + ".json", "w"), separators=(",", ":"))

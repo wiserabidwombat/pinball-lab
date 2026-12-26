@@ -11,6 +11,11 @@
 #   tools/shotlab_leaks.py chomp                          # the wall-leak test (it runs this script with START=walls, then leak)
 #   tools/shotlab_run.sh chomp "" "" scatter              # the stuck-ball finder: random drops all over (DROPS=150 per pass)
 #
+#   tools/shotlab_run.sh kaijucut ruleslab                # Table 13's Rules Lab (RULES_SCRIPT=shield: one script)
+#
+# A Rules Lab run can't hang: it is ended after RULES_TIMEOUT seconds (default: 5 min, and for each script 1 min more, 3 at
+# normal speed), or when nothing is printed for RULES_STALL seconds (300). It then prints RULES TIMEOUT and exits 124.
+#
 # Tables: lamplight, cthulhu, monsoon, greyinvasion. Scenarios (2nd argument): lamplight booksdown, catmantel,
 # catkettle · cthulhu cthulhuup,
 # sigilsdown, ritual ·
@@ -67,7 +72,15 @@ xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
 sleep 1
 
 ARGS=(-shotlab "$TABLE" -playlab-build "$BUILD_ID")   # the sweep names the commit it measured
-[ -n "$SCENARIO" ] && ARGS+=(-shotlab-scenario "$SCENARIO")
+if [ "$TABLE" = "kaijucut" ] && [ "$SCENARIO" = "ruleslab" ]; then   # its view starts its Rules Lab itself (KcTableView, -kcRules)
+  # 2026-12-26: headless, a table opened with -playlab stands still until the Play Lab begins its first game, and Table 13
+  # has no Play Lab: the run hung. -shotlab opens it too (259 checks, line for line the same as at normal speed).
+  OPEN=-playlab
+  if [ "${HEADLESS:-0}" = "1" ] || [ "${FAST:-0}" != "0" ]; then OPEN=-shotlab; fi
+  ARGS=("$OPEN" kaijucut -playlab-build "$BUILD_ID" -kcRules "${RULES_SCRIPT:-all}")
+  SCENARIO_ARG=
+fi
+[ -n "${SCENARIO_ARG-$SCENARIO}" ] && ARGS+=(-shotlab-scenario "$SCENARIO")
 [ -n "$FLIPPERS" ] && ARGS+=(-shotlab-flippers "$FLIPPERS")
 [ -n "$START" ] && ARGS+=(-shotlab-start "$START")
 [ -n "${DROPS:-}" ] && ARGS+=(-shotlab-drops "$DROPS")
@@ -82,7 +95,7 @@ ARGS=(-shotlab "$TABLE" -playlab-build "$BUILD_ID")   # the sweep names the comm
 [ "${HEADLESS:-0}" = "1" ] && ARGS+=(-lab-headless 1) && echo "▶ Headless: zero-render stepping"
 # Deterministic seed: SEED=42 → reproducible Shot Lab RNG (recorded in results.seed).
 [ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
-[ -n "${RULES_SCRIPT:-}" ] && ARGS+=(-ruleslab-script "$RULES_SCRIPT")
+[ -n "${RULES_SCRIPT:-}" ] && [ "$TABLE" != "kaijucut" ] && ARGS+=(-ruleslab-script "$RULES_SCRIPT")
 echo "▶ Launching the Shot Lab: ${ARGS[*]} (the app quits by itself when the results are saved)"
 case "$TABLE" in
   greyinvasion) SLUG="grey-invasion";;
@@ -96,18 +109,33 @@ BEFORE=$(ls -t ShotLab/shotlab-${SLUG}-*.json 2>/dev/null | head -1 || true)
 if [ "$SCENARIO" = "ruleslab" ]; then
   LOG=$(mktemp)
   trap 'rm -f "$LOG"' EXIT
+  if [ -z "${RULES_TIMEOUT:-}" ]; then
+    EACH=180; if [ "${HEADLESS:-0}" = "1" ] || [ "${FAST:-0}" != "0" ]; then EACH=60; fi
+    COUNT=$(python3 -c "
+import os, sys; sys.path.insert(0, 'tools'); import rules_doc as R
+want = sys.argv[2]
+if want.strip().lower() != 'all': print(len([w for w in want.split(',') if w.strip()])); sys.exit()
+path = R.rulesheet(sys.argv[1])
+scene = R.parse_frontmatter(open(path, encoding='utf-8').read()).get('scene', '') if os.path.isfile(path) else ''
+print(len(R.extract_swift_scripts(scene) or []) or 20)" "$TABLE" "${RULES_SCRIPT:-all}" 2>/dev/null || echo 20)
+    RULES_TIMEOUT=$(( 300 + EACH * COUNT ))
+  fi
+  RULES_STALL=${RULES_STALL:-300}
+  echo "▶ Ends after $RULES_TIMEOUT s, or $RULES_STALL s without a word"
+  watched() { python3 tools/lab_watch.py --udid "$UDID" --bundle "$BUNDLE" --log "$LOG" --cap "$RULES_TIMEOUT" --stall "$RULES_STALL" -- "${ARGS[@]}"; }
   set +e
-  xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" > "$LOG" 2>&1
+  watched
   RC=$?
-  if ! grep -q "^RULES DONE " "$LOG"; then
+  # Again if it crashed, or if it never got as far as starting the scripts. Not if the scripts themselves ran out of time.
+  if ! grep -q "^RULES DONE " "$LOG" && ! { [ "$RC" = "124" ] && grep -q "^RULES start " "$LOG"; }; then
     echo "▶ Retrying launch (no RULES DONE, rc=$RC)…"
     xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
     sleep 2
-    xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" > "$LOG" 2>&1
+    watched
     RC=$?
   fi
   set -e
-  grep -E "SHOT LAB|RULES " "$LOG" || tail -20 "$LOG"
+  grep -qE "SHOT LAB|RULES " "$LOG" || tail -20 "$LOG"     # its RULES lines were printed as they came (lab_watch.py)
   exit "$RC"
 fi
 

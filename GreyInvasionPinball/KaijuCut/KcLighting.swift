@@ -27,12 +27,13 @@ enum KcLighting {
 /// The table's live lights. Lights are dark at rest; `flash` lights one and it fades out.
 @MainActor
 final class KcLightRig {
-    enum Source: Int, CaseIterable { case slingLeft, slingRight, launch }
+    /// T13 M3 v4: the four flashers (KcFlashers) light the parts and the ball too, in the colour of each flash.
+    enum Source: Int, CaseIterable { case slingLeft, slingRight, launch, skyline, railgun, leftRamp, rightRamp }
 
     private struct Light {
         let node = SKLightNode()
         let at: CGPoint
-        let color: SIMD3<Float>
+        var color: SIMD3<Float>
         let fade: Float            // seconds from full to dark
         var level: Float = 0
         var shown: Float = 0
@@ -50,6 +51,9 @@ final class KcLightRig {
         lights = [Light(at: middle(L.slingLeft), color: amber, fade: 0.32),
                   Light(at: middle(L.slingRight), color: amber, fade: 0.32),
                   Light(at: CGPoint(x: 570, y: 150), color: cyan, fade: 0.45)]
+        for (p, _) in KcFlashers.places() {
+            lights.append(Light(at: p, color: SIMD3<Float>(1, 1, 1), fade: 0.38))
+        }
         let share = SKColor(white: 1.0 / CGFloat(lights.count), alpha: 1)
         for l in lights {
             l.node.categoryBitMask = KcLighting.category
@@ -65,6 +69,15 @@ final class KcLightRig {
 
     func flash(_ s: Source, strength: Float = 1) {
         lights[s.rawValue].level = max(lights[s.rawValue].level, min(1, strength))
+    }
+
+    /// A flash in a colour of its own (the flashers: each event has its colour).
+    func flash(_ s: Source, color: SKColor, strength: Float = 1) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        lights[s.rawValue].color = SIMD3<Float>(Float(r), Float(g), Float(b))
+        lights[s.rawValue].shown = -1                      // repaint the node in the new colour
+        flash(s, strength: strength)
     }
 
     /// Fades the lights (once a frame).

@@ -35,6 +35,19 @@ final class KcTableScene: SKScene, RendererHostedScene {
     private var lightRig: KcLightRig?
     /// T13 M3 v1: the upper table (grey box): skyline towers, the Kaiju, ramps, orbits, scoop, banks, pops, railgun.
     private var upper: KcUpperTable!
+    /// T13 M3 v4: the flasher domes, their light pools and the lighting moods.
+    private var flashers: KcFlashers!
+    #if DEBUG
+    /// `-kcMood alert|blackout` holds that mood; `-kcFlashTest` fires each flasher in turn every 0.7 s (look checks).
+    private static let forcedMood: KcFlashers.Mood? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-kcMood"), i + 1 < a.count else { return nil }
+        return a[i + 1] == "alert" ? .alert : a[i + 1] == "blackout" ? .blackout : .normal
+    }()
+    private static let flashTest = ProcessInfo.processInfo.arguments.contains("-kcFlashTest")
+    private var flashTestAt: TimeInterval = 2
+    private var flashTestIndex = 0
+    #endif
     #if DEBUG
     private static let autoLaunch = ProcessInfo.processInfo.arguments.contains("-kcAutoLaunch")
     private var autoLaunchAt: TimeInterval?
@@ -145,7 +158,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 M3 v3"
+    static let buildTagText = "T13 M3 v4"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -221,6 +234,8 @@ final class KcTableScene: SKScene, RendererHostedScene {
         upper.onBanner = { [weak self] in self?.showBanner($0) }
         upper.onSound = { [weak self] in self?.sfx($0) }
         upper.onShake = { [weak self] in self?.cameraRig.shake(strength: $0, duration: 0.25) }
+        flashers = KcFlashers(in: self)
+        upper.onFlash = { [weak self] f, color, strength in self?.flash(f, color: color, strength: strength) }
     }
 
     private func addFloor() {
@@ -453,6 +468,19 @@ final class KcTableScene: SKScene, RendererHostedScene {
     /// The ball the camera follows: the lowest one in play.
     private var focusBall: KcBall? {
         balls.min(by: { $0.position.y < $1.position.y })
+    }
+
+    /// T13 M3 v4: a flasher's dome and pool, and the live light at the same spot (flippers, plunger, the ball's rim).
+    private func flash(_ f: KcFlashers.Flasher, color: SKColor, strength: CGFloat) {
+        flashers.flash(f, color: color, strength: strength)
+        let source: KcLightRig.Source
+        switch f {
+        case .skyline: source = .skyline
+        case .railgun: source = .railgun
+        case .leftRamp: source = .leftRamp
+        case .rightRamp: source = .rightRamp
+        }
+        lightRig?.flash(source, color: color, strength: Float(strength))
     }
 
     private func removeBall(_ ball: KcBall) {
@@ -708,6 +736,20 @@ final class KcTableScene: SKScene, RendererHostedScene {
         slingshots.forEach { $0.settle() }
         governInlanes()
         upper.step(dt: dt, now: now, balls: balls)
+        var mood = upper.mood
+        #if DEBUG
+        if let forced = Self.forcedMood { mood = forced }
+        if Self.flashTest, now >= flashTestAt {
+            flashTestAt = now + 0.7
+            let f = KcFlashers.Flasher.allCases[flashTestIndex % 4]
+            let colors = [SKColor.red, KcInserts.Hue.railgun, KcInserts.Hue.subway, KcInserts.Hue.mecha]
+            flash(f, color: colors[flashTestIndex % 4], strength: 1)
+            flashTestIndex += 1
+        }
+        #endif
+        flashers.setMood(mood)
+        flashers.update(dt: dt)
+        upper.setBrightness(flashers.brightness)
         let onPlunger = isBallOnPlunger
         if game.ballOnPlunger != onPlunger { game.ballOnPlunger = onPlunger }
         #if DEBUG

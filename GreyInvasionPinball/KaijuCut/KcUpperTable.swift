@@ -44,6 +44,22 @@ final class KcUpperTable {
     var onBanner: (String) -> Void = { _ in }
     var onSound: (MonSound) -> Void = { _ in }
     var onShake: (CGFloat) -> Void = { _ in }
+    /// T13 M3 v4: fire a flasher (the scene lights its dome, its pool and the matching live light).
+    var onFlash: (KcFlashers.Flasher, SKColor, CGFloat) -> Void = { _, _, _ in }
+
+    /// T13 M3 v4: the lighting mood from the grey-box state (placeholder triggers until the rules): blackout while the
+    /// railgun charges, the boss alert while every tower is down (the Kaiju exposed), normal otherwise.
+    var mood: KcFlashers.Mood {
+        if railgunBall != nil { return .blackout }
+        if towers.allSatisfy({ $0.fallen || $0.fallPending }) { return .alert }
+        return .normal
+    }
+
+    /// T13 M3 v4: the ramps draw above the mood layer, so they fade with the mood instead.
+    func setBrightness(_ b: CGFloat) {
+        let a = 0.35 + 0.65 * b
+        if abs(leftRamp.alpha - a) > 0.005 { leftRamp.alpha = a; rightRamp.alpha = a }
+    }
 
     private weak var scene: SKScene?
 
@@ -527,6 +543,7 @@ final class KcUpperTable {
             t.fallPending = true
             onScore(KcUpperPoints.towerFall)
             onBanner("TOWER \(["L", "C", "R"][i]) DOWN")
+            onFlash(.skyline, SKColor(red: 1, green: 0.55, blue: 0.18, alpha: 1), 1)
             onSound(.jackpot)
             onShake(5)
         } else {
@@ -539,6 +556,9 @@ final class KcUpperTable {
     }
 
     private func kaijuHit() {
+        onFlash(.skyline, SKColor(red: 1, green: 0.12, blue: 0.10, alpha: 1), 1)
+        onFlash(.leftRamp, SKColor(red: 1, green: 0.25, blue: 0.2, alpha: 1), 0.8)
+        onFlash(.rightRamp, SKColor(red: 1, green: 0.25, blue: 0.2, alpha: 1), 0.8)
         onScore(KcUpperPoints.kaiju)
         onBanner("KAIJU HIT!")
         onSound(.jackpot)
@@ -662,6 +682,7 @@ final class KcUpperTable {
         shotsMade += 1
         onScore(KcUpperPoints.ramp)
         onSound(.ramp)
+        onFlash(left ? .leftRamp : .rightRamp, left ? KcInserts.Hue.subway : KcInserts.Hue.mecha, 1)
         if left {
             leftRampsMade += 1
             let toRailgun = leftRampsMade % Self.railgunEvery == 0 && railgunBall == nil
@@ -746,6 +767,8 @@ final class KcUpperTable {
     }
 
     private func fireRailgun(_ ball: KcBall) {
+        onFlash(.railgun, KcInserts.Hue.railgun, 1)
+        onFlash(.skyline, KcInserts.Hue.railgun, 0.6)
         railgunBall = nil
         let target = railgunTarget()
         barrel.zRotation = aimAngle(for: target)

@@ -431,3 +431,38 @@ the pivot count as one part.
   lies along the guide's own line where a cradled ball could touch it. Gap check (`kc_checks.py`, the bridge added as
   its own part): **0 wedges**; the inlane past the bridge is 59 pt.
 - Window Seat's note says Table 15 has the same guide and flippers, so it may have the notch too; not touched.
+
+### M3 v1–v3 played (2026-12-25)
+Aaron: "Kaiju is good. 117 at low and 17ms. Shots are good." Committed as f2f5574 (not pushed). Phone baseline for
+what follows: low 117 fps, worst 17 ms.
+
+### M3 v4 (2026-12-25) — flashers that light the table, and lighting moods (tag "T13 M3 v4")
+- **Flasher domes** (`tools/kc_render_flashers.py`, Blender, Cycles, the table's own light): a frosted plastic dome,
+  22 pt across, on a chrome ring, in the table's lean, unlit and lit (`kc_flasher_off / _on`); the game tints it. The
+  **light pool** (`kc_flasher_pool`): a matte white floor lit only by a hot sphere light 70 pt up, rendered linear and
+  turned into a soft alpha by `tools/kc_flasher_pool.py` (1 at the centre, 0.58 at a quarter of the reach, 0.24 at
+  half, eased to 0 at the edge). It is drawn additively and tinted, at each flasher's reach. No SKEffectNode.
+- **Four flashers** (`KcFlashers.swift`): over the skyline on the Kaiju chamber's roof (reach 230 pt), on the railgun
+  (170), and at the top of each ramp (180; those domes stand above the tubes). Fired from the grey-box hooks: a tower
+  falls (skyline, orange), a Kaiju hit (skyline red, plus both ramps), the railgun fires (railgun and skyline,
+  magenta), a ramp is made (that ramp, in its insert's colour). A flash lights at once and fades over 0.38 s, on a
+  square curve, so it reads as a strobe.
+- **Live light:** each flasher also has a KcLightRig light at its dome (7 lights in the rig now: slings, launch and the
+  4 flashers), coloured per flash, so the normal-mapped flippers and plunger and the chrome ball's rim catch the flash
+  from its side.
+- **Moods:** one multiply layer over the playfield at z 4, under the ball (10) and its shadow (5). The inserts moved
+  above it (z 4.10–4.12), with the pools (4.3) and domes (4.4), so a mood tints and dims the table while every lamp
+  still glows. The ramps draw above it, so they fade with the mood (alpha 0.35–1). Normal hides the layer, so it costs
+  nothing. **Alert** is a red that breathes at 1.2 Hz, held while every tower is down (the Kaiju exposed).
+  **Blackout** is (0.20, 0.22, 0.30): only the lamps and the ball, held while the railgun charges, so its shot fires
+  out of the dark. Moods ease in over ~0.3 s and out over ~0.6 s. These triggers are placeholders until the rules.
+- DEBUG: `-kcMood alert|blackout` holds a mood; `-kcFlashTest` fires each flasher in turn every 0.7 s.
+- **Simulator:** 60 fps, low 58, worst 17 ms, the same in normal and in alert with the flash test running (a one-off
+  low of 42 came only in the first seconds after launch). A 2-minute random stuck run had 0 stuck, with towers falling,
+  the railgun and both ramps firing their flashers. Pictures: build/kc_m3v4/sheet.png, sheet2.png.
+- **To check (⌘R "T13 M3 v4"):**
+  - The flashes on a tower fall, a Kaiju hit, the railgun and each ramp: the pool on the playfield, and the flippers
+    and ball rim catching the colour.
+  - The red alert once all three towers are down, and the blackout while the railgun charges.
+  - fps · low against the 117 baseline.
+  - If a flash is too strong or too weak, or a mood too dark, each is one number in KcFlashers.

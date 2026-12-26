@@ -100,9 +100,10 @@ final class KcInserts {
             scene.addChild(s)
             return s
         }
-        let off = sprite(t.off, pxPerPt: 6, z: -19.36)
-        let on = sprite(t.on, pxPerPt: 6, z: -19.35)
-        let halo = sprite(t.halo, pxPerPt: 3, z: -19.34)
+        // T13 M3 v4: above the mood layer (KcFlashers), so a mood dims the table but not its lamps
+        let off = sprite(t.off, pxPerPt: 6, z: KcFlashers.insertZ)
+        let on = sprite(t.on, pxPerPt: 6, z: KcFlashers.insertZ + 0.01)
+        let halo = sprite(t.halo, pxPerPt: 3, z: KcFlashers.insertZ + 0.02)
         halo.blendMode = .add
         on.alpha = 0
         halo.alpha = 0

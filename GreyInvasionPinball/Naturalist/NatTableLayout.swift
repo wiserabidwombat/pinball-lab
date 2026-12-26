@@ -100,6 +100,9 @@ enum NatTableLayout {
     static let bannerSeconds: TimeInterval = 1.8
     /// A ball that hasn't moved for this long (and isn't held on a flipper) gets a push.
     static let stuckSeconds: TimeInterval = 5
+    /// Two balls wedged in an inlane are freed after this long.
+    static let inlaneJamSeconds: TimeInterval = 0.35
+    static let inlaneJamHop = CGVector(dx: 0, dy: 260)
     /// The left inlane's guide as InlaneGovernor wants it: [top, bend, end at the pivot]. The right side mirrors.
     static let governorGuide: [CGPoint] = [NatStationLayout.laneGuidePostLeft, NatStationLayout.guideBendLeft,
                                            NatStationLayout.laneGuideLeft.last!]

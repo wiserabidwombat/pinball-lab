@@ -104,6 +104,8 @@ final class NatTableScene: SKScene, RendererHostedScene {
 
     // Balls that stop moving
     private var restingAt: [ObjectIdentifier: (at: CGPoint, since: TimeInterval)] = [:]
+    /// Since when two balls have sat jammed against each other in an inlane.
+    private var inlaneJamSince: TimeInterval?
     /// Where balls got stuck (the robot's report).
     private(set) var stuckLog: [CGPoint] = []
 
@@ -145,7 +147,7 @@ final class NatTableScene: SKScene, RendererHostedScene {
         }
     }
 
-    static let buildTagText = "T11 M2 v4"
+    static let buildTagText = "T11 M2 v5"
 
     init(game: NatGame, settings: GameSettings, silent: Bool = false) {
         self.game = game
@@ -980,6 +982,7 @@ final class NatTableScene: SKScene, RendererHostedScene {
         stepCreatures(step)
         stepBanners()
         serveBalls()
+        freeInlaneJam()
         freeStuckBalls()
 
         for ball in balls where ball.isOnFloor && ball.position.y < F.drainLineY && ball.position.x < F.laneWallX { lose(ball) }
@@ -1035,6 +1038,21 @@ final class NatTableScene: SKScene, RendererHostedScene {
                 body.velocity = CGVector(dx: body.velocity.dx * 0.35, dy: body.velocity.dy * 0.35)
             }
         }
+    }
+
+    /// In multiball two balls can come down an inlane side by side and wedge each other between the guide and the sling (one
+    /// ball fits, two abreast don't). The upper one hops, and the lower one rolls on. Balls queued behind a held one lie further down.
+    private func freeInlaneJam() {
+        let still = balls.filter { b in
+            let p = b.position, v = b.physicsBody?.velocity ?? .zero
+            return b.isFree && b.isOnFloor && p.y > 255 && p.y < 500 && abs(p.x - F.centerX) > 160 && abs(p.x - F.centerX) < 230 && hypot(v.dx, v.dy) < 25
+        }
+        let jammed = still.first { a in still.contains { $0 !== a && $0.position.y <= a.position.y && hypot($0.position.x - a.position.x, $0.position.y - a.position.y) < NatTableLayout.ballRadius * 2 + 3 } }
+        guard let upper = jammed else { inlaneJamSince = nil; return }
+        guard let since = inlaneJamSince else { inlaneJamSince = gameTime; return }
+        guard gameTime - since > NatTableLayout.inlaneJamSeconds else { return }
+        inlaneJamSince = nil
+        upper.physicsBody?.velocity = NatTableLayout.inlaneJamHop
     }
 
     /// No ball stays put for long unless a flipper is holding it: a push, a harder one, then back to the plunger.

@@ -794,6 +794,9 @@ TABLE_MILESTONES = {
     "Grand Tour":      (["liftoff", "stopStarted"], ["mercuryVisited", "venusVisited", "marsVisited", "extraBall"], ["moonVisited", "jackpot"], ["sunVisited"]),
     "CHOMP!":          (["cameoLit", "cameoStarted", "meltdownStarted"], ["beachClosed", "kmbStarted", "extraBall"], ["taxiStarted", "searchStarted"], ["wizardStarted", "wizardComplete"]),
     "Neon":            (["breach", "uplink"], ["floorUp", "cellRight", "cellLeft"], ["core"], ["coreBreach"]),
+    # 2026-12-26: both Kaiju tables. The final wizard is finishing Omega Protocol (starting it is the objective omegaProtocol).
+    "Kaiju":           (["evacuationMB", "mechaMB"], ["kaiju1"], ["kaiju2"], ["citySaved"]),
+    "KaijuCut":        (["fight1", "evacuationMB"], ["kaiju1"], ["kaiju2"], ["citySaved"]),
     "Quest & Flipper": (["barkBroken", "wisp"], ["treantFelled", "ghost"], ["exitLit", "witchRises"], ["escaped", "witchBanished"]),
 }
 # 2026-12-09: the Play Lab report names the table "Chomp" (its playLabTableName), so the "CHOMP!" row never matched.

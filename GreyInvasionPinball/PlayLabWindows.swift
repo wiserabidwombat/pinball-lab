@@ -29,6 +29,10 @@ nonisolated enum PlayLabWindows {
             "left": [("hangar", 0.295), ("rightRamp", 0.444), ("abduction", 0.489), ("fighter", 0.528)],
             "right": [("hangar", 0.295), ("leftRamp", 0.446), ("orbit", 0.492)],
         ],
+        "KaijuCut": [
+            "left": [("towerR", 0.583), ("portal", 0.671), ("towerC", 0.671), ("jawR", 0.758), ("jawL", 0.800), ("towerL", 0.804), ("mechaRamp", 0.858), ("mecha1", 0.883), ("mecha0", 0.912), ("airstrikeOrbit", 0.929), ("grid2", 0.942), ("grid1", 0.950), ("grid0", 0.958)],
+            "right": [("grid2", 0.542), ("portal", 0.671), ("towerC", 0.671), ("jawL", 0.758), ("towerL", 0.787), ("jawR", 0.800), ("towerR", 0.804), ("subwayRamp", 0.858), ("evacScoop", 0.900), ("harborOrbit", 0.929)],
+        ],
         "Monsoon": [
             "left": [("arroyo", 0.311), ("mesaRamp", 0.449), ("standup", 0.528)],
             "right": [("orbit", 0.492), ("captiveTop", 0.517)],
@@ -100,6 +104,10 @@ nonisolated enum PlayLabWindows {
             "left": [("rightRamp", 30, 46.9), ("fighter", 63.6, 72.5)],
             "right": [("leftRamp", 30, 50.8), ("orbit", 55, 63.5)],
         ],
+        "KaijuCut": [
+            "left": [("mecha1", 47.3, 50.3), ("mecha0", 51.8, 55.5), ("airstrikeOrbit", 56.3, 57.8), ("mechaRamp", 63.8, 68.3)],
+            "right": [("evacScoop", 48.8, 50.3), ("harborOrbit", 56.3, 57.8), ("subwayRamp", 63.8, 68.3)],
+        ],
         "Monsoon": [
             "left": [("mesaRamp", 32.4, 46.9), ("standup", 63.6, 72.5)],
             "right": [("orbit", 55, 59.2)],
@@ -148,6 +156,7 @@ nonisolated enum PlayLabWindows {
         "Chomp": ["skillShot": 0.08],
         "Cthulhu Rising": ["1": 0.65, "2": 0.63],
         "Grey Invasion": ["1": 0.65, "2": 0.63],
+        "KaijuCut": ["0": 0.565, "1": 0.5],
         "Monsoon": ["1": 0.65, "2": 0.63],
     ]
 
@@ -170,6 +179,10 @@ nonisolated enum PlayLabWindows {
             "cradle": ("6654f1f407", "2c70b87+", "2026-12-25"),
             "inlane": ("6654f1f407", "2c70b87+", "2026-12-25"),
             "feeds": ("6654f1f407", "2c70b87+", "2026-12-25"),
+        ],
+        "KaijuCut": [
+            "cradle": ("4cdc7f89db", "734bbc9+", "2026-12-26"),
+            "inlane": ("4cdc7f89db", "734bbc9+", "2026-12-26"),
         ],
         "Monsoon": [
             "cradle": ("1d28bbd7e5", "14ce190+", "2026-12-24"),

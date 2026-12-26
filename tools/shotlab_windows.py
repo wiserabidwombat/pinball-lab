@@ -33,6 +33,8 @@ TABLE_ALIASES = {
     "cthulhurising": "Cthulhu Rising",
     "grandtour": "Grand Tour",
     "greyinvasion": "Grey Invasion",
+    "kaiju": "Kaiju",
+    "kaijucut": "KaijuCut",
     "lamplight": "The Lamplight",
     "thelamplight": "The Lamplight",
     "monsoon": "Monsoon",

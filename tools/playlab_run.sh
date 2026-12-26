@@ -140,7 +140,7 @@ echo "▶ Stops if nothing is written for $IDLE_MIN min (hard cap $(( BUDGET / 6
 # --console attaches to the app's stdout and returns when it exits; watched from here so it can be cut short.
 OUT="$DERIVED/launch-$TABLE-$DEV_KEY.out"
 : > "$OUT"; rm -f "$OUT.report"
-launch() { xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" "$@" | grep --line-buffered -E "LAB:|PLAY LAB" | tee -a "$OUT" || true; }
+launch() { xcrun simctl launch --console "$UDID" "$BUNDLE" "${ARGS[@]}" "$@" | grep --line-buffered -E "LAB:|PLAY LAB|KC trapped|KC inlane" | tee -a "$OUT" || true; }
 # 2026-12-25: twice a launch came up paused and never began its game, and the run ended there 25 min later.
 # 2026-12-26: judged by processor time, not by what is printed (the app may hold its lines back until it quits, so a long
 # game looked hung). A headless game uses about a whole core; the paused one used 5% of one. An app that used less than 15%

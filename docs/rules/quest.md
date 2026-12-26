@@ -3,14 +3,14 @@ table: Quest & Flipper
 slug: quest
 prefix: QF
 scene: GreyInvasionPinball/QuestFlipper/QfTableScene.swift
-balls: HP-based (30 HP, 5 HP per drain)
+balls: HP-based (30 HP, 4 HP per drain)
 ---
 
 # Quest & Flipper — Rulesheet
 
 ## Overview
 
-An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight starts with 30 HP, 1.0 ball strength, 5 HP lost per drain; 0 HP ends the run). Impact speed × ball strength deals damage (`impactSpeed / 100 × strength`). Break the Treant's bark and fell the Treant to open the **Forest Gate** exit on the Old Road ramp—then either escape with your HP and gold, or stay to fight the optional **Lantern Witch** boss for 50 gold.
+An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight starts with 30 HP, 1.0 ball strength, 4 HP lost per drain, T9 M8 v3; 0 HP ends the run). Impact speed × ball strength deals damage (`impactSpeed / 100 × strength`). Break the Treant's bark and fell the Treant, then hit the Lantern Witch once (T9 M8 v3) to open the **Forest Gate** exit on the Old Road ramp—then either escape with your HP and gold, or stay to fight the optional **Lantern Witch** boss for 50 gold.
 
 ## Canonical Shots & Switches
 
@@ -31,7 +31,7 @@ An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight 
 
 ## Core Progression & Modes
 
-- **[QF-PRG-01]** *Treant Fight Opens Forest Gate* — Dropping all 3 `bark0`–`bark2` targets (`BARK BROKEN`) exposes `trunk`; dealing 60 HP damage fells the Treant (`TREANT FELLED`, +25,000, +25 gold) and opens the Forest Gate (`THE FOREST GATE OPENS`). `covers: treant`
+- **[QF-PRG-01]** *Treant Fight Opens Forest Gate* — Dropping all 3 `bark0`–`bark2` targets (`BARK BROKEN`) exposes `trunk`; dealing 60 HP damage fells the Treant (`TREANT FELLED`, +25,000, +25 gold); the Lantern Witch then rises holding the gate (`HIT HER TO OPEN THE GATE`), and her first hit or her banishing opens the Forest Gate (`THE FOREST GATE OPENS`, T9 M8 v3). `covers: treant`
 - **[QF-PRG-02]** *Escaping Through the Forest Gate* — When `exitLit` is true, making `oldRoad` diverts the ball into the Forest Gate (`THE FOREST GATE`) and ends the visit cleanly (`YOU LEAVE THE FOREST`) preserving remaining HP and gold. `covers: escape`
 - **[QF-MOD-01]** *Wisps in the Glade* — Hitting any of the 3 drifting Wisps bursts it (+500, +5 gold) and lowers the upper diverter once all 3 are down. `covers: wisps`
 - **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: plungeGhostRoots`
@@ -45,11 +45,14 @@ An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight 
 ## Wizard Mode
 
 - **[QF-WIZ-01]** *Lantern Witch Boss Start & Damage* — After felling the Treant, the optional Lantern Witch (60 HP) rises (`THE LANTERN WITCH RISES`), hiding in one of 3 lanterns (`well`, `trunk`, `eastLantern`); hitting her active lantern deals damage (`WITCH −…`) and makes her flit. `covers: witch`
-- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +50,000, +50 gold) and regrows a new Treant. `covers: witchBanish`
+- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +50,000, +50 gold) and regrows a new Treant. T9 M7: the table then pauses on a pick of 1 of 3 run perks (`QfPerks`: Vigour +10 max HP, Might +25% strength, Thick Hide armour +1, Fortune +50% monster gold, Second Wind full heal); robots and the Rules Lab skip the pick. `covers: witchBanish`
 
 ## Saves, Extras & Specials
 
-- **[QF-SAV-01]** *HP Drain & Game Over* — Draining costs `max(1, drainDamage - armour)` HP (5 HP for default Knight) and serves a new ball until HP reaches 0 (`THE FOREST TAKES YOU`). `covers: drainAndTilt`
+- **[QF-SAV-01]** *HP Drain & Game Over* — Draining costs `max(1, drainDamage - armour)` HP (4 HP for default Knight, T9 M8 v3) and serves a new ball until HP reaches 0 (`THE FOREST TAKES YOU`). `covers: drainAndTilt`
+
+- **[QF-SAV-02]** *Ball Save & the Knight's Shield* (T9 M8) — For 10 s after each launch (T9 M8 v4; was 6) (+5 s with the Long Save perk) a drain is free (`BALL SAVED`); the Knight's first drain of each visit costs no HP (`THE KNIGHT'S SHIELD HOLDS`). `covers: drainAndTilt`
+- **[QF-RUN-01]** *Elite Visit* (T9 M8) — A visit from the map's Haunted Grove: monster HP ×1.5, monster gold ×2, the status line starts `ELITE ·`. (Run map only; not covered by the Rules Lab.)
 
 ## Bonus, Multipliers & Tilt
 

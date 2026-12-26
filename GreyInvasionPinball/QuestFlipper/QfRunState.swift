@@ -21,7 +21,7 @@ struct QfRunState: Codable {      // T9 M5 v1: Codable (the run map saves it)
     var lightBall = false
 
     /// The Knight (the starting class): the most HP, a hard-hitting ball. Placeholder numbers: 3 drains, like 3 balls.
-    nonisolated static let knight = QfRunState(className: "Knight", maxHP: 30, hp: 30, ballStrength: 1.0, armour: 0, drainDamage: 5)   // T9 M3 v6: 5 (was 10): six balls a visit
+    nonisolated static let knight = QfRunState(className: "Knight", maxHP: 30, hp: 30, ballStrength: 1.0, armour: 0, drainDamage: 4)   // T9 M8 v3: 4 (was 5; beginners died in the forest 4 of 5 games)
 
     var damagePerDrain: Int { max(1, drainDamage - armour) }
 }

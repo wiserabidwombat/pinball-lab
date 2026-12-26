@@ -37,6 +37,11 @@ final class QfGameState {
     var status: String?
     var highScore = UserDefaults.standard.integer(forKey: qfHighScoreKey)
     var isNewHighScore = false
+    /// T9 M7 v1: the Witch's three perks on offer (QfPerks ids); the table is paused until one is picked.
+    var perkChoices: [String]?
+    /// T9 M8: this visit's bosses, for the run map (elite clears, the run score).
+    var treantsFelled = 0
+    var witchesBanished = 0
 
     var hp: Int { run.hp }
     var maxHP: Int { run.maxHP }
@@ -83,6 +88,9 @@ final class QfGameState {
         bonusText = nil
         status = nil
         isNewHighScore = false
+        perkChoices = nil
+        treantsFelled = 0
+        witchesBanished = 0
     }
 
     private func recordHighScore() {

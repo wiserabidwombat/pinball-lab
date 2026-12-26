@@ -93,7 +93,13 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private let game: QfGameState
     private let settings: GameSettings
     private let cameraRig = QfCameraRig()
-    private let sound = MonSoundPlayer()
+    /// T9 M8 v2: the forest's own sounds on the shared kit player: the machine's from the kit (KitSounds/), the forest's
+    /// synthesized (QfSounds/qf_sfx_*.wav and the night-forest bed qf_loop_forest.wav, tools/qf_make_sfx.py).
+    private lazy var kit = KitSoundPlayer()
+    private static let themeClips = ["qf_sfx_banish", "qf_sfx_drain", "qf_sfx_fell", "qf_sfx_ghost", "qf_sfx_gold",
+                                     "qf_sfx_hit", "qf_sfx_launch", "qf_sfx_orbit", "qf_sfx_perk", "qf_sfx_ramp",
+                                     "qf_sfx_save", "qf_sfx_scoop", "qf_sfx_witch"]
+    private static let bedLoop = "qf_loop_forest"
     /// The touch surface when the SKRenderer host draws the scene (devices); `view` is nil then.
     weak var hostView: UIView?
     private var buildTag: SKLabelNode?
@@ -153,6 +159,13 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private var digSpins: CGFloat = 0
     /// T9 M6 v1: the search spots that already gave their find this visit (QfLoot).
     private var searched: Set<QfSearchSpot> = []
+    /// T9 M8: the ball save runs until this game time (set at each launch); the Knight's shield is spent for this visit.
+    private var ballSaveUntil: TimeInterval = 0
+    /// T9 M8: an elite visit (the map's Haunted Grove): monsters have half as much HP again and drop double gold.
+    private var elite = false
+    private var goldScale: Int { elite ? 2 : 1 }
+    private func mhp(_ base: Int) -> Int { elite ? Int((CGFloat(base) * 1.5).rounded()) : base }
+    private var shieldUsed = false
     private var lastSpinAt: TimeInterval = 0
     private var hpLostLast = 0
     private var ramps: [QfRamp] = []
@@ -160,6 +173,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
     /// Monsters defeated this visit, and whether the exit (the Forest Gate on the Old Road) is lit.
     private var defeats = 0
     private var exitLit = false
+    /// T9 M8 v3 (Aaron, 12-25): the Treant is felled but the gate waits until the Lantern Witch has taken one hit
+    /// (robots left by the Old Road in 19 of 20 games, so her perks rarely came up).
+    private var gateWaitsForWitch = false
     private var forestGate: SKShapeNode!
     private var wisps: [Wisp] = []
     // T9 M1 v7: the Lantern Witch. She hides in one of three lanterns: 0 the Old Well, 1 the stump, 2 the East lantern.
@@ -242,7 +258,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             }
             if isAttractMode { stopPlayLab(saving: true) }      // and the Play Lab (saving the games so far)
             #endif
-            if isAttractMode { releaseAllControls() }
+            if isAttractMode { releaseAllControls(); kit.stopLoops() }   // T9 M8 v2: the bed stops at the Menu
             refreshCamera()
         }
     }
@@ -250,6 +266,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     var isGamePaused = false {
         didSet {
             if isGamePaused { releaseNonTouchControls() }
+            kit.holdLoops(isGamePaused)                         // T9 M8 v2: the bed pauses where it is
             isPaused = isGamePaused
             lastRealTime = nil
         }
@@ -272,7 +289,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M6 v1"
+    static let buildTagText = "T9 M8 v4"
     /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
     var poseTopDown = false
 
@@ -783,7 +800,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     /// The Treant's face over its trunk: calm, hurt (once damaged), felled (from its fall until the next one's bark rises).
     private func updateTreantFace() {
         let felled = witch.active || witchStartAt != nil || treantRegrowing
-        let name = felled ? "qf_treant_felled" : (treantHP < QfMonsterHP.treant ? "qf_treant_hurt" : "qf_treant_face")
+        let name = felled ? "qf_treant_felled" : (treantHP < mhp(QfMonsterHP.treant) ? "qf_treant_hurt" : "qf_treant_face")
         guard name != treantFaceName else { return }
         treantFaceName = name
         let tex = SKTexture(imageNamed: name)
@@ -899,6 +916,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
     private func startWitch() {
         witch = Witch()
+        witch.hp = mhp(QfMonsterHP.witch)                       // T9 M8: tougher on an elite visit
         witch.active = true
         witch.lantern = Int.random(in: 0..<3)
         witch.moveAt = gameTime + QfTableLayout.witchMoveEvery
@@ -915,7 +933,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         graveWanted = true
         graveDownUntil = gameTime + hold                         // review: after her banner, not over it
         barkDownAt = nil                                         // (the bark stays down through her fight)
-        showBanner(exitLit ? "THE LANTERN WITCH RISES · \(QfGold.witch) GOLD · OR TAKE THE GATE" : "THE LANTERN WITCH RISES")
+        showBanner(exitLit ? "THE LANTERN WITCH RISES · \(QfGold.witch * goldScale) GOLD · OR TAKE THE GATE"
+                   : gateWaitsForWitch ? "THE LANTERN WITCH RISES · HIT HER TO OPEN THE GATE" : "THE LANTERN WITCH RISES")
         bannerClearAt = gameTime + hold
         cameraRig.shake(strength: 3, duration: 0.3)
         updateStatus()
@@ -997,6 +1016,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             witch.banishPending = true                         // banished in update()
         } else {
             showBanner("WITCH −\(damage) · \(witch.hp) HP LEFT")
+            openGateAfterWitch()
             if !game.run.loot.contains(QfLoot.mothCharm) {         // T9 M6 v1: the Moth Charm holds her in place
                 witch.moveAt = gameTime + QfTableLayout.witchFleeAfterHit
                 witch.fleeing = true
@@ -1028,13 +1048,16 @@ final class QfTableScene: SKScene, RendererHostedScene {
         if witch.banishPending {
             witchDissolve()
             endWitch()
-            showBanner("LANTERN WITCH BANISHED · +\(QfGold.witch) GOLD")
+            showBanner("LANTERN WITCH BANISHED · +\(QfGold.witch * goldScale) GOLD")
             game.add(QfPoints.treantFelled * 2)
-            game.run.gold += QfGold.witch
+            game.run.earn(QfGold.witch * goldScale)                 // T9 M7 v1: Fortune
             cameraRig.shake(strength: 7, duration: 0.6)
+            openGateAfterWitch()
             monsterDefeated()
             barkDownAt = now - QfTableLayout.barkRegrow + 1.5          // a new Treant: its bark rises in 1.5 s
             treantRegrowing = true
+            game.witchesBanished += 1                                  // T9 M8: the run map counts it
+            offerPerks()                                               // T9 M7 v1: pick 1 of 3
             return
         }
         if now >= witch.moveAt {
@@ -1242,6 +1265,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 + pow(power, QfTableLayout.plungePowerExponent) * (QfTableLayout.maxLaunchSpeed - QfTableLayout.minLaunchSpeed)
             body.velocity = CGVector(dx: 0, dy: speed)
             sfx(.launch)
+            // T9 M8: every launch starts the ball save (longer with the Long Save perk)
+            ballSaveUntil = gameTime + QfTableLayout.ballSave
+                + (game.run.loot.contains(QfPerks.longSave) ? QfTableLayout.longSaveBonus : 0)
         }
         plunger.run(.move(to: QfTableLayout.plungerRestPosition, duration: 0.04))
         plungerPull = 0
@@ -1291,7 +1317,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
     }
 
     /// T9 M5 v1: a visit from the run map starts with the run's HP, gold and gear; otherwise a fresh Knight.
-    func newGame(run: QfRunState = .knight) {
+    func newGame(run: QfRunState = .knight, elite: Bool = false) {
+        self.elite = elite                                     // T9 M8: before the monsters' HP is set
         #if DEBUG
         if shotLab != nil { physicsWorld.speed = 1 }
         shotLab = nil                                          // a new game stops the Shot Lab
@@ -1304,11 +1331,14 @@ final class QfTableScene: SKScene, RendererHostedScene {
         nextBallAt = nil
         bannerClearAt = nil
         targetLastHit = [:]
-        treantHP = QfMonsterHP.treant
+        treantHP = mhp(QfMonsterHP.treant)
         digSpins = 0
         searched = []
+        ballSaveUntil = 0
+        shieldUsed = false
         defeats = 0
         removeAction(forKey: "gateBanner")
+        gateWaitsForWitch = false
         setExitLit(false)
         resetMonsters()
         resetDrifterAndRoots()
@@ -1333,6 +1363,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private func showBanner(_ text: String) {
         game.banner = text
         bannerClearAt = gameTime + QfTableLayout.bannerSeconds
+        bannerSound(text)
         #if DEBUG
         rulesLog(text)
         labObjective(forBanner: text)
@@ -1342,19 +1373,68 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private func updateStatus() {
         if witch.active {
             game.status = "LANTERN WITCH · \(witch.hp) HP · IN THE \(Self.lanternNames[witch.lantern])"
-                + (exitLit ? " · EXIT LIT" : "")
+                + (exitLit ? " · EXIT LIT" : gateWaitsForWitch ? " · HIT HER TO OPEN THE GATE" : "")
+        } else if gateWaitsForWitch {
+            game.status = "THE WITCH HOLDS THE GATE · SHE RISES"
         } else if exitLit {
             game.status = "EXIT LIT · THE OLD ROAD LEAVES THE FOREST"
         } else {
             game.status = "TREANT \(treantHP) HP · FELL IT TO OPEN THE FOREST GATE"
         }
+        if elite, let st = game.status { game.status = "ELITE · " + st }   // T9 M8: the Haunted Grove
     }
 
     private func sfx(_ s: MonSound) {
         #if DEBUG
         if playLab != nil { return }                           // the robot plays silently
         #endif
-        sound.play(s, volume: Float(settings.soundVolume))
+        let v = Float(settings.soundVolume)
+        switch s {                                             // T9 M8 v2: the kit for the machine, the forest's own on top
+        case .flipper: kit.play(.flipper, volume: v * 0.32)
+        case .sling: kit.play(.sling, volume: v * 0.6)
+        case .standup: kit.play(.standup, volume: v * 0.6)
+        case .spinner: kit.play(.spinner, volume: v * 0.5)
+        case .scoopOut: kit.play(.kickout, volume: v * 0.7)
+        case .scoopIn: kit.play(.holeIn, volume: v * 0.6); clip("qf_sfx_scoop", 0.5)
+        case .launch: kit.play(.plungerRelease, volume: v * 0.7); clip("qf_sfx_launch", 0.55)
+        case .ramp: clip("qf_sfx_ramp", 0.6)
+        case .orbit: clip("qf_sfx_orbit", 0.5)
+        case .drain: clip("qf_sfx_drain", 0.8)
+        default: break
+        }
+    }
+
+    /// T9 M8 v2: one of the forest's own sounds (QfSounds/), at the settings volume × gain.
+    private func clip(_ name: String, _ gain: Float) {
+        #if DEBUG
+        if playLab != nil { return }
+        #endif
+        kit.preload(Self.themeClips)                           // no-op once loaded
+        kit.play(clip: name, volume: Float(settings.soundVolume) * gain)
+    }
+
+    /// T9 M8 v2: the events speak through their banners, so each banner picks its sound here.
+    private func bannerSound(_ text: String) {
+        if text.hasPrefix("BALL SAVED") || text.hasPrefix("THE KNIGHT'S SHIELD") { clip("qf_sfx_save", 0.7) }
+        else if text.hasPrefix("TREANT FELLED") || text.hasPrefix("THE FOREST GATE OPENS") { clip("qf_sfx_fell", 0.9) }
+        else if text.hasPrefix("THE LANTERN WITCH RISES") { clip("qf_sfx_witch", 0.7) }
+        else if text.contains("BANISHED") { clip("qf_sfx_banish", 0.8) }
+        else if text.contains("YOURS FOR THIS RUN") { clip("qf_sfx_perk", 0.7) }
+        else if text.contains(" −") || text.contains(" · HIT ") || text.hasPrefix("BARK BROKEN")
+                    || text.hasPrefix("ROOTS KNOCKED BACK") { clip("qf_sfx_hit", 0.7) }
+        else if text.hasPrefix("THE GRAVESTONE RISES") || text.hasPrefix("THE WITCH FLITS") || text.hasPrefix("ROOTS RISE")
+                    || text.hasPrefix("THE ROOTS GRAB YOU") { clip("qf_sfx_ghost", 0.6) }
+        else if text.hasPrefix("WISP ·") || text.contains(" · FOUND ") { clip("qf_sfx_gold", 0.6) }
+    }
+
+    /// T9 M8 v2: the night-forest bed, quiet under the play; off for the labs and once the game is over.
+    private func updateBed(_ dt: Float) {
+        #if DEBUG
+        if playLab != nil || rulesLab != nil { kit.stopLoops(); return }
+        #endif
+        kit.preloadLoops([Self.bedLoop])                       // no-op once loaded
+        kit.setLoop(Self.bedLoop, target: game.isGameOver ? 0 : Float(settings.soundVolume) * 0.3)
+        kit.stepLoops(dt: dt)
     }
 
     // MARK: - Input
@@ -1528,6 +1608,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
         let dt = CGFloat(step)
         lastStep = dt
+        updateBed(Float(step))
         #if DEBUG
         if shotLab != nil {                                    // Shot Lab: the robot's frame instead of a game frame
             updateShotLab(dt)
@@ -1582,9 +1663,23 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 #if DEBUG
                 labDrains += 1
                 #endif
-                let lost = game.ballDrained()
-                showBanner(game.isGameOver ? "THE FOREST TAKES YOU" : "−\(lost) HP · \(game.hp) LEFT")
-                if !game.isGameOver { nextBallAt = now + 0.8 }
+                if now < ballSaveUntil {                       // T9 M8: the ball save
+                    ballSaveUntil = 0
+                    game.ballOnPlunger = false
+                    showBanner("BALL SAVED")
+                    nextBallAt = now + 0.8
+                } else if !shieldUsed, game.run.className == "Knight" {   // T9 M8: the Knight's shield, once a visit
+                    shieldUsed = true
+                    game.ballOnPlunger = false
+                    game.multiplier = 1                        // a real drain, just free
+                    showBanner("THE KNIGHT'S SHIELD HOLDS · NO HP LOST")
+                    nextBallAt = now + 0.8
+                } else {
+                    let lost = game.ballDrained()
+                    showBanner(game.isGameOver ? "THE FOREST TAKES YOU" : "−\(lost) HP · \(game.hp) LEFT")
+                    if !game.isGameOver { nextBallAt = now + 0.8 }
+                }
+                updateStatus()
             }
         }
 
@@ -1681,6 +1776,25 @@ final class QfTableScene: SKScene, RendererHostedScene {
         }
     }
 
+    /// T9 M7 v1: the Witch's reward. The table pauses while QfTableView shows three perks (robots and labs skip it).
+    private func offerPerks() {
+        #if DEBUG
+        if game.isRobot || rulesLab != nil { return }
+        #endif
+        game.perkChoices = QfPerks.offer(for: game.run)
+        if game.perkChoices?.isEmpty == true { game.perkChoices = nil; return }
+        isGamePaused = true
+    }
+
+    /// The perk picked on QfTableView's card: it changes the run now, and play goes on.
+    func choosePerk(_ id: String) {
+        guard game.perkChoices != nil else { return }
+        QfPerks.apply(id, to: &game.run)
+        game.perkChoices = nil
+        if let p = QfPerks.perk(id) { showBanner("\(p.name.uppercased()) · YOURS FOR THIS RUN") }
+        isGamePaused = false
+    }
+
     /// T9 M6 v1: a search spot's find, once per visit; after that it's just searched.
     private func search(_ spot: QfSearchSpot, _ name: String) {
         guard !searched.contains(spot) else {
@@ -1751,7 +1865,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         setGhostSolid(false)
         ghost.phase = .gone
         ghost.phaseEnds = gameTime + 2
-        ghost.hp = QfMonsterHP.ghost
+        ghost.hp = mhp(QfMonsterHP.ghost)
         ghost.banished = false
     }
 
@@ -1785,9 +1899,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 node.removeAllActions()
                 node.run(.fadeOut(withDuration: 0.15))
                 game.add(QfPoints.target)
-                game.run.gold += QfGold.wisp
+                game.run.earn(QfGold.wisp * goldScale)                 // T9 M7 v1: Fortune
                 sfx(.standup)
-                showBanner("WISP · +\(QfGold.wisp) GOLD")
+                showBanner("WISP · +\(QfGold.wisp * goldScale) GOLD")
                 monsterDefeated()
                 continue
             }
@@ -1826,8 +1940,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
             node.removeAllActions()
             flash(ghostSprite)
             node.run(.sequence([.wait(forDuration: 0.1), Self.stepFade(node, to: 0, duration: 0.3, steps: 3)]))
-            game.run.gold += QfGold.ghost
-            showBanner("GHOST BANISHED · +\(QfGold.ghost) GOLD")
+            game.run.earn(QfGold.ghost * goldScale)                 // T9 M7 v1: Fortune
+            showBanner("GHOST BANISHED · +\(QfGold.ghost * goldScale) GOLD")
             monsterDefeated()
             ghost.phase = .gone
             ghost.phaseEnds = now + QfTableLayout.ghostRespawn
@@ -1842,7 +1956,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             // never appear on top of a ball: wait until the haunt is clear
             if ballNear(p, clear: QfForestLayout.ghostRadius + QfTableLayout.ballRadius + 6) { return }
             ghost.haunt = next
-            ghost.hp = QfMonsterHP.ghost
+            ghost.hp = mhp(QfMonsterHP.ghost)
             ghost.banished = false
             node.position = p
             node.removeAllActions()
@@ -1879,7 +1993,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         drifter.removeAllActions()
         drifter.alpha = 0
         drifterStart = gameTime + QfTableLayout.drifterPause / 2
-        drifterHP = QfMonsterHP.drifter
+        drifterHP = mhp(QfMonsterHP.drifter)
         if let b = rootsHeld { b.setLayer(.floor) }
         rootsHeld = nil
         rootsIgnored = nil
@@ -1903,7 +2017,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         if !drifterActive {
             guard now >= drifterStart else { return }
             drifterActive = true
-            drifterHP = QfMonsterHP.drifter
+            drifterHP = mhp(QfMonsterHP.drifter)
             drifter.position = drifterPosition(0)
             drifter.removeAllActions()
         }
@@ -1935,8 +2049,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 drifterActive = false
                 drifterLeftToRight.toggle()
                 drifterStart = now + QfTableLayout.drifterPause
-                game.run.gold += QfGold.drifter
-                showBanner("DRIFTING GHOST BANISHED · +\(QfGold.drifter) GOLD")
+                game.run.earn(QfGold.drifter * goldScale)                 // T9 M7 v1: Fortune
+                showBanner("DRIFTING GHOST BANISHED · +\(QfGold.drifter * goldScale) GOLD")
                 monsterDefeated()
             } else {
                 showBanner("DRIFTING GHOST −\(damage) · \(drifterHP) HP LEFT")
@@ -1949,7 +2063,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     /// The Treant fight: any bark down, or the Treant already hurt.
     private var treantFight: Bool {
         guard !witch.active, witchStartAt == nil else { return false }   // v7: not during the Witch's fight
-        return bark.contains(where: { $0.isDown }) || treantHP < QfMonsterHP.treant
+        return bark.contains(where: { $0.isDown }) || treantHP < mhp(QfMonsterHP.treant)
     }
 
     private func setRootsUp(_ up: Bool) {
@@ -2080,15 +2194,21 @@ final class QfTableScene: SKScene, RendererHostedScene {
     /// monsters lit it in ~45 s and most visits left by the Old Road in about a minute, skipping the boss fights.
     private func monsterDefeated(lightsExit: Bool = false) {
         defeats += 1
-        if !exitLit, lightsExit {
-            setExitLit(true)
-            #if DEBUG
-            playLab?.objective("exitLit", now: gameTime)        // now, not with the delayed banner
-            #endif
-            // after the defeat's own banner (review: TREANT FELLED was overwritten at once)
-            run(.sequence([.wait(forDuration: 1.2), .run { [weak self] in self?.showBanner("THE FOREST GATE OPENS") }]),
-                withKey: "gateBanner")
-        }
+        if !exitLit, lightsExit { gateWaitsForWitch = true }     // T9 M8 v3: she holds the gate until her first hit
+        updateStatus()
+    }
+
+    /// T9 M8 v3: the Witch's first hit (or her banishing) opens the Forest Gate the Treant's fall earned.
+    private func openGateAfterWitch() {
+        guard gateWaitsForWitch, !exitLit else { return }
+        gateWaitsForWitch = false
+        setExitLit(true)
+        #if DEBUG
+        playLab?.objective("exitLit", now: gameTime)            // now, not with the delayed banner
+        #endif
+        // after the hit's own banner (review: TREANT FELLED was overwritten at once)
+        run(.sequence([.wait(forDuration: 1.2), .run { [weak self] in self?.showBanner("THE FOREST GATE OPENS") }]),
+            withKey: "gateBanner")
         updateStatus()
     }
 
@@ -2467,11 +2587,12 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 game.add(QfPoints.target)
                 if treantHP == 0 {
                     showBanner("TREANT FELLED")
+                    game.treantsFelled += 1                    // T9 M8: the run map counts it
                     game.add(QfPoints.treantFelled)
-                    game.run.gold += QfGold.treant
+                    game.run.earn(QfGold.treant * goldScale)                 // T9 M7 v1: Fortune
                     monsterDefeated(lightsExit: true)
                     cameraRig.shake(strength: 6, duration: 0.5)
-                    treantHP = QfMonsterHP.treant              // the next Treant, after the Witch
+                    treantHP = mhp(QfMonsterHP.treant)              // the next Treant, after the Witch
                     barkDownAt = nil                            // v7: the bark stays down through the Witch's fight
                     witchStartAt = gameTime + QfTableLayout.witchStartDelay
                 } else {
@@ -2616,7 +2737,8 @@ extension QfTableScene: ShotLabHost {
     func shotLabResetTable() {
         removeAllBalls()
         nextBallAt = nil
-        treantHP = QfMonsterHP.treant
+        treantHP = mhp(QfMonsterHP.treant)
+        gateWaitsForWitch = false
         setExitLit(false)
         resetMonsters()
         resetDrifterAndRoots()
@@ -2964,8 +3086,9 @@ extension QfTableScene {
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TREANT FELLED"),
-            .wait(1.4), .expect("THE FOREST GATE OPENS"), .assertFlag("exitLit", true),
-            .assertScoreDelta(25_000)
+            .wait(1.4), .assertFlag("exitLit", false), .assertScoreDelta(25_000),   // T9 M8 v3: the Witch holds the gate
+            .expect("HIT HER TO OPEN THE GATE"), .shot("witchLit"), .expect("WITCH −"),
+            .wait(1.4), .expect("THE FOREST GATE OPENS"), .assertFlag("exitLit", true)
         ]
         s["witch"] = [
             .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"), .assertFlag("witchActive", true),
@@ -2999,7 +3122,9 @@ extension QfTableScene {
         ]
         s["drainAndTilt"] = [
             .wait(0.4), .shot("eastLantern"), .expect("event:eastLantern"),
-            .drain, .expect("−5 HP · 25 LEFT"),
+            .drain, .expect("THE KNIGHT'S SHIELD HOLDS"),          // T9 M8: the first drain of a visit is free
+            .wait(1.2), .shot("eastLantern"), .expect("event:eastLantern"),
+            .drain, .expect("−4 HP · 26 LEFT"),
             .wait(1.2), .shot("eastLantern"), .expect("event:eastLantern"),
             .nudge(.left), .nudge(.right), .nudge(.up),
             .expect("TILT"), .assertFlag("tilted", true)

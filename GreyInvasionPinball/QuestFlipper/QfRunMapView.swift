@@ -2,13 +2,16 @@
 // neighbouring tile to walk there (a day passes). On the Haunted Forest, Enter plays the table with the run's HP and
 // gold; at the merchant gold buys potions and gear; a rest camp heals once. Grey-box symbols for now; pixel art later.
 import SwiftUI
+import UIKit
 
 struct QfRunMapView: View {
     let map: QfRunMap
-    let onEnterForest: () -> Void
+    /// true: the Haunted Grove (an elite visit).
+    let onEnterForest: (Bool) -> Void
     let onExit: () -> Void
 
     @State private var showShop = false
+    @State private var confirmRetire = false
 
     private static let accent = QfTableView.accent
     private static let gold = Color(red: 1.0, green: 0.85, blue: 0.40)
@@ -23,6 +26,12 @@ struct QfRunMapView: View {
             VStack(spacing: 14) {
                 header
                 statusStrip
+                let perks = QfPerks.all.map(\.name).filter { map.run.loot.contains($0) }   // T9 M7 v1
+                if !perks.isEmpty {
+                    Text("Perks: " + perks.joined(separator: ", "))
+                        .font(.caption.bold())
+                        .foregroundStyle(.white.opacity(0.6))
+                }
                 grid
                     .padding(.horizontal, 16)
                 hereCard
@@ -130,7 +139,15 @@ struct QfRunMapView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(seen ? Self.ground : Self.fog)
-                if seen {
+                if seen, let art = Self.sprite(kind), UIImage(named: art) != nil {   // T9 M8: the table's own pixel art
+                    Image(art)
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                        .padding(7)
+                        .opacity(map.used.contains(i) ? 0.35 : 1)
+                        .shadow(color: Self.color(kind).opacity(0.6), radius: 6)
+                } else if seen {
                     Image(systemName: Self.symbol(kind))
                         .font(.system(size: kind == .wilds ? 12 : 22, weight: .bold))
                         .foregroundStyle(Self.color(kind).opacity(map.used.contains(i) ? 0.35 : 1))
@@ -157,6 +174,18 @@ struct QfRunMapView: View {
         .accessibilityLabel(seen ? Self.name(kind) : "Unexplored")
     }
 
+    /// T9 M8: tiles drawn with the table's SpriteCook sprites (Assets.xcassets/QfArt); the rest keep a symbol.
+    private static func sprite(_ k: QfTileKind) -> String? {
+        switch k {
+        case .forest: return "qf_treant_face"
+        case .grove: return "qf_ghost"
+        case .merchant: return "qf_lantern"
+        case .shrine: return "qf_wisp"
+        case .mystery: return "qf_log"
+        default: return nil
+        }
+    }
+
     private static func symbol(_ k: QfTileKind) -> String {
         switch k {
         case .camp: return "tent.fill"
@@ -164,6 +193,9 @@ struct QfRunMapView: View {
         case .forest: return "tree.fill"
         case .merchant: return "bag.fill"
         case .rest: return "flame.fill"
+        case .shrine: return "sparkles"
+        case .mystery: return "questionmark.circle.fill"
+        case .grove: return "moon.haze.fill"
         }
     }
 
@@ -174,6 +206,9 @@ struct QfRunMapView: View {
         case .forest: return Color(red: 0.55, green: 0.42, blue: 0.95)
         case .merchant: return gold
         case .rest: return accent
+        case .shrine: return Color(red: 0.6, green: 0.9, blue: 1.0)
+        case .mystery: return Color(red: 0.85, green: 0.75, blue: 1.0)
+        case .grove: return Color(red: 0.85, green: 0.3, blue: 0.45)
         }
     }
 
@@ -184,6 +219,9 @@ struct QfRunMapView: View {
         case .forest: return "The Haunted Forest"
         case .merchant: return "A merchant"
         case .rest: return "A rest camp"
+        case .shrine: return "A shrine"
+        case .mystery: return "Something strange"
+        case .grove: return "The Haunted Grove"
         }
     }
 
@@ -192,12 +230,14 @@ struct QfRunMapView: View {
     private var hereCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             if map.isOver {
-                Text("YOUR RUN IS OVER")
+                Text(map.retired ? "YOUR JOURNEY IS OVER" : "YOUR RUN IS OVER")
                     .font(.orbitron(16, .black))
-                    .foregroundStyle(Color(red: 1, green: 0.4, blue: 0.35))
-                Text("\(map.lastVisit ?? "") \(map.visits) visit\(map.visits == 1 ? "" : "s"), \(map.run.gold) gold.")
+                    .foregroundStyle(map.retired ? Self.accent : Color(red: 1, green: 0.4, blue: 0.35))
+                Text(map.lastVisit ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
+                scoreTable                                                   // T9 M8: the run score
                 actionButton("New Run", prominent: true) { map.newRun() }
             } else {
                 Text(Self.name(map.here).uppercased())
@@ -209,12 +249,26 @@ struct QfRunMapView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 switch map.here {
                 case .forest:
-                    actionButton("Enter the Forest", prominent: true, action: onEnterForest)
+                    actionButton("Enter the Forest", prominent: true) { onEnterForest(false) }
+                case .grove:                                                 // T9 M8: the elite visit
+                    if !map.hereUsed {
+                        actionButton("Enter the Grove", prominent: true) { onEnterForest(true) }
+                    }
                 case .merchant:
                     actionButton("Trade", prominent: true) { showShop = true }
                 case .rest:
                     if map.canRestHere {
                         actionButton("Rest (+\(QfRunMap.restHeal) HP)", prominent: true) { map.rest() }
+                    }
+                case .shrine:
+                    if !map.hereUsed {
+                        actionButton("Pray", prominent: true) { map.pray() }
+                    }
+                case .mystery:
+                    if !map.hereUsed {
+                        actionButton(map.mystery.tryLabel, prominent: true) { map.tryMystery() }
+                            .disabled(!map.canTryMystery)
+                        actionButton("Leave it") { map.leaveMystery() }
                     }
                 default:
                     EmptyView()
@@ -224,11 +278,52 @@ struct QfRunMapView: View {
                         .font(.footnote.italic())
                         .foregroundStyle(.white.opacity(0.55))
                 }
+                if confirmRetire {                                           // T9 M8: end the journey by choice
+                    HStack(spacing: 10) {
+                        actionButton("End it (score \(map.score.formatted()))", prominent: true) {
+                            confirmRetire = false
+                            map.retire()
+                        }
+                        actionButton("Keep going") { confirmRetire = false }
+                    }
+                } else if map.visits > 0 {
+                    Button("End the Journey") { confirmRetire = true }
+                        .font(.footnote.bold())
+                        .foregroundStyle(.white.opacity(0.5))
+                }
             }
         }
         .frame(maxWidth: 420, alignment: .leading)
         .padding(14)
         .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// T9 M8: the run score, line by line (QfRunMap.score).
+    private var scoreTable: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            scoreRow("Gold \(map.run.gold) × 10", map.run.gold * 10)
+            scoreRow("Witches banished \(map.witches) × 5,000", map.witches * 5000)
+            scoreRow("Treants felled \(map.treants) × 2,000", map.treants * 2000)
+            scoreRow("HP left \(max(0, map.run.hp)) × 100", max(0, map.run.hp) * 100)
+            scoreRow("Days \(map.day) (bonus under 30)", max(0, 30 - map.day) * 200)
+            Divider().overlay(Self.accent.opacity(0.4))
+            HStack {
+                Text("Run score").font(.orbitron(14, .black))
+                Spacer()
+                Text(map.score.formatted()).font(.orbitron(16, .black)).monospacedDigit().foregroundStyle(Self.accent)
+            }
+            Text("Best \(map.bestScore.formatted())")
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.6))
+        }
+    }
+
+    private func scoreRow(_ label: String, _ value: Int) -> some View {
+        HStack {
+            Text(label).font(.footnote).foregroundStyle(.white.opacity(0.75))
+            Spacer()
+            Text(value.formatted()).font(.footnote.bold()).monospacedDigit()
+        }
     }
 
     private var hereText: String {
@@ -238,7 +333,15 @@ struct QfRunMapView: View {
         case .forest: return "Fell the Treant to open the Forest Gate, and leave with your gold. Drains cost HP, and your HP comes with you."
         case .merchant: return "Gold buys potions and gear here."
         case .rest:
-            return map.used.contains(map.position) ? "The fire has burned out." : "Rest by the fire once to heal \(QfRunMap.restHeal) HP."
+            return map.hereUsed ? "The fire has burned out." : "Rest by the fire once to heal \(QfRunMap.restHeal) HP."
+        case .shrine:
+            return map.hereUsed ? "The shrine is quiet now." : "An old shrine in the roots. Pray once for a blessing."
+        case .mystery:
+            return map.hereUsed ? "Nothing more happens here." : map.mystery.text
+        case .grove:
+            return map.hereUsed
+                ? "The grove is quiet. You cleared it."
+                : "The Haunted Grove: the forest at its worst. Every monster has half as much HP again and drops double gold. Fell its Treant to clear it."
         }
     }
 

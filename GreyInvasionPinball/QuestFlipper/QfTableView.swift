@@ -54,13 +54,17 @@ struct QfTableView: View {
             case .menu:
                 menuOverlay
             case .map:
-                QfRunMapView(map: runMap, onEnterForest: enterForest, onExit: { screen = .menu })
+                QfRunMapView(map: runMap, onEnterForest: { enterForest(grove: $0) }, onExit: { screen = .menu })
             case .playing where isPaused:
                 pauseOverlay
             case .playing where game.isGameOver:
                 gameOverOverlay
             default:
                 EmptyView()
+            }
+
+            if screen == .playing, !isPaused, let choices = game.perkChoices {   // T9 M7 v1: the Witch's reward
+                perkCard(choices)
             }
 
             if showHowTo {                                  // T9 M4 v1
@@ -147,9 +151,10 @@ struct QfTableView: View {
     }
 
     /// T9 M5 v1: the Haunted Forest from the run map, with the run's HP, gold and gear.
-    private func enterForest() {
+    private func enterForest(grove: Bool) {
         inRun = true
-        scene.newGame(run: runMap.run)
+        runMap.visitStarting(grove: grove)                    // T9 M8: the Haunted Grove is an elite visit
+        scene.newGame(run: runMap.run, elite: runMap.inGrove)
         screen = .playing
         setPaused(false)
     }
@@ -164,14 +169,15 @@ struct QfTableView: View {
 
     /// The visit is over: hand the run back to the map.
     private func backToMap() {
-        runMap.visitEnded(run: game.run, escaped: game.leftForest)
+        runMap.visitEnded(run: game.run, escaped: game.leftForest,
+                          treants: game.treantsFelled, witches: game.witchesBanished)   // T9 M8
         inRun = false
         openMap()
     }
 
     /// Fled from the pause card: keep this HP, lose this visit's gold.
     private func fleeToMap() {
-        runMap.visitAbandoned(hp: game.hp)
+        runMap.visitAbandoned(run: game.run, treants: game.treantsFelled, witches: game.witchesBanished)
         inRun = false
         openMap()
     }
@@ -185,6 +191,10 @@ struct QfTableView: View {
 
     private func gamepadA() {
         guard !showHowTo else { showHowTo = false; return }   // T9 M4 v1: A closes How to Play
+        if screen == .playing, !isPaused, let first = game.perkChoices?.first {   // T9 M8: A takes the first perk
+            scene.choosePerk(first)
+            return
+        }
         switch screen {
         case .menu:
             startGame()
@@ -202,7 +212,7 @@ struct QfTableView: View {
 
     private func setPaused(_ paused: Bool) {
         isPaused = paused
-        scene.isGamePaused = paused
+        scene.isGamePaused = paused || game.perkChoices != nil   // T9 M7 v1: a perk card keeps the table paused
     }
 
     // MARK: - HUD
@@ -435,6 +445,46 @@ struct QfTableView: View {
                 overlayButton("Play Again", prominent: true, action: startGame)
                     .padding(.top, 8)
                 overlayButton("Menu", action: goToMenu)
+            }
+        }
+    }
+
+    /// T9 M7 v1: pick 1 of 3 perks for the rest of the run (QfPerks).
+    private func perkCard(_ choices: [String]) -> some View {
+        overlayCard {
+            Text("Witch Banished")
+                .font(.orbitron(24, .black))
+                .foregroundStyle(Self.accent)
+            Text("Choose a perk for the rest of this run")
+                .font(.orbitron(12))
+                .foregroundStyle(.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+            ForEach(choices, id: \.self) { id in
+                if let p = QfPerks.perk(id) {
+                    Button {
+                        scene.choosePerk(id)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: p.symbol)
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(Self.accent)
+                                .frame(width: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.orbitron(15, .bold))
+                                Text(p.what)
+                                    .font(.footnote)
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: 260)
+                        .background(Color(red: 0.22, green: 0.30, blue: 0.62).opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityLabel("\(p.name): \(p.what)")
+                }
             }
         }
     }

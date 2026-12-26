@@ -145,6 +145,12 @@ enum QfTableLayout {
     static let gravestoneHits = 3
     static let gravestoneDownFor: TimeInterval = 10
 
+    // MARK: Saves (T9 M8: the Knight's kit and the ball save)
+    /// A drain this soon after a launch comes back free, once per launch.
+    static let ballSave: TimeInterval = 10   // T9 M8 v4 (Aaron, 12-25): 10 (was 6), as on Neon; beginners drained ~every 23 s
+    /// The Long Save perk adds this much.
+    static let longSaveBonus: TimeInterval = 5
+
     // MARK: Game
     static let bannerSeconds: TimeInterval = 1.6
     /// The bark rises again this long after it all fell, if the Treant hasn't been felled.

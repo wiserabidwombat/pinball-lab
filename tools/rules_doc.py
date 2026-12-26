@@ -7,7 +7,7 @@ the actual `rulesScripts` defined in each table's Swift scene file AND against t
 latest ShotLab/health-<slug>-*.json RulesLab results.
 
 Usage:
-    python3 tools/rules_doc.py                 # 8-table coverage matrix
+    python3 tools/rules_doc.py                 # coverage matrix of every table
     python3 tools/rules_doc.py --table chomp   # detailed rule-by-rule view for one table
     python3 tools/rules_doc.py --untested      # list every untested Rule ID across all tables
     python3 tools/rules_doc.py --unasserted    # list every rule whose script doesn't fully assert it
@@ -198,8 +198,9 @@ def load_all(table_filter=None):
     paths = sorted(glob.glob(os.path.join(RULES_DIR, "*.md")))
     audits = []
     for p in paths:
-        if os.path.basename(p).lower() == "readme.md":
-            continue
+        with open(p, encoding="utf-8") as f:
+            if not parse_frontmatter(f.read()).get("slug"):
+                continue                      # the README, the audit, lab notes: no rulesheet header
         a = audit_file(p)
         if table_filter and a["slug"] != table_filter:
             continue
@@ -222,7 +223,7 @@ def format_markdown_table(audits):
         tot_u += a["untested"]
         scripts = ", ".join(f"`{s}`" for s in (a["swift_scripts"] or []))
         lines.append(
-            f"| [{a['table']}]({a['slug']}.md) | {a['total']} | {a['covered']} | {a['passing']} | "
+            f"| [{a['table']}]({os.path.basename(a['file'])}) | {a['total']} | {a['covered']} | {a['passing']} | "
             f"{a['untested']} | {a['pct']:.0f}% | {scripts} |"
         )
     tot_pct = (100.0 * tot_c / tot_r) if tot_r else 0.0

@@ -262,3 +262,23 @@ outcome's share against the documented chance, within 4 standard deviations. Scr
   real tome finish, plus the thirds, and the points standing in for an award that can't be given.
 - Also asserted: Tome II's glyph pairs, Wave 1's shot pairs, the skill lanes, Mercury, Venus, Uranus, the kinds of request.
 - Not asserted (not in the rulesheets): festival nights' treasure odds, the pity finds, where the cat starts the night.
+
+## Kaiju Protocol: Claude Cut (Table 13), 2026-12-26: 18 rules — 0 fully asserted, 8 linked and passing, 10 untested
+
+First look, from the rulesheet, the scripts and Table 13's own run (T13 M4 v1: 7 scripts, 53 checks, 0 failures); nothing
+was run again. The table is still being built, so this is a list of what is missing, not of faults. No rule gets
+`asserted: full` yet. What the eight passing scripts leave out:
+
+| Rule | Not asserted yet |
+| :--- | :--- |
+| KC-PRG-01 Skyline | towers C and R opening their channels, the 0.3 s between hits, a hit slower than 140 pt/s |
+| KC-PRG-02 Railgun | that 2 ramps don't load it, the subway portal, toppling the weakest tower with no Kaiju out |
+| KC-MOD-01 Kaiju Fights | a Kaiju staying across balls, no second one while one is out |
+| KC-MOD-02 Tidebreaker | the tide after a railgun hit; the prize is an "at least" check (`.assertScoreDelta`) |
+| KC-MOD-03 Voltjaw | 4 HP at the start, 1,000 a spin, 19 spins not being enough, the surge on a railgun hit, the 250,000 |
+| KC-MOD-04 Apex Rex | the real 6 s and 18 s clocks (`stompNow` starts it), 5 HP at the start, the 25,000 and the 400,000 |
+| KC-WIZ-01 Omega Protocol | everything after the lit flag (not built yet) |
+| KC-SAV-01 Ball Save | the 14 s: a drain after it costs the ball |
+
+Untested: KC-SKL-01, KC-MOD-05, KC-MB-01, KC-MB-02, KC-WIZ-02, KC-SAV-02, KC-SAV-03, KC-BON-01, KC-BON-02, KC-NEG-01.
+KC-SAV-02 (hex shield), D-E-F and the nudge tilt are partly in the game already, so they could get scripts first.

@@ -20,30 +20,33 @@ struct QfHowToPlayView: View {
         let what: String
     }
 
+    // T9 M9 v1: the redesigned table (five shots across the forest island, the glade's bumpers and moon lanes).
     private static let spots: [Spot] = [
         Spot(id: 1, at: CGPoint(x: 300, y: 214), name: "Flippers",
-             what: "Touch the left or right half of the screen."),
+             what: "Touch the left or right half of the screen. A press also moves the lit moons along the moon lanes."),
         Spot(id: 2, at: CGPoint(x: 602, y: 150), name: "Plunger",
              what: "Pull down in the bottom-right corner and let go."),
-        Spot(id: 3, at: CGPoint(x: 300, y: 1050), name: "The Treant",
-             what: "Three bark targets guard its trunk (500 each, 1,000 for all three). Break them, then hit the trunk to fell it."),
-        Spot(id: 4, at: CGPoint(x: 432, y: 900), name: "Old Road",
-             what: "The ramp through the forest (3,000). Its wire brings the ball back to the right inlane. Once the Treant falls and the Witch takes a hit, it leads out through the Forest Gate."),
-        Spot(id: 5, at: CGPoint(x: 520, y: 1185), name: "Forest Gate",
-             what: "The way out. It blinks when it's open."),
+        Spot(id: 3, at: CGPoint(x: 300, y: 930), name: "The Treant",
+             what: "The centre shot. Three bark targets guard its trunk (500 each, 1,000 for all three). Break them, then hit the trunk to fell it."),
+        Spot(id: 4, at: CGPoint(x: 150, y: 880), name: "Old Road",
+             what: "The ramp left of the Treant (3,000). It hairpins over the forest and its wire brings the ball back to the left inlane. Once the Treant falls and the Witch takes a hit, it leads out through the Forest Gate."),
+        Spot(id: 5, at: CGPoint(x: 48, y: 1205), name: "Forest Gate",
+             what: "The way out, at the Old Road's hairpin. It blinks when it's open."),
         Spot(id: 6, at: CGPoint(x: 70, y: 655), name: "Old Well",
              what: "A scoop on the left wall (2,000). It searches the well, then sends the ball under the table to the left inlane."),
-        Spot(id: 7, at: CGPoint(x: 191, y: 905), name: "Hollow Log",
-             what: "A scoop (2,000) that drops the ball back to your left flipper."),
-        Spot(id: 8, at: CGPoint(x: 46, y: 1000), name: "Graveyard",
-             what: "The left lane and round the top of the table: 100 a spin through the spinner, 3,000 for the orbit."),
-        Spot(id: 9, at: CGPoint(x: 548, y: 712), name: "East Lantern",
-             what: "A target on the right wall (500), facing the left flipper. The Witch hides in it."),
-        Spot(id: 10, at: CGPoint(x: 300, y: 1250), name: "Witch's Glade",
-             what: "Three wisps drift here. The upper flipper on the forest's top shoots up into it."),
-        Spot(id: 11, at: CGPoint(x: 305, y: 738), name: "Ghost haunts",
+        Spot(id: 7, at: CGPoint(x: 420, y: 880), name: "Hollow Log",
+             what: "The scoop right of the Treant (2,000). It kicks the ball back out to your left flipper."),
+        Spot(id: 8, at: CGPoint(x: 45, y: 930), name: "Graveyard",
+             what: "The left orbit: 100 a spin through the spinner, 3,000 for the orbit round the top."),
+        Spot(id: 9, at: CGPoint(x: 488, y: 862), name: "East Lantern",
+             what: "A target on the forest's right corner (500), facing the left flipper. The Witch hides in it."),
+        Spot(id: 10, at: CGPoint(x: 555, y: 900), name: "East orbit",
+             what: "The right orbit, round the top and down the Graveyard lane (3,000)."),
+        Spot(id: 11, at: CGPoint(x: 320, y: 1100), name: "Witch's Glade",
+             what: "Three glowing mushroom bumpers (every 10th hit shakes loose 2 gold), three moon lanes under the arch and the wisps."),
+        Spot(id: 12, at: CGPoint(x: 305, y: 738), name: "Ghost haunts",
              what: "A ghost fades in at one of these two spots between the shots, and can only be hit while it's solid."),
-        Spot(id: 12, at: CGPoint(x: 454, y: 474), name: "Roots",
+        Spot(id: 13, at: CGPoint(x: 454, y: 474), name: "Roots",
              what: "Rise on the right slingshot during the Treant fight."),
     ]
 
@@ -100,12 +103,13 @@ struct QfHowToPlayView: View {
                         }
                         section("MORE MONSTERS") {
                             step(1, "Wisps", "Three wisps drift round the Witch's Glade. One hit each: 500 and 5 gold. They drift back 12 seconds later.")
-                            picture("qf_goal_glade", "While any wisp is alive, a launch (1) drops onto the diverter and rolls to the upper flipper (2). Flip it up into the glade at the wisps (3).")
+                            picture("qf_goal_glade", "Orbits and launches (1) ride round the top past the wisps (2). Balls that fall into the glade bounce off the mushrooms and roll down the moon lanes (3).")
+                            step(3, "Moon lanes", "Roll down all three moon lanes for a FULL MOON: +3 HP and a bigger multiplier. The flippers move the lit moons along.")
                             step(2, "Ghosts", "A ghost fades in at one of its two haunts for 5 seconds (20 HP, 10 gold). Now and then a second ghost drifts across the lower table: the ball passes through it, and a touch while it's solid hurts it half as much again (15 HP, 10 gold).")
                             picture("qf_goal_ghosts", "The ghost at its haunt (1), solid for a few seconds. The drifting ghost (2) crosses the table; roll the ball through it.")
                         }
                         section("SEARCHING THE FOREST") {
-                            picture("qf_goal_scoops", "The Old Well (1) sends the ball to the left inlane; the Hollow Log (2) drops it to your left flipper. The Graveyard (3) is the left lane and the orbit round the top.")
+                            picture("qf_goal_scoops", "The Old Well (1) sends the ball to the left inlane; the Hollow Log (2) kicks it back to your left flipper. The Graveyard (3) is the left orbit and its spinner.")
                             tip("Old Well and Hollow Log", "2,000 each. The first catch of each visit finds something. The log: a healing herb (+5 HP) or 10 gold. The well, the risky shot: a piece of gear you don't have yet, from the Bark Shield, the Lantern Ball, the Iron Ring (hit 25% harder) and the Moth Charm (the Witch stops fleeing after a hit).")
                             tip("Graveyard", "100 a spin through the spinner, 3,000 for the orbit round the top. After 25 spins in a visit it digs up a herb (+10 HP) or 25 gold.")
                         }

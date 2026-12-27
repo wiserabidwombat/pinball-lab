@@ -1,4 +1,5 @@
-"""Table 09 (Quest & Flipper) T9 M4 v1: the How to Play map and goal pictures.
+"""Table 09 (Quest & Flipper) T9 M4 v1: the How to Play map and goal pictures. T9 M9 v4: the redesigned table's shots
+(quest/redesign/qf_layout_r3.py): the left orbit (Graveyard), the Old Road ramp, the Treant, the Hollow Log, the right orbit.
 
 Starts from the game itself: the Simulator in the Top-Down camera with `-playlab quest -questPose <name>`
 (tools/qf_pose_shots.sh), so the monsters, lanterns and gate are exactly what the rules show for that goal. This script
@@ -26,17 +27,15 @@ def px(x, y):
 
 L, R = (232, 226), (368, 226)            # a ball cradled on each flipper
 PATHS = {
-    "barkL": [L, (270, 600), (295, 980)],
-    "barkR": [R, (330, 600), (305, 980)],
-    "trunk": [L, (275, 620), (300, 1000)],
-    "oldRoad": [L, (395, 560), (432, 800), (432, 1110), (470, 1165), (515, 1182)],
-    "well": [R, (200, 420), (75, 640)],
-    "east": [L, (420, 480), (535, 712)],
-    "log": [R, (230, 600), (195, 895)],
-    "graveyard": [R, (170, 660), (62, 900), (46, 1040), (90, 1240), (220, 1318), (380, 1320)],
+    "barkL": [L, (270, 560), (292, 852)],
+    "barkR": [R, (330, 560), (308, 852)],
+    "trunk": [L, (275, 600), (300, 895)],
+    "oldRoad": [L, (165, 560), (150, 830), (150, 1060)],
+    "well": [R, (200, 450), (66, 630)],
+    "east": [L, (380, 560), (484, 856)],
+    "log": [R, (400, 560), (420, 880)],
+    "graveyard": [R, (150, 600), (45, 820), (45, 1030), (90, 1240), (220, 1318), (380, 1322)],
     "plunge": [(602, 140), (602, 1150), (585, 1262), (520, 1300)],
-    "divert": [(505, 1285), (520, 1215), (420, 1140)],
-    "upper": [(372, 1122), (330, 1180), (290, 1232)],
     "ghostShot": [L, (248, 600), (250, 720)],
 }
 
@@ -129,39 +128,40 @@ def drifter_path(n=24):
 def g_bark(d):
     shot(d, "barkL")
     shot(d, "barkR")
-    ring(d, (300, 995), 62, 1, badge_at=(380, 960))
+    ring(d, (300, 858), 48, 1, badge_at=(372, 820))
 
 
 def g_trunk(d):
     shot(d, "trunk", 1, at=0.75)
-    ring(d, (300, 1012), 50)
+    ring(d, (300, 905), 42)
     ring(d, (454, 478), 34, 2)
 
 
 def g_gate(d):
-    shot(d, "oldRoad", 1, at=0.35)
-    ring(d, (520, 1185), 34, 2, badge_at=(570, 1130))
+    shot(d, "oldRoad", 1, at=0.45)
+    ring(d, (48, 1205), 34, 2, badge_at=(105, 1250))
 
 
 def g_witch(d):
     shot(d, "well", 1, at=0.75)
-    ring(d, (300, 1043), 46, 2, badge_at=(365, 1080))
-    shot(d, "east", 3, at=0.6)
-    ring(d, (300, 566), 40, 4, badge_at=(355, 530))
+    ring(d, (300, 975), 60, 2, badge_at=(380, 1030))
+    shot(d, "east", 3, at=0.7)
+    ring(d, (300, 566), 40, 4, badge_at=(250, 520))
 
 
 def g_glade(d):
     shot(d, "plunge", 1, at=0.45)
-    shot(d, "divert", 2, at=0.6)
-    shot(d, "upper", None)
-    for c in [(110, 1122), (280, 1246), (400, 1230)]:
+    for c in [(160, 1260), (210, 1150), (450, 1260)]:
         ring(d, c, 30, col=WISP)
-    badge(d, (200, 1240), 3, WISP)
+    badge(d, (265, 1150), 2, WISP)
+    for x in (270, 330, 390):
+        dashed(d, [(x, 1262), (x, 1196)], GOLD, width=6, dash=14, gap=10)
+    badge(d, (330, 1172), 3)
 
 
 def g_ghosts(d):
     shot(d, "ghostShot", None)
-    ring(d, (250, 745), 36, 1, badge_at=(195, 770))
+    ring(d, (250, 745), 40, 1, badge_at=(190, 775))
     dashed(d, drifter_path(), WISP)
     badge(d, (420, 545), 2, WISP)
 
@@ -169,8 +169,8 @@ def g_ghosts(d):
 def g_scoops(d):
     shot(d, "well", 1, at=0.8)
     shot(d, "log", 2, at=0.75)
-    shot(d, "graveyard", 3, at=0.55)
-    ring(d, (46, 1000), 30)
+    shot(d, "graveyard", 3, at=0.45)
+    ring(d, (45, 930), 30)
 
 
 def g_map():

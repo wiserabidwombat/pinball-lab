@@ -17,6 +17,26 @@
 // visible deals bonus damage (15 HP, 10 gold, a defeat). During the Treant fight (any bark down, or the Treant hurt)
 // roots rise on the right sling's top: a slow ball is grabbed for a second; a fast hit knocks them back for 8 s.
 // Geometry: QfForestLayout.swift (generated from tools/qf_layout.py, checked by qf_checks.py / qf_sim.py).
+// T9 M9 v1 (the redesign, Aaron 12-27: "the screen is mainly dark, I don't like the layout" → "Give it your best go!"):
+// a new upper table on the same lower kit (quest/redesign/qf_layout_r3.py): one forest island with five shots cut in
+// (the left orbit and its Graveyard spinner, the Old Road ramp, the Treant's clearing, the Hollow Log, the right orbit),
+// the East Lantern standup on its corner, three mushroom bumpers and three moon top lanes in the glade. The upper flipper,
+// its diverter and the orbit stop are gone. The Old Road's wire now returns to the LEFT inlane. All art is SpriteCook
+// pixel art baked into one bright moonlit playfield (quest/redesign/qf_bake_r3.py) plus sprites for what moves.
+// T9 M9 v2 (Aaron's first play, 12-27: "getting the ball up to the top is difficult, especially on the right side, and if
+// you don't make it up, the ball drains back down behind the right flipper"; "use glowing mushrooms … as lights"): the
+// right orbit's lower guide is gone so its mouth opens to the East Lantern (which banks balls up the lane), the left
+// orbit's mouth is flared, and a return guide drops a short right orbit into the right inlane instead of the outlane.
+// Glowing-mushroom lamp inserts (SpriteCook, baked unlit) light by the rules: an arrow pair in front of each shot, the
+// monster's HP row in the centre, the ball save and the Knight's shield above the flippers.
+// T9 M9 v3 (Aaron 12-27: "the playfield feels very monotone … visually uninteresting" → OK'd the painted mockup,
+// quest/redesign/qf_m9v3_mockup.jpg, with less orange, a clearer path and a bigger centrepiece): one painted scene in
+// four colour areas (qf_bake_r4.py), the Knight facing the Witch on the path and the Knight's camp baked in, a giant
+// Treant sprite (twice the size, hurt / felled versions), and bold arrow lamps in each shot's own colour.
+// T9 M9 v4 (Aaron on v3: "Love it. The ghosts though don't really stand out much. And should we revisit the witch
+// too? The tree is freaking awesome!"): new SpriteCook ghost (bright green-white, bigger) for the haunt and the drifting
+// ghost; the wisps bigger; each wears a dark halo and a pulsing glow so it reads on the painted floor. A new, larger
+// Lantern Witch (hurt version once she takes damage) with a magenta glow; her banishing plays at her new size.
 import SpriteKit
 import UIKit
 import CoreGraphics
@@ -136,13 +156,16 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private var slingshots: [QfSlingshot] = []
     private var leftFlipper: QfFlipper!
     private var rightFlipper: QfFlipper!
-    /// T9 M1 v5 (Aaron's mark): the upper flipper on the forest block's top, under the glade. The right button.
-    private var upperFlipper: QfFlipper!
-    /// Its feed: a one-way diverter from the arch, raised while any wisp is alive (Aaron: "sometimes" = option 1).
-    private var diverterNode: SKShapeNode!
-    /// M1 v6 (Aaron: right-lane orbits "just go all the way around"; fix 1): the one-way orbit stop, up with the diverter.
-    private var orbitStopNode: SKShapeNode!
-    private var diverterUp = false
+    /// T9 M9 v1: the glade's three mushroom bumpers (sprite, last hit) and the moon top lanes (lit, lamps).
+    private var bumperNodes: [SKSpriteNode] = []
+    private var bumperLastHit: [TimeInterval] = [0, 0, 0]
+    private var bumperHits = 0
+    private var moonLit = [false, false, false]
+    private var moonLamps: [SKSpriteNode] = []
+    /// T9 M9 v2: the glowing-mushroom lamp inserts (lit sprites over the baked unlit ones), by group, and each group's
+    /// last shown state (so actions only change when the rules do).
+    private var lamps: [String: [SKSpriteNode]] = [:]
+    private var lampShown: [String: String] = [:]
     private var plunger: SKShapeNode!
     private var isBuilt = false
     private let hitHaptic = Haptic(style: .medium)
@@ -289,7 +312,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M8 v4"
+    static let buildTagText = "T9 M9 v4"
     /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
     var poseTopDown = false
 
@@ -341,7 +364,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         addWall(points: F.rightWall)
         addWall(points: F.shooterLaneWall)
         for pts in [F.laneGuideLeft, F.laneGuideRight, F.outlaneWallLeft, F.outlaneWallRight,
-                    F.outlanePostRailLeft, F.outlanePostRailRight, F.wellLowerRim, F.wellRoof, F.lanternBlock] {
+                    F.outlanePostRailLeft, F.outlanePostRailRight, F.wellLowerRim, F.wellRoof,
+                    F.orbitGuideLeft, F.orbitGuideRightLower, F.orbitGuideRightUpper, F.orbitOuterRight] {
             addWall(points: pts)
         }
         addWall(points: F.island, fill: Self.islandColor)
@@ -349,10 +373,14 @@ final class QfTableScene: SKScene, RendererHostedScene {
             addPost(at: p, radius: F.laneGuidePostRadius)
         }
         for p in F.wellPosts { addPost(at: p, radius: F.wellPostRadius) }
-        for p in F.laneMouthPosts + [F.orbitPost] { addPost(at: p, radius: F.postRadius) }
+        for p in F.laneMouthPosts + F.orbitPosts { addPost(at: p, radius: F.postRadius) }
+        for p in F.topLanePosts {                               // T9 M9 v1: the moon lanes' posts and guides
+            addPost(at: p, radius: F.postRadius)
+            addWall(points: [p, CGPoint(x: p.x, y: F.topLaneGuideTop)])
+        }
 
         for s in [F.slingLeft, F.slingRight] {
-            let sling = QfSlingshot(top: s[0], corner: s[1], tip: s[2], artBaked: false,
+            let sling = QfSlingshot(top: s[0], corner: s[1], tip: s[2], artBaked: true,   // T9 M9 v1: baked stone slings
                                     kickFrom: QfTableLayout.slingKickFrom, kickTo: QfTableLayout.slingKickTo)
             addChild(sling)
             slingshots.append(sling)
@@ -363,15 +391,12 @@ final class QfTableScene: SKScene, RendererHostedScene {
         rightFlipper = QfFlipper(side: .right, pivot: F.pivotRight)
         leftFlipper.attach(to: self)
         rightFlipper.attach(to: self)
-        upperFlipper = QfFlipper(side: .right, pivot: F.upperFlipperPivot, length: F.upperFlipperLength,
-                                 pivotRadius: F.upperFlipperPivotRadius, tipRadius: F.upperFlipperTipRadius,
-                                 restAngle: F.upperFlipperRestAngle, travel: F.upperFlipperTravel)   // T9 M3 v2: keeps 30° / 51°
-        upperFlipper.attach(to: self)
 
         addPlunger()
         addLaunchGate()
-        addOrbitStop()
-        addDiverter()
+        addBumpers()
+        addMoonLanes()
+        addLamps()
         addTarget(name: "TRUNK", face: F.trunkFace)
         addTarget(name: "EAST LANTERN", face: F.lanternFace)
         addBark()
@@ -388,8 +413,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         addWitchParts()
         addStackedProps()
         let face = SKSpriteNode()
-        face.position = CGPoint(x: QfForestLayout.centerX, y: 1056)     // bottom at 1014, just above the trunk plate
-        face.zPosition = -16.5
+        face.position = CGPoint(x: QfForestLayout.centerX, y: 985)      // T9 M9 v3: the giant Treant over its clearing,
+        face.zPosition = -17.2                                          // under the bumpers and wisps it reaches toward
         addChild(face)
         treantFace = face
         updateTreantFace()
@@ -492,90 +517,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         addChild(node)
     }
 
-    /// T9 M1 v5: the upper flipper's diverter, from the arch's right side down-left to just above its pivot. Solid per
-    /// ball (QfBall.diverterSolid): only for a ball above it, and only while raised. An orbit coming down the arch rolls
-    /// down it onto the upper flipper; lowered, orbits ride on past to the right lane.
-    private func addDiverter() {
-        let (a, b) = QfForestLayout.diverter
-        let path = CGMutablePath()
-        path.addLines(between: [a, b])
-        let node = SKShapeNode(path: path)
-        node.strokeColor = Self.kickColor
-        node.lineWidth = 5
-        node.lineCap = .round
-        node.zPosition = -18.5
-        let body = SKPhysicsBody(edgeFrom: a, to: b)
-        body.friction = 0.05
-        body.restitution = 0.2
-        body.categoryBitMask = QfPhysicsCategory.diverter
-        body.collisionBitMask = QfPhysicsCategory.ball
-        node.physicsBody = body
-        addChild(node)
-        diverterNode = node
-        setDiverterUp(true)
-    }
-
-    /// M1 v6: a short flap hanging from the arch just right of the top. Solid per ball (QfBall.orbitStopSolid) only on
-    /// its right side and only while raised: a ball riding the arch counterclockwise (up the right lane, or a plunge)
-    /// stops and drops onto the diverter, then the upper flipper. Clockwise orbits (the Graveyard lane) pass it.
-    private func addOrbitStop() {
-        let (a, b) = QfForestLayout.orbitStop
-        let path = CGMutablePath()
-        path.addLines(between: [a, b])
-        let node = SKShapeNode(path: path)
-        node.strokeColor = Self.kickColor
-        node.lineWidth = 5
-        node.lineCap = .round
-        node.zPosition = -18.5
-        let body = SKPhysicsBody(edgeFrom: a, to: b)
-        body.friction = 0.05
-        body.restitution = 0.2
-        body.categoryBitMask = QfPhysicsCategory.orbitStop
-        body.collisionBitMask = QfPhysicsCategory.ball
-        node.physicsBody = body
-        addChild(node)
-        orbitStopNode = node
-    }
-
-    private func setDiverterUp(_ up: Bool) {
-        guard up != diverterUp else { return }          // (starts false, so the first call draws it)
-        diverterUp = up
-        diverterNode.strokeColor = up ? Self.kickColor : SKColor(white: 0.45, alpha: 1)
-        diverterNode.alpha = up ? 1 : 0.35
-        diverterNode.lineWidth = up ? 5 : 2
-        orbitStopNode.strokeColor = diverterNode.strokeColor
-        orbitStopNode.alpha = diverterNode.alpha
-        orbitStopNode.lineWidth = diverterNode.lineWidth
-    }
-
-    /// Which side of the diverter's line a point is on (true = above it, the glade side), and how far it is from the
-    /// segment.
-    private static func aboveDiverter(_ p: CGPoint) -> Bool {
-        let (a, b) = QfForestLayout.diverter
-        return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) < 0
-    }
-
-    /// The orbit stop's solid side: the side a point right of it (inside the arch) is on.
-    private static let orbitStopSign: CGFloat = {
-        let (a, b) = QfForestLayout.orbitStop
-        let q = CGPoint(x: a.x + 60, y: a.y - 20)
-        return (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) > 0 ? 1 : -1
-    }()
-
-    private static func rightOfOrbitStop(_ p: CGPoint) -> Bool {
-        let (a, b) = QfForestLayout.orbitStop
-        return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) * orbitStopSign > 0
-    }
-
     private static func distance(_ p: CGPoint, toSegment s: (CGPoint, CGPoint)) -> CGFloat {
         let (a, b) = s
-        let ab = CGVector(dx: b.x - a.x, dy: b.y - a.y)
-        let t = min(max(((p.x - a.x) * ab.dx + (p.y - a.y) * ab.dy) / (ab.dx * ab.dx + ab.dy * ab.dy), 0), 1)
-        return hypot(p.x - (a.x + t * ab.dx), p.y - (a.y + t * ab.dy))
-    }
-
-    private static func distanceToDiverter(_ p: CGPoint) -> CGFloat {
-        let (a, b) = QfForestLayout.diverter
         let ab = CGVector(dx: b.x - a.x, dy: b.y - a.y)
         let t = min(max(((p.x - a.x) * ab.dx + (p.y - a.y) * ab.dy) / (ab.dx * ab.dx + ab.dy * ab.dy), 0), 1)
         return hypot(p.x - (a.x + t * ab.dx), p.y - (a.y + t * ab.dy))
@@ -604,9 +547,14 @@ final class QfTableScene: SKScene, RendererHostedScene {
         for c in QfForestLayout.barkCenters {
             let node = SKShapeNode(rectOf: QfForestLayout.barkSize, cornerRadius: 2)
             node.position = c
-            node.fillColor = Self.barkColor
+            node.fillColor = .clear                             // T9 M9 v1: SpriteCook bark plates with a glowing rune
             node.strokeColor = .clear
             node.zPosition = -18
+            let tex = SKTexture(imageNamed: "qf2_bark")
+            tex.filteringMode = .nearest
+            let plate = SKSpriteNode(texture: tex, size: CGSize(width: QfForestLayout.barkSize.width + 4,
+                                                                height: QfForestLayout.barkSize.height + 4))
+            node.addChild(plate)
             node.physicsBody = Self.barkBody()
             addChild(node)
             bark.append(Bark(node: node, center: c))
@@ -638,7 +586,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         let path = CGMutablePath()
         path.addLines(between: [CGPoint(x: a.x + 3, y: a.y), CGPoint(x: b.x - 3, y: b.y)])
         let node = SKShapeNode(path: path)
-        node.strokeColor = Self.kickColor
+        node.strokeColor = .clear                               // T9 M9 v1: the baked plank; it flashes white on a spin
         node.lineWidth = 4
         node.zPosition = -18
         addChild(node)
@@ -662,9 +610,10 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private func addForestGate() {
         let gate = SKShapeNode(circleOfRadius: 16)
         gate.position = QfForestLayout.forestGate
-        gate.strokeColor = Self.targetColor.withAlphaComponent(0.35)
-        gate.fillColor = SKColor(white: 0.05, alpha: 1)
-        gate.lineWidth = 2
+        gate.strokeColor = .clear                               // T9 M9 v1: the baked gate shows until it lights
+        gate.fillColor = .clear
+        gate.lineWidth = 3
+        gate.glowWidth = 4
         gate.zPosition = 19                                     // under the Old Road's art (z 20–21), which crosses it
         addChild(gate)
         forestGate = gate
@@ -694,9 +643,10 @@ final class QfTableScene: SKScene, RendererHostedScene {
             Self.hideShape(node)
             let start = Int.random(in: 0..<8)
             let frames = Array(Self.wispFrames[start...] + Self.wispFrames[..<start])
-            let flame = addSprite("qf_wisp", to: node, height: 40)
+            let flame = addSprite("qf_wisp", to: node, height: 52)
             flame.texture = frames[0]
-            flame.size = CGSize(width: 40, height: 40)         // review: the frames are square (46x46)
+            flame.size = CGSize(width: 52, height: 52)         // review: the frames are square (46x46); T9 M9 v4: bigger
+            addHalo(behind: flame, color: SKColor(red: 0.45, green: 0.85, blue: 1.0, alpha: 1), size: 50)
             flame.run(.repeatForever(.animate(with: frames, timePerFrame: 0.11)))
             addFloat(to: node, sprite: flame, lift: 10, shadowWidth: 22, shadowAlpha: 0.3)     // M2 v8
             let wisp = Wisp(node: node, center: w.0, amplitude: w.1, period: w.2)
@@ -704,6 +654,236 @@ final class QfTableScene: SKScene, RendererHostedScene {
             addChild(node)
             wisps.append(wisp)
         }
+    }
+
+    /// T9 M9 v1: the glade's glowing mushroom bumpers (SpriteCook toadstools seen from above): pop bumpers that kick the
+    /// ball away (in handleContact), pulse and flash; every tenth hit shakes loose some gold (spores).
+    private func addBumpers() {
+        let r = QfForestLayout.bumperRadius
+        for c in QfForestLayout.bumpers {
+            let glow = SKShapeNode(circleOfRadius: r + 10)
+            glow.position = c
+            glow.fillColor = SKColor(red: 0.35, green: 1.0, blue: 0.85, alpha: 0.18)
+            glow.strokeColor = .clear
+            glow.zPosition = -18.2
+            glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.45, duration: 1.3), .fadeAlpha(to: 1, duration: 1.3)])))
+            addChild(glow)
+            let tex = SKTexture(imageNamed: "qf2_bumper")
+            tex.filteringMode = .nearest
+            let cap = SKSpriteNode(texture: tex, size: CGSize(width: 2 * r + 12, height: 2 * r + 12))
+            cap.position = c
+            cap.zPosition = -16.8
+            let body = SKPhysicsBody(circleOfRadius: r)
+            body.isDynamic = false
+            body.restitution = 0.2
+            body.friction = 0.05
+            body.categoryBitMask = QfPhysicsCategory.bumper
+            body.collisionBitMask = QfPhysicsCategory.ball
+            body.contactTestBitMask = QfPhysicsCategory.ball
+            cap.physicsBody = body
+            addChild(cap)
+            bumperNodes.append(cap)
+        }
+    }
+
+    /// T9 M9 v1: the moon lanes: three rollovers under the arch, each lighting a moon phase; the flippers move the lit
+    /// moons along (lane change); all three = a FULL MOON (+3 HP and a bigger multiplier).
+    private func addMoonLanes() {
+        let sheet = SKTexture(imageNamed: "qf2_moons")
+        sheet.filteringMode = .nearest
+        for (i, x) in QfForestLayout.topLaneCenters.enumerated() {
+            let t = SKTexture(rect: CGRect(x: CGFloat(i) / 3, y: 0, width: 1.0 / 3, height: 1), in: sheet)
+            t.filteringMode = .nearest
+            let lamp = SKSpriteNode(texture: t, size: CGSize(width: 24, height: 24))
+            lamp.position = CGPoint(x: x, y: QfForestLayout.topLaneY - 2)
+            lamp.zPosition = -18.4
+            addChild(lamp)
+            moonLamps.append(lamp)
+        }
+        showMoons()
+    }
+
+    // MARK: - T9 M9 v2: the glowing-mushroom lamp inserts
+    /// Where the inserts sit (quest/redesign/r3/lamps.json; the bake draws them unlit at the same spots): an arrow pair in
+    /// front of each shot, nearest the flippers first, the monster's HP row round the gravestone, the save and the shield.
+    private static let lampSpots: [(String, [CGPoint], CGFloat?)] = [   // T9 M9 v3: r3/lamps4.json (degrees: arrows)
+        ("leftOrbit", [CGPoint(x: 90, y: 725), CGPoint(x: 120, y: 675)], 31.0),
+        ("well", [CGPoint(x: 110, y: 590), CGPoint(x: 140, y: 548)], 39.2),
+        ("oldRoad", [CGPoint(x: 191, y: 725), CGPoint(x: 210, y: 675)], 21.1),
+        ("trunk", [CGPoint(x: 300, y: 740), CGPoint(x: 300, y: 692)], 0),
+        ("log", [CGPoint(x: 370, y: 725), CGPoint(x: 355, y: 675)], -16.8),
+        ("lantern", [CGPoint(x: 429, y: 725), CGPoint(x: 407, y: 675)], -23.1),
+        ("rightOrbit", [CGPoint(x: 496, y: 725), CGPoint(x: 467, y: 675)], -29.7),
+        ("hp", [CGPoint(x: 236, y: 462), CGPoint(x: 268, y: 455), CGPoint(x: 300, y: 452), CGPoint(x: 332, y: 455), CGPoint(x: 364, y: 462)], nil),
+        ("save", [CGPoint(x: 300, y: 300)], nil),
+        ("shield", [CGPoint(x: 300, y: 338)], nil),
+    ]
+    private static func lampSize(_ group: String, _ i: Int) -> CGFloat {
+        switch group {
+        case "hp": return 20
+        case "save": return 28
+        case "shield": return 24
+        default: return i == 0 ? 30 : 25                     // the arrows' width (nearest the shot first)
+        }
+    }
+    static let lampAmber = SKColor(red: 1.0, green: 0.72, blue: 0.30, alpha: 1)
+    static let lampMoon = SKColor(red: 0.55, green: 0.95, blue: 1.0, alpha: 1)
+    static let lampWitch = SKColor(red: 1.0, green: 0.35, blue: 0.95, alpha: 1)
+    static let lampSwamp = SKColor(red: 0.72, green: 0.48, blue: 1.0, alpha: 1)
+    static let lampRoad = SKColor(red: 0.50, green: 1.0, blue: 0.50, alpha: 1)
+    static let lampEmber = SKColor(red: 1.0, green: 0.48, blue: 0.24, alpha: 1)
+    static let lampLife = SKColor(red: 0.55, green: 1.0, blue: 0.45, alpha: 1)
+    static let lampSilver = SKColor(red: 0.92, green: 0.95, blue: 1.0, alpha: 1)
+
+    /// A soft round glow (drawn once), added under each lit cap.
+    private static let lampGlow: SKTexture = {
+        let n = 64
+        let img = UIGraphicsImageRenderer(size: CGSize(width: n, height: n)).image { ctx in
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let colors = [UIColor(white: 1, alpha: 0.9).cgColor, UIColor(white: 1, alpha: 0.0).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: cs, colors: colors, locations: [0, 1]) {
+                let c = CGPoint(x: n / 2, y: n / 2)
+                ctx.cgContext.drawRadialGradient(g, startCenter: c, startRadius: 0, endCenter: c, endRadius: CGFloat(n) / 2,
+                                                 options: [])
+            }
+        }
+        return SKTexture(image: img)
+    }()
+
+    private func addLamps() {
+        let tex = SKTexture(imageNamed: "qf2_lamp")
+        tex.filteringMode = .nearest
+        let arrow = SKTexture(imageNamed: "qf3_arrow")
+        arrow.filteringMode = .nearest
+        for (group, spots, degrees) in Self.lampSpots {
+            var nodes: [SKSpriteNode] = []
+            for (i, p) in spots.enumerated() {
+                let s = Self.lampSize(group, i)
+                let t = degrees == nil ? tex : arrow
+                let h = s * t.size().height / max(t.size().width, 1)
+                let glow = SKSpriteNode(texture: Self.lampGlow, size: CGSize(width: s * 2.6, height: s * 2.6))
+                glow.blendMode = .add
+                glow.alpha = 0.75
+                glow.zPosition = -0.05
+                glow.name = "glow"
+                let cap = SKSpriteNode(texture: t, size: CGSize(width: s, height: h))
+                cap.position = p
+                cap.zRotation = (degrees ?? 0) * .pi / 180
+                cap.zPosition = -18.3
+                cap.colorBlendFactor = 0.75
+                cap.alpha = 0
+                cap.addChild(glow)
+                addChild(cap)
+                nodes.append(cap)
+            }
+            lamps[group] = nodes
+        }
+        lampShown = [:]
+    }
+
+    /// One group's look: "off", "on" or "flash" in a colour; `count` lights only the first n (the HP row).
+    private func setLamps(_ group: String, _ state: String, _ color: SKColor, count: Int? = nil) {
+        let key = "\(state)|\(color.description)|\(count ?? -1)"
+        guard lampShown[group] != key, let nodes = lamps[group] else { return }
+        lampShown[group] = key
+        for (i, cap) in nodes.enumerated() {
+            cap.removeAction(forKey: "flash")
+            let lit = state != "off" && i < (count ?? nodes.count)
+            cap.color = color
+            (cap.childNode(withName: "glow") as? SKSpriteNode)?.color = color
+            (cap.childNode(withName: "glow") as? SKSpriteNode)?.colorBlendFactor = 1
+            guard lit else { cap.run(.fadeAlpha(to: 0, duration: 0.12)); continue }
+            if state == "flash" {
+                cap.alpha = 1
+                let delay = SKAction.wait(forDuration: 0.09 * Double(nodes.count - 1 - i))   // the arrow chases up
+                cap.run(.sequence([delay, .repeatForever(.sequence([.fadeAlpha(to: 1, duration: 0.05), .wait(forDuration: 0.22),
+                                                                    .fadeAlpha(to: 0.15, duration: 0.12), .wait(forDuration: 0.18)]))]),
+                        withKey: "flash")
+            } else {
+                cap.run(.fadeAlpha(to: 1, duration: 0.12))
+            }
+        }
+    }
+
+    /// Each frame: light the inserts from the rules (cheap: a group only changes when its look does).
+    private func updateLamps(_ now: TimeInterval) {
+        guard !lamps.isEmpty else { return }
+        let felled = witch.active || witchStartAt != nil || treantRegrowing
+        let barkUp = bark.contains(where: { !$0.isDown })
+        let witchIn: Int? = witch.active ? witch.lantern : nil
+        // The orbits lead to the moon lanes: lit while a moon is dark, chasing when one more makes a Full Moon.
+        let moonsLeft = moonLit.filter { !$0 }.count
+        let orbit = moonsLeft == 0 ? "off" : (moonsLeft == 1 ? "flash" : "on")
+        setLamps("leftOrbit", orbit, Self.lampMoon)
+        setLamps("rightOrbit", orbit, Self.lampMoon)
+        // The scoops: lit while their find is still there; the Witch's lantern chases purple.
+        if witchIn == 0 { setLamps("well", "flash", Self.lampWitch) }
+        else { setLamps("well", searched.contains(.well) ? "off" : "on", Self.lampSwamp) }
+        setLamps("log", searched.contains(.log) ? "off" : "on", Self.lampEmber)
+        // The Old Road: always a shot; chasing once it leaves the forest.
+        setLamps("oldRoad", exitLit ? "flash" : "on", Self.lampRoad)
+        // The Treant: the bark lit, the bare trunk chasing; the Witch's stump purple.
+        if witchIn == 1 { setLamps("trunk", "flash", Self.lampWitch) }
+        else if felled { setLamps("trunk", "off", Self.lampAmber) }
+        else { setLamps("trunk", barkUp ? "on" : "flash", Self.lampAmber) }
+        setLamps("lantern", witchIn == 2 ? "flash" : "off", Self.lampWitch)
+        // The monster's HP in fifths (the Treant green, the Witch purple).
+        let hpCount: Int
+        let hpColor: SKColor
+        if witch.active {
+            hpCount = Int((CGFloat(witch.hp) / CGFloat(max(1, mhp(QfMonsterHP.witch))) * 5).rounded(.up))
+            hpColor = Self.lampWitch
+        } else if felled {
+            hpCount = 0; hpColor = Self.lampLife
+        } else {
+            hpCount = Int((CGFloat(treantHP) / CGFloat(max(1, mhp(QfMonsterHP.treant))) * 5).rounded(.up))
+            hpColor = Self.lampLife
+        }
+        setLamps("hp", hpCount > 0 ? "on" : "off", hpColor, count: hpCount)
+        // The ball save (chasing in its last 2 s) and the Knight's shield.
+        let saveLeft = ballSaveUntil - now
+        setLamps("save", saveLeft <= 0 ? "off" : (saveLeft < 2 ? "flash" : "on"), Self.lampMoon)
+        setLamps("shield", (!shieldUsed && game.run.className == "Knight") ? "on" : "off", Self.lampSilver)
+    }
+
+    private func showMoons() {
+        for (i, lamp) in moonLamps.enumerated() {
+            lamp.alpha = moonLit[i] ? 1 : 0.28
+            lamp.colorBlendFactor = moonLit[i] ? 0 : 0.6
+            lamp.color = .black
+        }
+    }
+
+    /// A ball rolled down a moon lane.
+    private func moonLane(_ i: Int) {
+        game.add(QfPoints.target)
+        kit.play(.rollover, volume: Float(settings.soundVolume) * 0.5)
+        labEvent("moonLane")
+        guard !moonLit[i] else { return }
+        moonLit[i] = true
+        if moonLit.allSatisfy({ $0 }) {
+            moonLit = [false, false, false]
+            let before = game.run.hp
+            game.run.hp = min(game.run.maxHP, game.run.hp + 3)
+            _ = game.raiseMultiplier()
+            game.add(QfPoints.target * 5)
+            showBanner("FULL MOON · +\(game.run.hp - before) HP · ×\(game.multiplier)")
+            for lamp in moonLamps {
+                lamp.run(.sequence([.repeat(.sequence([.fadeAlpha(to: 1, duration: 0.08), .fadeAlpha(to: 0.3, duration: 0.08)]), count: 5)]))
+            }
+            run(.sequence([.wait(forDuration: 0.85), .run { [weak self] in self?.showMoons() }]))
+            updateStatus()
+        } else {
+            showBanner("MOON LANE · \(moonLit.filter { $0 }.count)/3")
+            showMoons()
+        }
+    }
+
+    /// The flippers move the lit moons along (left: one lane left, right: one lane right).
+    private func rotateMoons(right: Bool) {
+        guard moonLit.contains(true), !moonLit.allSatisfy({ $0 }) else { return }
+        moonLit = right ? [moonLit[2], moonLit[0], moonLit[1]] : [moonLit[1], moonLit[2], moonLit[0]]
+        showMoons()
     }
 
     // MARK: - Sprites (T9 M2 art round 1: SpriteCook picks in Assets.xcassets/QfArt)
@@ -760,6 +940,25 @@ final class QfTableScene: SKScene, RendererHostedScene {
         shadow.run(.repeatForever(.sequence([shrink, grow])))
     }
 
+    /// T9 M9 v4: a dark halo and a pulsing coloured glow behind a monster's sprite, so it reads on the painted floor.
+    private func addHalo(behind sprite: SKSpriteNode, color: SKColor, size: CGFloat) {
+        let dark = SKSpriteNode(texture: Self.lampGlow, size: CGSize(width: size * 1.3, height: size * 1.3))
+        dark.color = .black
+        dark.colorBlendFactor = 1
+        dark.alpha = 0.6
+        dark.zPosition = -0.04
+        let glow = SKSpriteNode(texture: Self.lampGlow, size: CGSize(width: size * 1.15, height: size * 1.15))
+        glow.color = color
+        glow.colorBlendFactor = 1
+        glow.blendMode = .add
+        glow.alpha = 0.6
+        glow.zPosition = -0.02
+        glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.3, duration: 0.8), .fadeAlpha(to: 0.65, duration: 0.8)])))
+        sprite.addChild(dark)
+        sprite.addChild(glow)
+    }
+    static let ghostGlow = SKColor(red: 0.45, green: 1.0, blue: 0.65, alpha: 1)
+
     /// A quick white hit flash.
     private func flash(_ sprite: SKSpriteNode?) {
         guard let sprite else { return }
@@ -809,7 +1008,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         let size = tex.size()
         treantFace.size = CGSize(width: Self.treantFaceHeight * size.width / max(size.height, 1), height: Self.treantFaceHeight)
     }
-    private static let treantFaceHeight: CGFloat = 84      // M2 v2: bigger (Aaron); grows out over the block's top
+    private static let treantFaceHeight: CGFloat = 180     // T9 M9 v1: the whole SpriteCook Treant, in its clearing
     /// From the Witch's banishing until the new Treant's bark rises (the face stays felled).
     private var treantRegrowing = false
 
@@ -851,7 +1050,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         marker.glowWidth = 6
         marker.zPosition = -15.5
         marker.alpha = 0
-        let wsp = addSprite("qf_witch", to: marker, height: 74, at: CGPoint(x: 0, y: 22), z: 0.2)  // M2 v2: bigger
+        let wsp = addSprite("qf3_witch", to: marker, height: Self.witchHeight, at: CGPoint(x: 0, y: 34), z: 0.2)  // T9 M9 v4
+        addHalo(behind: wsp, color: SKColor(red: 1.0, green: 0.35, blue: 0.95, alpha: 1), size: 100)
         witchSprite = wsp
         addFloat(to: marker, sprite: wsp, lift: 6, shadowWidth: 40, shadowAlpha: 0.45)               // M2 v8
         addChild(marker)
@@ -916,6 +1116,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
     private func startWitch() {
         witch = Witch()
+        setWitchLook(hurt: false)
         witch.hp = mhp(QfMonsterHP.witch)                       // T9 M8: tougher on an elite visit
         witch.active = true
         witch.lantern = Int.random(in: 0..<3)
@@ -972,7 +1173,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     private func witchDissolve() {
         guard let w = witchSprite else { return }
         let k = witchMarker.xScale                              // she pulses with her ring
-        let side = 88 * k                                       // the 112 px frame round her 74 pt figure
+        let side = 88 * k * Self.witchHeight / 74               // the 112 px frame round her figure (74 pt then, bigger now)
         let fx = SKSpriteNode(texture: Self.witchBanishFrames[0], size: CGSize(width: side, height: side))
         fx.position = CGPoint(x: witchMarker.position.x + w.position.x * k, y: witchMarker.position.y + w.position.y * k)
         fx.zPosition = 14
@@ -982,8 +1183,20 @@ final class QfTableScene: SKScene, RendererHostedScene {
         fx.run(.sequence([.animate(with: Self.witchBanishFrames, timePerFrame: 0.09), .removeFromParent()]))
     }
 
+    /// T9 M9 v4: her height, and her look (hurt once she has taken damage).
+    private static let witchHeight: CGFloat = 110
+    private func setWitchLook(hurt: Bool) {
+        guard let w = witchSprite else { return }
+        let tex = SKTexture(imageNamed: hurt ? "qf3_witch_hurt" : "qf3_witch")
+        tex.filteringMode = .nearest
+        w.texture = tex
+        let size = tex.size()
+        w.size = CGSize(width: Self.witchHeight * size.width / max(size.height, 1), height: Self.witchHeight)
+    }
+
     private func placeWitchMarker() {
         witchMarker.position = Self.lanternSpots[witch.lantern]
+        witchSprite?.position.x = witch.lantern == 0 ? 26 : 0   // T9 M9 v4: off the left wall at the Old Well
         Effects.burst(in: self, at: witchMarker.position, color: Self.witchColor, count: 10, speed: 120,
                       lifetime: 0.35, size: 0.25)
     }
@@ -1006,6 +1219,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             return
         }
         witch.hp = max(0, witch.hp - damage)
+        setWitchLook(hurt: true)
         flash(witchSprite)
         shake(witchSprite, by: 3)
         game.add(QfPoints.target * 2)
@@ -1075,8 +1289,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
         node.zPosition = 12                                   // over the floor ball: it passes through
         node.alpha = 0
         Self.hideShape(node)
-        let ds = addSprite("qf_ghost", to: node, height: 54)
-        ds.alpha = 0.65
+        let ds = addSprite("qf3_ghost", to: node, height: 66)       // T9 M9 v4: the new ghost, bigger and bolder
+        ds.alpha = 0.9
+        addHalo(behind: ds, color: Self.ghostGlow, size: 64)
         drifterSprite = ds
         addFloat(to: node, sprite: ds, shadowAlpha: 0.3)
         addChild(node)
@@ -1115,7 +1330,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         node.alpha = 0
         node.position = QfForestLayout.ghostHaunts[1]
         Self.hideShape(node)
-        let gsp = addSprite("qf_ghost", to: node, height: 54)
+        let gsp = addSprite("qf3_ghost", to: node, height: 70)      // T9 M9 v4: the new ghost, bigger and bolder
+        addHalo(behind: gsp, color: Self.ghostGlow, size: 68)
         ghostSprite = gsp
         addFloat(to: node, sprite: gsp)
         let body = SKPhysicsBody(circleOfRadius: r)
@@ -1334,6 +1550,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
         treantHP = mhp(QfMonsterHP.treant)
         digSpins = 0
         searched = []
+        moonLit = [false, false, false]
+        bumperHits = 0
+        if !moonLamps.isEmpty { showMoons() }
         ballSaveUntil = 0
         shieldUsed = false
         defeats = 0
@@ -1507,11 +1726,10 @@ final class QfTableScene: SKScene, RendererHostedScene {
         if rulesHold { left = true; right = true }
         #endif
         if nudge.tilted { left = false; right = false }      // tilted: dead flippers until the next ball
-        if left && !leftFlipper.isPressed { sfx(.flipper) }
-        if right && !rightFlipper.isPressed { sfx(.flipper) }
+        if left && !leftFlipper.isPressed { sfx(.flipper); rotateMoons(right: false) }
+        if right && !rightFlipper.isPressed { sfx(.flipper); rotateMoons(right: true) }
         leftFlipper.isPressed = left
         rightFlipper.isPressed = right
-        upperFlipper.isPressed = right
     }
 
     private func applyNudge(_ direction: Nudge.Direction) {
@@ -1623,7 +1841,6 @@ final class QfTableScene: SKScene, RendererHostedScene {
         #endif
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
-        upperFlipper.step(dt: dt)
         updateRides(dt)
         handBallsToSwingingFlippers()
         slingshots.forEach { $0.settle() }
@@ -1631,7 +1848,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         updateScoops(now)
         updateBark(now)
         updateWisps(now, dt: step)
-        setDiverterUp(wisps.contains { $0.alive })
+        updateLamps(now)
         updateGhost(now)
         updateDrifter(now)
         updateRoots(now)
@@ -1646,7 +1863,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 t.node.strokeColor = Self.targetColor
             }
         }
-        if now - lastSpinAt > 0.15 { spinnerFlash?.strokeColor = Self.kickColor }
+        if now - lastSpinAt > 0.15 { spinnerFlash?.strokeColor = .clear }
 
         if let due = bannerClearAt, now >= due {
             bannerClearAt = nil
@@ -1697,7 +1914,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         guard QfTableLayout.flipperModel else { return }
         let r = QfTableLayout.ballRadius
         for ball in balls where ball.isOnFloor {
-            for f in [leftFlipper!, rightFlipper!, upperFlipper!] where f.isSwingingUp && f.reaches(ball.position, ballRadius: r) {
+            for f in [leftFlipper!, rightFlipper!] where f.isSwingingUp && f.reaches(ball.position, ballRadius: r) {
                 ball.flipperGhostSteps = max(ball.flipperGhostSteps, 1)
             }
         }
@@ -2218,12 +2435,12 @@ final class QfTableScene: SKScene, RendererHostedScene {
         gate.removeAction(forKey: "blink")
         if lit {
             gate.strokeColor = Self.targetColor
-            gate.fillColor = Self.targetColor.withAlphaComponent(0.25)
+            gate.fillColor = Self.targetColor.withAlphaComponent(0.18)
             gate.run(.repeatForever(.sequence([.fadeAlpha(to: 0.35, duration: 0.35), .fadeAlpha(to: 1, duration: 0.35)])),
                      withKey: "blink")
         } else {
-            gate.strokeColor = Self.targetColor.withAlphaComponent(0.35)
-            gate.fillColor = SKColor(white: 0.05, alpha: 1)
+            gate.strokeColor = .clear
+            gate.fillColor = .clear
             gate.alpha = 1
         }
     }
@@ -2280,11 +2497,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
     /// The solid blocks (closed outlines): a floor ball whose centre ends up inside one is put back just outside its
     /// nearest edge, with any velocity into that edge removed (CHOMP! M3 v13).
-    private let solidBlocks: [[CGPoint]] = [
-        QfForestLayout.island,
-        QfForestLayout.lanternBlock + [CGPoint(x: QfForestLayout.wallRightX, y: QfForestLayout.lanternBlock[0].y),
-                                       QfForestLayout.lanternBlock[0]],
-    ]
+    private let solidBlocks: [[CGPoint]] = [QfForestLayout.island]
 
     private static func inside(_ p: CGPoint, _ closed: [CGPoint]) -> Bool {
         let poly = closed.first == closed.last ? Array(closed.dropLast()) : closed
@@ -2387,7 +2600,6 @@ final class QfTableScene: SKScene, RendererHostedScene {
             if ball.isOnFloor {
                 leftFlipper.solveSwing(ball, ballRadius: r)
                 rightFlipper.solveSwing(ball, ballRadius: r)
-                upperFlipper.solveSwing(ball, ballRadius: r)
                 keepOutOfSolids(ball)
                 keepInsideOuterWall(ball)
                 let v = body.velocity
@@ -2399,20 +2611,6 @@ final class QfTableScene: SKScene, RendererHostedScene {
                 let p = ball.position
                 // The launch gate is solid only for a ball on its playfield side (a plunge passes up through it).
                 ball.setLaunchGateSolid(p.x > F.laneWallX - 40 && Self.aboveLaunchGate(p))
-                // The upper flipper's diverter: solid only while raised, for a ball above it. A ball turns it solid
-                // only once clear of the line (so a ball rising up through it is never caught inside it), then keeps
-                // it while it stays above.
-                if !diverterUp || !Self.aboveDiverter(p) {
-                    ball.setDiverterSolid(false)
-                } else if !ball.diverterSolid, Self.distanceToDiverter(p) > r + 1 {
-                    ball.setDiverterSolid(true)
-                }
-                // The orbit stop: the same rule, on its right side (counterclockwise orbits and plunges meet it).
-                if !diverterUp || !Self.rightOfOrbitStop(p) {
-                    ball.setOrbitStopSolid(false)
-                } else if !ball.orbitStopSolid, Self.distance(p, toSegment: QfForestLayout.orbitStop) > r + 1 {
-                    ball.setOrbitStopSolid(true)
-                }
                 // The Graveyard spinner: every crossing digs (spins from the ball's speed).
                 let (sa, sb) = F.spinnerLine
                 if (p0.y - sa.y) * (p.y - sa.y) < 0, p.x > sa.x, p.x < sb.x {
@@ -2437,6 +2635,19 @@ final class QfTableScene: SKScene, RendererHostedScene {
                     showBanner("GRAVEYARD ORBIT")
                     labEvent("orbit")
                 }
+                // T9 M9 v1: the East orbit made: crossing the line near the arch's top-left going left.
+                let (ea, eb) = F.orbitMadeLineLeft
+                if p0.x > ea.x, p.x <= ea.x, p.y > ea.y, p.y < eb.y, p.y > 1270 {
+                    game.add(QfPoints.orbit)
+                    sfx(.orbit)
+                    showBanner("EAST ORBIT")
+                    labEvent("eastOrbit")
+                }
+                // T9 M9 v1: the moon lanes: rolling down through a lane's line.
+                if p0.y >= F.topLaneY, p.y < F.topLaneY, v.dy < 0,
+                   let i = F.topLaneCenters.firstIndex(where: { abs(p.x - $0) < 25 }) {
+                    moonLane(i)
+                }
                 catchInScoops(ball, from: p0, to: p)
             }
             ball.previousPosition = ball.position
@@ -2452,30 +2663,9 @@ final class QfTableScene: SKScene, RendererHostedScene {
         placeBuildTag()
     }
 
-    /// M2 v8: the stacked props carved from SpriteCook model sheets (tools/qf_stack_carve.py): the Old Well's stone ring
-    /// (ad93fe30), the hollow log over its scoop (c874086e) and rune-stone posts (031583d9) on the table's small posts.
-    private func addStackedProps() {
-        let F = QfForestLayout.self
-        func add(_ sheet: String, _ count: Int, _ nx: Int, _ ny: Int, voxel: CGFloat = 1, at p: CGPoint, z: CGFloat) {
-            let st = QfStack(sheet: sheet, count: count, voxelsX: nx, voxelsY: ny, voxel: voxel, at: p)
-            st.node.zPosition = z
-            addChild(st.node)
-            stacks.append(st)
-        }
-        add("qf_stack_well", 12, 44, 44, at: F.wellHole, z: -17.5)
-        // the hollow log doesn't stack well (Aaron: "I can't tell what this is"): a single SpriteCook drawing
-        // (bdef681a) at the table's angle, its dark open end over the scoop
-        let log = SKNode()
-        log.position = CGPoint(x: F.logHole.x + 6.9, y: F.logHole.y + 6.4)
-        log.zPosition = -17.5
-        addSprite("qf_log", to: log, height: 60)          // v10: brightened, with a moonlit rim (Aaron: too dark)
-        addChild(log)
-        for p in [F.laneGuidePostLeft, F.laneGuidePostRight, F.orbitPost] + F.wellPosts + F.laneMouthPosts {
-            // branch quest-sprite-stacking: carved by the sprite-stacking skill (--round, 22 slices of 34x28),
-            // palette-locked; 0.41 pt voxels = 14 pt wide
-            add("qf_stack_post", 22, 34, 28, voxel: 0.41, at: p, z: -17.4)
-        }
-    }
+    /// T9 M9 v1: the well, the log and the posts are baked into the new playfield art now (the stacked lanterns and the
+    /// gravestone still rise for the Witch's fight).
+    private func addStackedProps() {}
 
     /// M2 v7: lean every stacked prop with the camera (the top tilts away from the middle of the view).
     private func updateStacks() {
@@ -2500,6 +2690,28 @@ final class QfTableScene: SKScene, RendererHostedScene {
         guard let ballNode = ballBody.node as? QfBall, let node = other.node else { return }
 
         switch other.categoryBitMask {
+        case QfPhysicsCategory.bumper:
+            guard let i = bumperNodes.firstIndex(where: { $0 === node }), gameTime - bumperLastHit[i] > 0.05 else { break }
+            bumperLastHit[i] = gameTime
+            let c = node.position, p = ballNode.position
+            let d = max(hypot(p.x - c.x, p.y - c.y), 0.001)
+            let kick: CGFloat = 760
+            ballBody.velocity = CGVector(dx: (p.x - c.x) / d * kick, dy: (p.y - c.y) / d * kick)
+            game.add(QfPoints.slingshot)
+            bumperHits += 1
+            kit.play(.bumper, volume: Float(settings.soundVolume) * 0.6)
+            hitHaptic.impactOccurred(intensity: 0.7)
+            node.removeAction(forKey: "pop")
+            node.setScale(1)
+            node.run(.sequence([.scale(to: 1.18, duration: 0.04), .scale(to: 1, duration: 0.12)]), withKey: "pop")
+            if let sp = node as? SKSpriteNode { flash(sp) }
+            Effects.burst(in: self, at: c, color: SKColor(red: 0.5, green: 1, blue: 0.9, alpha: 1), count: 8,
+                          speed: 150, lifetime: 0.3, size: 0.22)
+            labEvent("bumper")
+            if bumperHits % 10 == 0 {
+                game.run.earn(2 * goldScale)
+                showBanner("MUSHROOM SPORES · +\(2 * goldScale) GOLD")
+            }
         case QfPhysicsCategory.slingshot:
             if let sling = node.parent as? QfSlingshot, sling.hit(ball: ballBody, at: gameTime) {
                 game.add(QfPoints.slingshot)
@@ -2599,7 +2811,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
                     showBanner("TRUNK −\(damage) · \(treantHP) HP LEFT")
                     flash(treantFace)
                     shake(treantFace, by: 3)
-                    Effects.burst(in: self, at: CGPoint(x: QfForestLayout.centerX, y: 1030), color: Self.barkColor,
+                    Effects.burst(in: self, at: CGPoint(x: QfForestLayout.centerX, y: 915), color: Self.barkColor,
                                   count: 10, speed: 160, lifetime: 0.4, size: 0.25)
                 }
                 updateStatus()
@@ -2691,7 +2903,7 @@ extension QfTableScene: ShotLabHost {
     var shotLabTableName: String { "Quest & Flipper" }
 
     /// The shots that end a trial (wisps, slings and the spinner are noted only).
-    var shotLabMajorEvents: Set<String> { ["well", "log", "bark", "trunk", "eastLantern", "oldRoad", "orbit"] }
+    var shotLabMajorEvents: Set<String> { ["well", "log", "bark", "trunk", "eastLantern", "oldRoad", "orbit", "eastOrbit"] }
 
     /// Neon's kit and gravity (−6.0): the same sweeps as Neon (the angled feeds bring an inlane ball in ~0.9 s).
     var shotLabCradleDelays: ClosedRange<Double> { 0.20...1.00 }
@@ -2716,10 +2928,10 @@ extension QfTableScene: ShotLabHost {
     }
 
     /// The shot line (the lane mouths) and the ghosts' height, to see where near misses cross.
-    var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "ghosts", y: 738), ShotLab.Probe(name: "mouths", y: 805)] }
+    var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "ghosts", y: 738), ShotLab.Probe(name: "mouths", y: 828)] }
 
     func shotLabSetFlipper(_ index: Int, pressed: Bool) {
-        if index == 0 { leftFlipper.isPressed = pressed } else { rightFlipper.isPressed = pressed; upperFlipper.isPressed = pressed }
+        if index == 0 { leftFlipper.isPressed = pressed } else { rightFlipper.isPressed = pressed }
     }
 
     func shotLabPlaceBall(at point: CGPoint) {
@@ -2779,7 +2991,6 @@ extension QfTableScene: ShotLabHost {
         lastStep = dt
         leftFlipper.step(dt: dt)
         rightFlipper.step(dt: dt)
-        upperFlipper.step(dt: dt)
         updateRides(dt)
         handBallsToSwingingFlippers()
         slingshots.forEach { $0.settle() }
@@ -2787,7 +2998,6 @@ extension QfTableScene: ShotLabHost {
         updateScoops(gameTime)
         updateBark(gameTime)
         updateWisps(gameTime, dt: TimeInterval(dt))
-        setDiverterUp(wisps.contains { $0.alive })
         if lab.update(now: now) {
             game.banner = lab.progressText
         } else {
@@ -2812,7 +3022,7 @@ extension QfTableScene: PlayLabHost {
     var playLabVariantCount: Int { 1 }
 
     /// Shot events that count as objectives the first time each game (labEvent reports them).
-    static let playLabShotObjectives: Set<String> = ["well", "log", "orbit", "oldRoad", "eastLantern"]
+    static let playLabShotObjectives: Set<String> = ["well", "log", "orbit", "eastOrbit", "oldRoad", "eastLantern", "moonLane"]
 
     var playLabObjectives: [PlayObjective] {
         [PlayObjective(name: "wisp", text: "Burst a wisp in the glade"),
@@ -2821,6 +3031,8 @@ extension QfTableScene: PlayLabHost {
          PlayObjective(name: "well", text: "Search the Old Well"),
          PlayObjective(name: "eastLantern", text: "Hit the East lantern"),
          PlayObjective(name: "oldRoad", text: "Make the Old Road ramp"),
+         PlayObjective(name: "eastOrbit", text: "Make the East orbit"),
+         PlayObjective(name: "moonLane", text: "Roll through a moon lane"),
          PlayObjective(name: "ghost", text: "Banish a ghost at its haunt"),
          PlayObjective(name: "drifter", text: "Banish the drifting ghost"),
          PlayObjective(name: "barkBroken", text: "Break the Treant's bark"),
@@ -2961,7 +3173,7 @@ extension QfTableScene: PlayLabHost {
             want.append("bark")
         }
         playLabLit = Set(want)
-        for s in ["log", "orbit", "well", "eastLantern", "oldRoad"] where !want.contains(s) { want.append(s) }
+        for s in ["log", "orbit", "eastOrbit", "well", "eastLantern", "oldRoad"] where !want.contains(s) { want.append(s) }
         return want
     }
 
@@ -3077,7 +3289,8 @@ extension QfTableScene {
         let cal: [(String, String)] = [
             ("bark0", "bark"), ("bark1", "bark"), ("bark2", "bark"), ("trunk", "trunk"),
             ("eastLantern", "eastLantern"), ("oldRoad", "oldRoad"),
-            ("spinner", "spinner"), ("orbit", "orbit"), ("log", "log"), ("well", "well")
+            ("spinner", "spinner"), ("orbit", "orbit"), ("eastOrbit", "eastOrbit"), ("log", "log"), ("well", "well"),
+            ("bumper0", "bumper"), ("moonLane1", "moonLane")
         ]
         s["calibrate"] = cal.flatMap { c -> [RulesStep] in [.wait(0.6), .shot(c.0), .expect("event:" + c.1)] }
         s["treant"] = [
@@ -3114,8 +3327,12 @@ extension QfTableScene {
             .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
             .assertScoreDelta(50_000)
         ]
+        s["moons"] = [                                          // T9 M9 v1: three moon lanes = a full moon
+            .wait(0.4), .shot("moonLane0"), .expect("MOON LANE · 1/3"), .shot("moonLane1"), .expect("MOON LANE · 2/3"),
+            .shot("moonLane2"), .expect("FULL MOON")
+        ]
         s["plungeGhostRoots"] = [
-            .assertFlag("diverterUp", true), .plunge(0.95), .wait(1.2),
+            .plunge(0.95), .wait(1.2),
             .act("showGhost"), .shot("ghost"), .expect("GHOST BANISHED"),
             .act("raiseRoots"), .assertFlag("rootsUp", true),
             .shot("roots"), .expect("ROOTS KNOCKED BACK"), .assertFlag("rootsUp", false)
@@ -3139,13 +3356,14 @@ extension QfTableScene {
         switch name {
         case "bark0", "bark1", "bark2":
             let i = Int(String(name.last!))!
-            return (CGPoint(x: QfForestLayout.barkCenters[i].x, y: QfForestLayout.treantMouthY), CGVector(dx: 0, dy: 1500))
-        case "trunk":
-            return (CGPoint(x: QfForestLayout.centerX, y: 920), CGVector(dx: 0, dy: 2000))
-        case "eastLantern":
+            return (CGPoint(x: QfForestLayout.barkCenters[i].x, y: QfForestLayout.treantMouthY - 50), CGVector(dx: 0, dy: 1500))
+        case "trunk":                                           // up the clearing (through the bark's gap once it's down)
+            return (CGPoint(x: QfForestLayout.centerX, y: QfForestLayout.treantMouthY - 50), CGVector(dx: 0, dy: 2000))
+        case "eastLantern":                                     // along the left flipper's line to the face
             let (a, b) = QfForestLayout.lanternFace
             let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-            return at(mid, normal: QfForestLayout.lanternNormal)
+            let u = CGVector(dx: 244 / 692.4, dy: 648 / 692.4)
+            return (CGPoint(x: mid.x - u.dx * 200, y: mid.y - u.dy * 200), CGVector(dx: u.dx * 1600, dy: u.dy * 1600))
         case "oldRoad":
             return (CGPoint(x: QfForestLayout.rampCenterX, y: QfForestLayout.rampMouthY - 20), CGVector(dx: 0, dy: 1700))
         case "spinner":
@@ -3153,8 +3371,16 @@ extension QfTableScene {
             return (CGPoint(x: (a.x + b.x) / 2, y: a.y - 50), CGVector(dx: 0, dy: 1200))
         case "orbit":
             return (CGPoint(x: QfForestLayout.orbitMadeLine.0.x - 42, y: 1295), CGVector(dx: 1200, dy: 0))
+        case "eastOrbit":
+            return (CGPoint(x: QfForestLayout.orbitMadeLineLeft.0.x + 42, y: 1300), CGVector(dx: -1200, dy: 0))
         case "log":
-            return (CGPoint(x: QfForestLayout.logHole.x, y: 785), CGVector(dx: 0, dy: 1500))
+            return (CGPoint(x: QfForestLayout.logHole.x, y: 790), CGVector(dx: 0, dy: 1500))
+        case "bumper0":
+            let c = QfForestLayout.bumpers[0]
+            return (CGPoint(x: c.x, y: c.y - 60), CGVector(dx: 0, dy: 900))
+        case "moonLane0", "moonLane1", "moonLane2":             // dropped into the lane from just above it
+            let i = Int(String(name.last!))!
+            return (CGPoint(x: QfForestLayout.topLaneCenters[i], y: QfForestLayout.topLaneGuideTop + 4), CGVector(dx: 0, dy: -300))
         case "well":
             return (CGPoint(x: 130, y: 550), CGVector(dx: -900, dy: 950))
         case "witchLit":
@@ -3218,7 +3444,6 @@ extension QfTableScene: RulesLabHost {
         if exitLit { f.insert("exitLit") }
         if bark.allSatisfy({ $0.isDown }) { f.insert("barkBroken") }
         if witch.active { f.insert("witchActive") }
-        if diverterUp { f.insert("diverterUp") }
         if rootsUp { f.insert("rootsUp") }
         if graveUp { f.insert("graveUp") }
         if nudge.tilted { f.insert("tilted") }

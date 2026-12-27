@@ -76,6 +76,15 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | Beach sounds: steel drums, ukulele, marimba, whistles, gulls, splashes, the wave whoosh, Biscuit's bark, jackpots and fanfares (chomp_sfx_*.wav) and the surf bed (chomp_bed_*.wav) | ChompSounds/ | Synthesized for this table (tools/chomp_make_sfx.py, chomp_make_bed.py) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
 
+## Table 08 · Neon Labyrinth
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| The grid, walls, rooms, lamps and glow | NeonLabyrinth/ (SpriteKit shapes) | Drawn in code for this table | Original, no license needed |
+| How to Play pictures and card picture | NeonLabyrinth/nl_howto_maze.jpg, nl_goal_*.jpg; Assets.xcassets/NeonArt/neon_lab_thumb | The table's own frames (tools/nl_pose_shots.sh, tools/nl_howto_goals.py) | Original, no license needed |
+| Synth sounds: portal, breach, uplink, ramp, capture, switch, blip, drain, whoosh, Core (nl_sfx_*.wav) and the bed layers (nl_loop_*.wav) | NlSounds/ | Synthesized for this table (tools/nl_make_sfx.py) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
 ## Table 14
 
 | Asset | File | Source | License |

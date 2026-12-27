@@ -90,7 +90,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .chomp:
             return "A shark with an ego terrorizes Calamity Island, and the mayor won't close the beach. A summer-movie spoof on a real table's rules."
         case .neon:
-            return "A program breaks into a neon grid of one-screen tables. Solve each sector's lock to move through the maze to the Core. Being built now."
+            return "A program breaks into a neon maze of one-screen tables, a new maze every game. Crack each sector's room to find the way through to the Core."
         case .quest:
             return "A pixel-art fantasy roguelite. Fight the Haunted Forest's monsters, search for loot and choose when to leave. Drains cost HP. Being built now."
         case .alive:
@@ -117,7 +117,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .lamplight: return ["Cozy", "Collections", "The loft", "A cat", "Seasons"]
         case .grandTour: return ["Liftoff", "Planet window", "Timed tour", "Parallax ramps", "Pluto"]
         case .chomp: return ["Four flippers", "Roaming fin", "Shark in the boat", "Rules Lab", "Action button"]
-        case .neon: return ["A maze of tables", "One-screen cells", "In progress"]
+        case .neon: return ["A maze of tables", "Twelve rooms", "A new maze every game", "Rules Lab"]
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
         case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
         case .naturalist: return ["24 creatures to net", "A pond with its own flippers", "Field journal", "Companions", "Day and night"]
@@ -160,7 +160,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .lamplight: return "lmp_lab_thumb"     // the shop on a festival evening (tools/lmp_howto.py)
         case .grandTour: return "tour_lab_thumb"    // T6 M10 r4: the table mid-tour (Jupiter Storm), a posed TOP capture
         case .chomp: return "chomp_lab_thumb"       // T7 M9 v5: the postcard table, Kevin up in the boat (a Rules Lab capture)
-        case .neon: return nil                      // grey box until the art milestone
+        case .neon: return "neon_lab_thumb"        // T8 M9: the Core cell, from the -nlPose Core capture (build/nl_poses)
         case .quest: return nil                     // grey box until the art milestone
         case .alive: return nil                     // grey box until the art milestone
         case .naturalist: return "nat_lab_thumb"    // the table during a Grove Expedition (tools/nat_howto.py)

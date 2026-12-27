@@ -161,13 +161,17 @@ extension LabTable {
                 LabStat(label: "Art", value: "Coming later: flat cartoon art drawn in code"),
             ]
         case .neon:
-            // T8 M1: one cell in grey box so far.
+            // T8 M9 v2: finished (Aaron 12-27).
             return [
-                LabStat(label: "Table size", value: "600 × 1060 points a cell, one screen each, at real ball size"),
-                LabStat(label: "Camera", value: "The whole cell on screen"),
+                LabStat(label: "Table size", value: "600 × 1060 points a cell, one screen each, at real ball size; a 3 × 3 maze, or 4 × 4 once you reach the Core"),
+                LabStat(label: "Camera", value: "The whole cell on screen; it slides to the next cell as the ball leaves"),
                 LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
                 LabStat(label: "Goal", value: "Breach each sector's lock and find the way through the maze to the Core"),
-                LabStat(label: "Art", value: "Coming later: glowing neon outlines over a dark grid"),
+                LabStat(label: "Rooms", value: "Twelve: Data Vault, Power Ring, Sentinel, Bumper Cluster, Whack-a-Mole, Word and Toll Gate in the corridors; Switchyard, Gravity Well, Lock and Data Stream at the junctions; the Core"),
+                LabStat(label: "Art", value: "Glowing neon outlines over a dark grid, drawn in code"),
+                LabStat(label: "Sounds", value: "Real pinball machines for the parts; synth blips and a bed that adds a layer for every row you climb, made in code"),
+                LabStat(label: "Code", value: "About 9,500 lines in 29 files"),
+                LabStat(label: "Testing", value: "Shot Lab for every room's shots, Play Lab at four skills, and a Rules Lab that checks all 21 rules"),
             ]
         case .chomp:
             // T7 M9 v5: art, sound and rules done.
@@ -282,6 +286,9 @@ extension LabTable {
             return [
                 LabNote(title: "A maze of tables", detail: "Each cell is its own small table. Exits on the left, right and top lead to the next cell; a drain drops you to the cell below."),
                 LabNote(title: "Every way in ends on a flipper", detail: "From the side or from above, a wire carries the ball to an inlane; from below, it rises up through the drain and drops onto a flipper."),
+                LabNote(title: "A new maze every game", detail: "The maze is generated each game, with a room picked for every cell, and always has a way through to the Core."),
+                LabNote(title: "Twelve rooms on one floor", detail: "Every cell shares the same flippers and inlanes; the room is everything above them, from a gravity well to a sweeping sentinel."),
+                LabNote(title: "Climb for a multiplier", detail: "Each new row raises the bonus multiplier, and a lost ball pays for every sector you got out of."),
             ]
         case .chomp:
             return [
@@ -374,6 +381,9 @@ extension LabTable {
         case .neon:
             return [
                 LabNote(title: "Check the gaps before the code", detail: "Every lane and passage of a cell was measured and the ball's ways in were simulated before any Swift was written."),
+                LabNote(title: "Frozen clocks fool the lab", detail: "The Shot Lab never ticked the rooms' clocks, so a bumper counted only its first pop. Resetting each room for every shot fixed the measurement."),
+                LabNote(title: "Robots find the cheap drains", detail: "A sentinel hit dropped the ball straight down the middle every time. The robots lost two balls in a row to it, so a hit now sends the ball to an inlane."),
+                LabNote(title: "Share the engine", detail: "9 to Alive's tower runs on these same cells, so colours, sounds and lab hooks were added once for both tables."),
             ]
         case .chomp:
             return [
@@ -618,6 +628,12 @@ struct LabCreditsView: View {
                     credit("Pinball Machines (flippers, bumper, slings, targets, rollovers, spinner, plunger, knocker, ball roll)",
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                     credit("Steel drums, ukulele, whistles, gulls, surf and Biscuit's bark", "Synthesized for this table", "Original")
+                }
+                Section("Table 08 · Neon Labyrinth") {
+                    credit("The grid, walls, rooms and glow", "Drawn in code for this table", "Original")
+                    credit("Pinball Machines (flippers, bumpers, slings, targets, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                    credit("Synth blips, portals, the Core and the layered bed", "Synthesized for this table", "Original")
                 }
                 Section("Table 12 · Kaiju Protocol") {
                     credit("First Gemini-built table", "Designed, coded, and verified with Gemini for Pinball Lab", "Original")

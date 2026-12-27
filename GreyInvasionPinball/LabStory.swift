@@ -635,6 +635,12 @@ struct LabCreditsView: View {
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                     credit("Synth blips, portals, the Core and the layered bed", "Synthesized for this table", "Original")
                 }
+                Section("Table 09 · Quest & Flipper") {
+                    credit("Playfield, Treant, Knight, Witch, ghosts, lamps and parts", "Generated for this table with SpriteCook, then painted together in code", "Original")
+                    credit("Pinball Machines (flippers, bumpers, slings, targets, plunger, ball roll)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                    credit("Forest sounds: the Treant falling, ghosts, gold, the Witch and the forest bed", "Synthesized for this table", "Original")
+                }
                 Section("Table 10 · 9 to Alive") {
                     credit("Floor art, props, zombies and the card picture", "Drawn for this table (pycairo)", "Original")
                     credit("Pinball Machines (flippers, bumpers, slings, targets, ball roll)",

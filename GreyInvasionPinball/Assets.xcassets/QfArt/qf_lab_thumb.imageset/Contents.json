@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "qf_lab_thumb.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

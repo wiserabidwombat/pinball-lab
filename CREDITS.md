@@ -85,6 +85,15 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | Synth sounds: portal, breach, uplink, ramp, capture, switch, blip, drain, whoosh, Core (nl_sfx_*.wav) and the bed layers (nl_loop_*.wav) | NlSounds/ | Synthesized for this table (tools/nl_make_sfx.py) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
 
+## Table 09 · Quest & Flipper
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Playfield art, Treant, Knight and Witch, ghosts, wisps, lamps, bumpers, flippers and props (qf_*, qf2_*, qf3_*) | Assets.xcassets/QfArt/ | Generated for this table with SpriteCook (spritecook.ai), composed in code (quest/redesign/qf_bake_r4.py in the project files) | Generated for this project; SpriteCook terms |
+| How to Play pictures and card picture | QuestFlipper/qf_howto_map.jpg, qf_goal_*.jpg; Assets.xcassets/QfArt/qf_lab_thumb | The table's own frames (tools/qf_pose_shots.sh, tools/qf_howto_goals.py) | Original, no license needed |
+| Forest sounds (qf_sfx_*.wav) and the forest bed (qf_loop_forest.wav) | QfSounds/ | Synthesized for this table (tools/qf_make_sfx.py) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
 ## Table 10 · 9 to Alive
 
 | Asset | File | Source | License |

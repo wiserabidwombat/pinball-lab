@@ -489,7 +489,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M9 v2"
+    static let buildTagText = "T8 M9 v3"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -1011,6 +1011,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     /// A cell the ball has come into: the Core scores the jackpot (once a game); a dead end says so the first time.
     /// Returns the banner it has for the arrival (the caller shows it), or nil.
     private func markVisited(_ i: Int) -> String? {
+        defer { refreshMinimap() }                         // T8 M9 v3: on every way out, once the cell is marked
         let first = visited.insert(i).inserted
         if i == column.finishCell, !coreReached {
             coreReached = true
@@ -1027,7 +1028,6 @@ final class NlTableScene: SKScene, RendererHostedScene {
             return "ACCESS DENIED · DEAD END"
         }
         return nil
-        refreshMinimap()
     }
 
     /// The moves out of cell `i` that lead somewhere (open exit, a cell there): (exit, cell).

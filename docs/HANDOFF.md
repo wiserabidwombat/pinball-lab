@@ -1275,3 +1275,11 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - Test launch argument: `-artDimming more`.
 - Checked: Simulator screenshots of all 16 tables at More, Quest and Monsoon at Off / Some / More, and Some picked in Settings carried into both tables.
 - Not checked: a phone (look, frame rate), an iPad.
+
+## TestFlight prep: build 8 (2026-12-27, committed on Aaron's OK, not pushed)
+- **Privacy manifest:** GreyInvasionPinball/PrivacyInfo.xcprivacy (new; the synced folder adds it to the target). UserDefaults CA92.1, system boot time 35F9.1 (`mach_absolute_time` in NatSounds, TyTape, WsMusic); no tracking, no data collected. New code that reads file dates, free disk space or the keyboard list in Release needs its own entry.
+- **Build number** 7 → 8 (both configurations). Version stays 1.0.
+- **Neon Labyrinth T8 M9 v3:** the minimap never changed during play: since 657691a (M9), markVisited returned before its refreshMinimap(). Now a `defer` runs it on every way out. Simulator, same three-cell trip: old code still showed only the start, new code shows all three. 9 to Alive shares the scene but has no minimap.
+- **Credits:** Tables 11 and 13 added to the Credits screen (LabStory.swift). CREDITS.md: new Table 13 section, and the mechanical sounds row for Table 11. Claude Cut still plays Monsoon's sounds; change its credits if it gets its own.
+- LabStory.swift's Less flashing toggle (A3) was left out of this commit.
+- Checked: Release build for iPhone (manifest and build 8 are in the app) and a Debug Simulator build. Not checked: a device, the Credits screen on screen, an archive or upload.

@@ -144,3 +144,13 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | How to Play pictures and thumbnail | Assets.xcassets/NatArt (nat_howto_*, nat_lab_thumb) | The table's own frames (tools/nat_howto.py) | Original, no license needed |
 | Music, creature calls and effects | Naturalist/Sounds/ | Synthesized for this table (tools/nat_make_sounds.py) | Original, no license needed |
 | Patrick Hand, Caveat Brush and IM Fell English fonts | Naturalist/Fonts/ (and lettered into the art) | Google Fonts (github.com/google/fonts, ofl/patrickhand, ofl/caveatbrush, ofl/imfellenglish) | SIL Open Font License 1.1 |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
+## Table 13 · Kaiju Protocol: Claude Cut
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Playfield, towers, Kaiju, ramps, flashers, inserts, ball and parts | KaijuCut/kc_*.png | Painted in code, modelled and rendered in Blender for this table (tools/kc_floor_*.py, kc_bake_*.py, kc_render_*.py) | Original, no license needed |
+| How to Play pictures and thumbnail | KaijuCut/kc_goal_*.jpg, kc_howto_map.jpg; Assets.xcassets/KcArt/kc_lab_thumb | The table's own frames (tools/kc_howto_goals.py) | Original, no license needed |
+| Orbitron lettering (printed in the art) | in the rendered art | Orbitron (see Shared) | SIL Open Font License 1.1 |
+| Sounds | MonSounds/ (see Table 04) | Table 04 Monsoon's set: synthesized, and Kenney Impact Sounds | Original; CC0 1.0 |

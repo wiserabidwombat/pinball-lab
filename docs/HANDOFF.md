@@ -1237,3 +1237,13 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - Lab after (p9327): left outlane 676 → 14; beginners felled 12 → 17 of 60; intermediate ball life 20 → 32 s; 0 incidents.
 - `QfPoints.witchBanished` = 150,000 (was 50,000). Aaron OK'd it: good players left at her first hit and scored least. Gold and gate rule unchanged. How to Play + docs/rules/quest.md updated. Rules Lab 58/58.
 - For the Play Lab session: the Witch result is worth re-measuring once the robots weigh her reward; PlayLabWindows' Quest aim is still the old layout's.
+
+## All tables · Accessibility A1 v1: ball highlight (2026-12-27, committed on Aaron's OK, not pushed; checked in the Simulator only)
+- Why: Aaron 12-25 "accessibility settings (highlight the ball, or other options to help people visually)", started on his 12-27 OK.
+- Home › gear › Easier to see › Ball highlight: Off (default), Yellow, Cyan, Pink, White, with a preview on dark and pale art. Saved as `ballHighlight` (GameSettings). A table picks it up when its next ball is served; Window Seat when it opens. Not in the tables' own pause cards or Grey Invasion's Settings yet.
+- BallHighlight.swift (new): colours, ring picture (dark edges either side, so it reads on pale art), `attach(to:radius:)`. One line in each ball class after `addChild(visual)` (Kaiju: KaijuParts.swift; Orbit: spawnBall). 9 to Alive uses Neon's ball. The ring is a child of the ball's look, so it lifts, grows and fades with it, and hides under whatever hides the ball. No physics. Off adds no node, so lab runs are unchanged. **A new table's ball class needs the same line.**
+- Window Seat: `ws_ring` in WsShaders.metal, drawn after the lens, so it stays on top of the ramps. Same ring sizes as BallHighlight.swift; change both together.
+- Test launch argument: `-ballHighlight yellow`.
+- Checked: Simulator screenshots of all 16 tables with the ring on (Orbit and Naturalist only with the ball on the plunger); picked Cyan in Settings and Orbit's ball had it.
+- Not checked: frame rate or look on a phone, other colours in play.
+- Ideas, not started: bigger ball, dimmed table art, stronger flipper outlines, less flashing.

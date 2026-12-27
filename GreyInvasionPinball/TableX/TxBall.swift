@@ -97,6 +97,7 @@ final class TxBall: SKNode {
         glow.colorBlendFactor = 1; glow.alpha = 0.12; glow.zPosition = -3
         addChild(glow)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * TxBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = TxTableLayout.ballMass

@@ -77,6 +77,7 @@ final class MonBall: SKNode {
         addChild(shadow)
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * MonBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = MonTableLayout.ballMass

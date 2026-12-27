@@ -114,6 +114,7 @@ final class KcBall: SKNode {
         if let reflection { addChild(reflection) }
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * KcBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = KcTableLayout.ballMass

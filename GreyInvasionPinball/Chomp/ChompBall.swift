@@ -78,6 +78,7 @@ final class ChompBall: SKNode {
         addChild(shadow)
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * ChompBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = ChompTableLayout.ballMass

@@ -57,6 +57,7 @@ final class Ball: SKNode {
         addChild(shadow)
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * Ball.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = TableLayout.ballMass

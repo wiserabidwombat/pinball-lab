@@ -51,6 +51,11 @@ final class GameSettings {
         didSet { UserDefaults.standard.set(improveOn, forKey: improveOnKey) }
     }
 
+    /// A bright ring round the ball on every table (2026-12-27; off by default).
+    var ballHighlight: BallHighlight {
+        didSet { UserDefaults.standard.set(ballHighlight.rawValue, forKey: BallHighlight.key) }
+    }
+
     init() {
         let d = UserDefaults.standard
         cameraMode = CameraMode(rawValue: d.string(forKey: cameraModeKey) ?? "") ?? .flying
@@ -60,6 +65,7 @@ final class GameSettings {
         tipsOn = d.object(forKey: tipsOnKey) as? Bool ?? true
         bonusCountOn = d.object(forKey: bonusCountOnKey) as? Bool ?? true
         improveOn = d.object(forKey: improveOnKey) as? Bool ?? false
+        ballHighlight = .current
         Haptic.enabled = hapticsOn
     }
 }

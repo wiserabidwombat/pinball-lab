@@ -14,6 +14,7 @@ struct WsPicture {
     var lamps: [String: SIMD3<Float>] = [:]
     struct Ball { var at: SIMD3<Float>; var was: SIMD3<Float>; var onRamp: Bool }
     var balls: [Ball] = []
+    var ring: SIMD3<Float>?                 // Settings: ball highlight, the ring's sRGB colour (nil = off)
     /// Moving parts, 0 at rest … 1 all the way: flipL, flipR, plunger, spin (half a turn), ring0…2, slingL, slingR.
     var parts: [String: Float] = [:]
     var flipL: SIMD4<Float> = .zero, flipR: SIMD4<Float> = .zero       // pivot, direction
@@ -54,7 +55,7 @@ final class WsRenderer {
     private var wordTextures: [String: MTLTexture] = [:], wordOrder: [String] = []
     private var depthA: MTLTexture!, depthB: MTLTexture!
     private var partNames: [String] = [], partSteps: [Int] = [], partBoxes: [SIMD4<Float>] = []
-    private let light, window, base, over, ball, drum, glass, lens: MTLRenderPipelineState
+    private let light, window, base, over, ball, drum, glass, lens, ring: MTLRenderPipelineState
     private var lit: MTLTexture!, litOver: MTLTexture!, frame: MTLTexture!
     private var frameData = FrameData()
     private var lastLit = 0, lastSize = SIMD2<Int>(0, 0)
@@ -79,8 +80,9 @@ final class WsRenderer {
         guard let a = pipe("ws_quad", "ws_light", .rgba16Float, (.one, .one)), let b = pipe("ws_quad", "ws_window", .rgba16Float, (.one, .one)),
               let c = pipe("ws_quad", "ws_base", .rgba16Float, nil), let d = pipe("ws_quad", "ws_over", .rgba16Float, (.one, .oneMinusSourceAlpha)),
               let e = pipe("ws_quad", "ws_ball", .rgba16Float, (.one, .oneMinusSourceAlpha)), let g = pipe("ws_quad", "ws_drum", .rgba16Float, (.zero, .sourceColor)),
-              let h = pipe("ws_quad", "ws_glass", .rgba16Float, (.one, .one)), let i = pipe("ws_full", "ws_lens", output, nil) else { return nil }
-        (light, window, base, over, ball, drum, glass, lens) = (a, b, c, d, e, g, h, i)
+              let h = pipe("ws_quad", "ws_glass", .rgba16Float, (.one, .one)), let i = pipe("ws_full", "ws_lens", output, nil),
+              let j = pipe("ws_quad", "ws_ring", output, (.one, .oneMinusSourceAlpha)) else { return nil }
+        (light, window, base, over, ball, drum, glass, lens, ring) = (a, b, c, d, e, g, h, i, j)
         guard load(folder) else { return nil }
         buildFixed()
     }
@@ -392,6 +394,20 @@ final class WsRenderer {
         bytes(f, frameData, 0)
         f.setFragmentTexture(frame, index: 0)
         f.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // ---- the ball highlight, over the finished picture so ramps and bloom can't hide it
+        if let color = s.ring {
+            f.setRenderPipelineState(ring)
+            bytes(f, frameData, 0, vertex: true)
+            for b in s.balls.prefix(Self.maxBalls) {
+                let c = Self.canvas(CGFloat(b.at.x), CGFloat(b.at.y), CGFloat(b.at.z))
+                let r = Float(L.ballRadius) * frameData.cam.w / c.z * 2.5
+                var q = QuadData()
+                q.rect = SIMD4(c.x - r, c.y - r, 2 * r, 2 * r)
+                q.color = SIMD4(color, s.fade)
+                bytes(f, q, 1, vertex: true)
+                f.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
+        }
         f.endEncoding()
     }
 }

@@ -86,6 +86,7 @@ final class NatBall: SKNode {
         addChild(shadow)
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * NatBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = NatTableLayout.ballMass

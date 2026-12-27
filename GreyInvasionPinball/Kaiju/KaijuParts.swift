@@ -232,6 +232,7 @@ final class KaijuBall: SKNode {
         visual.addChild(sprite)
         visual.addChild(rollSprite)
         visual.addChild(glintNode)
+        BallHighlight.attach(to: visual, radius: r)   // Settings: ball highlight
 
         zPosition = 50
         addChild(shadow)

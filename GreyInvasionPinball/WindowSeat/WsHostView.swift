@@ -20,6 +20,7 @@ final class WsHostView: MTKView, MTKViewDelegate {
     private let queue: MTLCommandQueue
     private let table: WsScene
     private var renderer: WsRenderer?
+    private let highlight = BallHighlight.current      // Settings: ball highlight
     private let frameInFlight = DispatchSemaphore(value: 2)
     private var lastUpdate: CFTimeInterval?, lastDraw: CFTimeInterval?
     /// Physics always steps at most 1/120 s, like the other tables (SceneHostView), so 60 Hz screens play the same.
@@ -74,7 +75,9 @@ final class WsHostView: MTKView, MTKViewDelegate {
         lastUpdate = now
         let dt = min(1.0 / 20, max(0, now - (lastDraw ?? now)))
         lastDraw = now
-        renderer?.draw(table.picture(dt: dt), into: pass, size: drawableSize, commands: cb)
+        var picture = table.picture(dt: dt)
+        if highlight != .off { picture.ring = highlight.rgb }
+        renderer?.draw(picture, into: pass, size: drawableSize, commands: cb)
         cb.present(drawable)
         cb.commit()
         #if DEBUG

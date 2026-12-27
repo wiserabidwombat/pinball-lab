@@ -94,6 +94,7 @@ final class QfBall: SKNode {
         addChild(shadow)
         addChild(trail)
         addChild(visual)
+        BallHighlight.attach(to: visual, radius: r * QfBall.lookScale)   // Settings: ball highlight
 
         let body = SKPhysicsBody(circleOfRadius: r)
         body.mass = QfTableLayout.ballMass

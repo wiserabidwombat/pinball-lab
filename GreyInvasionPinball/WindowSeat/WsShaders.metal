@@ -207,3 +207,15 @@ fragment float4 ws_lens(WsFull in [[stage_in]], constant WsFrame &f [[buffer(0)]
     float g = fract(sin(dot(in.pos.xy + fract(f.tilt.w) * 61, float2(12.9898, 78.233))) * 43758.5453) - .5;
     return float4(saturate(y + g * (1.6 / 255)), 1);
 }
+
+/// The ball highlight: the same ring as BallHighlight.swift, in ball radii (the quad is 2.5 radii each way).
+fragment float4 ws_ring(WsOut in [[stage_in]], constant WsQuad &q [[buffer(1)]]) {
+    float d = length(in.uv - .5) * 5, a = max(fwidth(d), .001);
+    float body = smoothstep(1.25 - a, 1.25 + a, d) * (1 - smoothstep(1.62 - a, 1.62 + a, d));
+    float edge = smoothstep(1.15 - a, 1.15 + a, d) * (1 - smoothstep(1.72 - a, 1.72 + a, d)) * .8;
+    float glow = d > 1.62 ? .55 * saturate((2.5 - d) / .88) : 0;
+    float4 c = float4(q.color.rgb, 1) * glow;
+    c = c * (1 - edge) + float4(0, 0, 0, edge);
+    c = c * (1 - body) + float4(q.color.rgb, 1) * body;
+    return c * q.color.a;
+}

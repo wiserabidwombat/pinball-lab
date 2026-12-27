@@ -734,6 +734,13 @@ struct LabSettingsView: View {
                     Toggle("Haptics", isOn: $settings.hapticsOn)
                 }
                 Section {
+                    BallHighlightPicker(choice: $settings.ballHighlight)
+                } header: {
+                    Text("Easier to see")
+                } footer: {
+                    Text("Draws a bright ring round the ball on every table.")
+                }
+                Section {
                     Text("Grey Invasion's camera, tips and bonus settings are in its own Settings menu.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

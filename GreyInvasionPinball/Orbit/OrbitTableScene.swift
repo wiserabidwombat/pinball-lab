@@ -298,6 +298,7 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
         body.contactTestBitMask = OrbitPhysicsCategory.bumper | OrbitPhysicsCategory.target
             | OrbitPhysicsCategory.slingshot | OrbitPhysicsCategory.rollover | OrbitPhysicsCategory.wormhole
         node.physicsBody = body
+        BallHighlight.attach(to: node, radius: r)   // Settings: ball highlight
 
         addChild(node)
         let trail = OrbitEffects.ballTrail()

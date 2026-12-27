@@ -50,7 +50,7 @@ An HP-based roguelite pinball visit to the Haunted Forest (`QfRunState`: Knight 
 ## Wizard Mode
 
 - **[QF-WIZ-01]** *Lantern Witch Boss Start & Damage* — After felling the Treant, the optional Lantern Witch (60 HP) rises (`THE LANTERN WITCH RISES`), hiding in one of 3 lanterns (`well`, `trunk`, `eastLantern`); hitting her active lantern deals damage (`WITCH −…`) and makes her flit. `covers: witch`
-- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +50,000, +50 gold) and regrows a new Treant. T9 M7: the table then pauses on a pick of 1 of 3 run perks (`QfPerks`: Vigour +10 max HP, Might +25% strength, Thick Hide armour +1, Fortune +50% monster gold, Second Wind full heal); robots and the Rules Lab skip the pick. `covers: witchBanish`
+- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +150,000 since T9 M9 v5, +50 gold) and regrows a new Treant. T9 M7: the table then pauses on a pick of 1 of 3 run perks (`QfPerks`: Vigour +10 max HP, Might +25% strength, Thick Hide armour +1, Fortune +50% monster gold, Second Wind full heal); robots and the Rules Lab skip the pick. `covers: witchBanish`
 
 ## Saves, Extras & Specials
 

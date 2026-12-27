@@ -11,6 +11,7 @@ enum QfPoints {
     static let target = 500
     static let bark = 1000
     static let treantFelled = 25_000
+    static let witchBanished = 150_000      // T9 M9 v5: was 50,000 (Treant × 2); good players left at her first hit (Aaron OK 12-27)
     static let scoop = 2000
     static let orbit = 3000
     static let ramp = 3000

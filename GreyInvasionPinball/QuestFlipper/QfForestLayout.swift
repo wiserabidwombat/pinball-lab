@@ -155,6 +155,10 @@ enum QfForestLayout {
     static let orbitGuideRightUpper: [CGPoint] = [
         CGPoint(x: 530.00, y: 1000.00), CGPoint(x: 530.00, y: 1150.00),
     ]
+    /// T9 M9 v5: the left twin of the return guide, under the Old Well (sling kicks across fell down the left outlane).
+    static let wellGuideLeft: [CGPoint] = [
+        CGPoint(x: 20.00, y: 572.00), CGPoint(x: 65.00, y: 537.00), CGPoint(x: 70.00, y: 507.00),
+    ]
     /// The right orbit's outer wall over the shooter lane's top: right orbits ride it into the arch; plunges pass outside it.
     static let orbitOuterRight: [CGPoint] = [
         CGPoint(x: 580.00, y: 1140.00), CGPoint(x: 577.95, y: 1204.80), CGPoint(x: 574.68, y: 1211.16),
@@ -163,7 +167,7 @@ enum QfForestLayout {
     ]
     static let orbitPosts: [CGPoint] = [
         CGPoint(x: 90.00, y: 785.00), CGPoint(x: 530.00, y: 540.00), CGPoint(x: 70.00, y: 1060.00),
-        CGPoint(x: 110.00, y: 1170.00), CGPoint(x: 530.00, y: 1150.00),
+        CGPoint(x: 110.00, y: 1170.00), CGPoint(x: 530.00, y: 1150.00), CGPoint(x: 70.00, y: 507.00),
     ]
     static let laneMouthPosts: [CGPoint] = [
         CGPoint(x: 117.00, y: 828.00), CGPoint(x: 183.00, y: 828.00), CGPoint(x: 250.00, y: 846.00),

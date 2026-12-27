@@ -97,7 +97,7 @@ struct QfHowToPlayView: View {
                             para("A moment after the Treant falls, the Lantern Witch rises, and she holds the Forest Gate shut. Hit her once to open it. Then you can leave, or stay and banish her for 50 gold and a perk.")
                             step(1, "Find her lantern", "She hides in one of three lanterns: the Old Well, the Treant's stump and the East Lantern. Hit her lantern to hurt her. An empty one tells you where she is. She moves every 8 seconds, and right after every hit.")
                             step(2, "Sink the gravestone", "A gravestone rises in the middle of the table and blocks the way to the stump. Three hits sink it for 10 seconds.")
-                            step(3, "Banish her", "She has 60 HP. A catch in the Old Well while she's there deals 20. Banishing her pays 50,000 and 50 gold, and a new Treant grows.")
+                            step(3, "Banish her", "She has 60 HP. A catch in the Old Well while she's there deals 20. Banishing her pays 150,000 and 50 gold, and a new Treant grows.")
                             step(4, "Choose a perk", "Then the table pauses: pick 1 of 3 perks for the rest of your run. Vigour (+10 max HP), Might (hit 25% harder), Thick Hide (drains cost 1 HP less), Fortune (half as much gold again), Second Wind (heal to full) or Long Save (a longer ball save).")
                             picture("qf_goal_witch", "Here she's on the stump (2). Her other lanterns are the Old Well (1) and the East Lantern (3). Sink the gravestone (4) to open the way to the stump.")
                         }

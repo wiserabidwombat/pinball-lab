@@ -312,7 +312,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
     static let barkColor = SKColor(red: 0.79, green: 0.54, blue: 0.29, alpha: 1)
     static let wispColor = SKColor(red: 0.50, green: 0.89, blue: 1.0, alpha: 1)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T9 M9 v4"
+    static let buildTagText = "T9 M9 v5"
     /// T9 M4 v1: DEBUG How to Play poses (`-questPose <goal>`) are shot in the Top-Down camera.
     var poseTopDown = false
 
@@ -365,7 +365,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         addWall(points: F.shooterLaneWall)
         for pts in [F.laneGuideLeft, F.laneGuideRight, F.outlaneWallLeft, F.outlaneWallRight,
                     F.outlanePostRailLeft, F.outlanePostRailRight, F.wellLowerRim, F.wellRoof,
-                    F.orbitGuideLeft, F.orbitGuideRightLower, F.orbitGuideRightUpper, F.orbitOuterRight] {
+                    F.orbitGuideLeft, F.orbitGuideRightLower, F.wellGuideLeft, F.orbitGuideRightUpper, F.orbitOuterRight] {
             addWall(points: pts)
         }
         addWall(points: F.island, fill: Self.islandColor)
@@ -1262,8 +1262,8 @@ final class QfTableScene: SKScene, RendererHostedScene {
         if witch.banishPending {
             witchDissolve()
             endWitch()
-            showBanner("LANTERN WITCH BANISHED · +\(QfGold.witch * goldScale) GOLD")
-            game.add(QfPoints.treantFelled * 2)
+            showBanner("LANTERN WITCH BANISHED · +150,000 · +\(QfGold.witch * goldScale) GOLD")
+            game.add(QfPoints.witchBanished)
             game.run.earn(QfGold.witch * goldScale)                 // T9 M7 v1: Fortune
             cameraRig.shake(strength: 7, duration: 0.6)
             openGateAfterWitch()
@@ -3325,7 +3325,7 @@ extension QfTableScene {
         s["witchBanish"] = [
             .markScore, .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
             .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
-            .assertScoreDelta(50_000)
+            .assertScoreDelta(150_000)
         ]
         s["moons"] = [                                          // T9 M9 v1: three moon lanes = a full moon
             .wait(0.4), .shot("moonLane0"), .expect("MOON LANE · 1/3"), .shot("moonLane1"), .expect("MOON LANE · 2/3"),

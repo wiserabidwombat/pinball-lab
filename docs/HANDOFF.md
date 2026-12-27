@@ -1229,3 +1229,11 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - Checked: UI tests in build/home_r1/uit (swipe, tap, step up and back, search, filters, hearts, play and return, reopening) pass on a simulated iPhone 17 Pro Max, plus sideways iPad; pictures on iPhone 17e, at large text and on iPad Air upright. Release build compiles.
 - Not checked: speed, heat or memory on a real phone or iPad; VoiceOver by ear.
 
+
+### Table 09 Quest & Flipper · T9 M9 v5 (2026-12-27): left well guide + Witch reward
+
+- Lab (60/skill, p84419): 676 of 2,034 drains went down the LEFT outlane: right-sling kicks peak beside the Old Well and drop down the wall.
+- `QfForestLayout.wellGuideLeft` (20,572)→(65,537)→(70,507) + an end post (in `orbitPosts`): the left twin of the right orbit's return guide. Art re-baked (project files quest/redesign: qf_layout_r3.py, r3/layout_r3.json, qf_bake_r4.py).
+- Lab after (p9327): left outlane 676 → 14; beginners felled 12 → 17 of 60; intermediate ball life 20 → 32 s; 0 incidents.
+- `QfPoints.witchBanished` = 150,000 (was 50,000). Aaron OK'd it: good players left at her first hit and scored least. Gold and gate rule unchanged. How to Play + docs/rules/quest.md updated. Rules Lab 58/58.
+- For the Play Lab session: the Witch result is worth re-measuring once the robots weigh her reward; PlayLabWindows' Quest aim is still the old layout's.

@@ -298,6 +298,35 @@ final class QfRamp: SKNode {
         return top + (endHeight - top) * f
     }
 
+    /// T9 M9 v5 (Play Lab, beginner game 38: a fast shot from the right crossed the left wall at the mouth and came to
+    /// rest beside the ramp, 41 pt off the centre line, under the escape check's 60): a ramp ball whose centre is past
+    /// a rail is put back just inside it. Returns where, and the rail's outward normal, or nil while it's inside (or
+    /// beyond either end of the path, where the switches hand it to the floor).
+    func pullBackInside(_ q: CGPoint, radius: CGFloat) -> (point: CGPoint, outward: CGVector)? {
+        var best = CGFloat.greatestFiniteMagnitude
+        var foot = q
+        var s: CGFloat = 0
+        let pts = path.points
+        for i in 1..<pts.count {
+            let a = pts[i - 1], b = pts[i]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let t = max(0, min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / max(dx * dx + dy * dy, 0.001)))
+            let f = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
+            let d = hypot(q.x - f.x, q.y - f.y)
+            if d < best {
+                best = d
+                foot = f
+                s = path.distances[i - 1] + t * (path.distances[i] - path.distances[i - 1])
+            }
+        }
+        guard s > 0.5, s < path.length - 0.5 else { return nil }
+        let w = mouthHalfWidth + (halfWidth - mouthHalfWidth) * min(s / flareLength, 1)
+        guard best > w else { return nil }
+        let n = CGVector(dx: (q.x - foot.x) / best, dy: (q.y - foot.y) / best)
+        let keep = max(w - radius, 0)
+        return (CGPoint(x: foot.x + n.dx * keep, y: foot.y + n.dy * keep), n)
+    }
+
     /// The widest the channel gets (at the mouth), for the escape check.
     var maxHalfWidth: CGFloat { max(mouthHalfWidth, halfWidth) }
 

@@ -2585,6 +2585,13 @@ final class QfTableScene: SKScene, RendererHostedScene {
             let p0 = ball.previousPosition
             if ball.layer != .ride {
                 updateRampLayer(ball, from: p0, to: ball.position)
+                if !ball.isOnFloor, ball.layer != .ride, let ramp = ball.activeRamp,
+                   let fix = ramp.pullBackInside(ball.position, radius: r) {   // T9 M9 v5: slipped through a rail
+                    ball.position = fix.point
+                    let v = body.velocity
+                    let out = v.dx * fix.outward.dx + v.dy * fix.outward.dy
+                    if out > 0 { body.velocity = CGVector(dx: v.dx - out * fix.outward.dx, dy: v.dy - out * fix.outward.dy) }
+                }
                 if ball.layer != .ride {                       // (the Forest Gate ride keeps the ramp's height)
                     ball.rampHeight = ball.isOnFloor ? 0 : (ball.activeRamp?.height(at: ball.position) ?? 0)
                 }
@@ -3147,14 +3154,18 @@ extension QfTableScene: PlayLabHost {
         }
     }
 
-    /// The shots the table wants, most wanted first: the exit when it's lit, the Witch's lantern in her fight, else
-    /// the Treant (bark, then the trunk), then the searches.
+    /// The shots the table wants, most wanted first: the Witch's lantern while she's up (T9 M9 v5: her 150,000 now
+    /// ranks above the lit exit, so the lab measures staying to fight), then the exit when it's lit, else the Treant
+    /// (bark, then the trunk), then the searches. Robots only: real play never reads this.
     var playLabGoals: [PlayGoal]? {
         var g: [PlayGoal] = []
-        if exitLit { g.append(PlayGoal(name: "escape", shots: ["oldRoad"])) }
         if witch.active {
             g.append(PlayGoal(name: "witch", shots: [["well", "trunk", "eastLantern"][witch.lantern]]))
-        } else if bark.allSatisfy({ $0.isDown }) {
+            if exitLit { g.append(PlayGoal(name: "escape", shots: ["oldRoad"])) }
+            return g
+        }
+        if exitLit { g.append(PlayGoal(name: "escape", shots: ["oldRoad"])) }
+        if bark.allSatisfy({ $0.isDown }) {
             g.append(PlayGoal(name: "treant", shots: ["trunk"]))
         } else {
             g.append(PlayGoal(name: "bark", shots: ["bark"]))
@@ -3164,14 +3175,13 @@ extension QfTableScene: PlayLabHost {
 
     private func robotWanted() -> [String] {
         var want: [String] = []
-        if exitLit { want.append("oldRoad") }
-        if witch.active {
+        if witch.active {                                       // T9 M9 v5: the Witch before the exit (see playLabGoals)
             want.append(["well", "trunk", "eastLantern"][witch.lantern])
-        } else if bark.allSatisfy({ $0.isDown }) {
-            want.append("trunk")
-        } else {
-            want.append("bark")
+            if exitLit { want.append("oldRoad") }
+        } else if exitLit {
+            want.append("oldRoad")
         }
+        if !witch.active { want.append(bark.allSatisfy({ $0.isDown }) ? "trunk" : "bark") }
         playLabLit = Set(want)
         for s in ["log", "orbit", "eastOrbit", "well", "eastLantern", "oldRoad"] where !want.contains(s) { want.append(s) }
         return want

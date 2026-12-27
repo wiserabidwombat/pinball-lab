@@ -1283,3 +1283,12 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - **Credits:** Tables 11 and 13 added to the Credits screen (LabStory.swift). CREDITS.md: new Table 13 section, and the mechanical sounds row for Table 11. Claude Cut still plays Monsoon's sounds; change its credits if it gets its own.
 - LabStory.swift's Less flashing toggle (A3) was left out of this commit.
 - Checked: Release build for iPhone (manifest and build 8 are in the app) and a Debug Simulator build. Not checked: a device, the Credits screen on screen, an archive or upload.
+
+## All tables · Smaller app S1 v1 (2026-12-27, Aaron: "All of those changes sound good"; on branch claude/project-thread-rxal4e, NOT in main, not played on device yet)
+- Why: Aaron wants to add more tables. The app was 313 MB installed, about 267 MB to download. Now 204 MB and about 196 MB (unsigned Release archive, zipped). Held out of main until build 8 is on TestFlight.
+- **Sounds:** 360 of 381 WAVs are now FLAC. Read back through AVAudioFile, every sample and the format match. 21 very short clips stay WAV (afconvert can't make a FLAC of them). SoundFile.swift (new): `Bundle.main.soundURL(name)` finds .wav, then .flac; every sound loader uses it. A new table should too.
+- **Window Seat:** ws_light.bin (52 MB) is now ws_light.xzc (21 MB), LZMA in 4 MB pieces, unpacked side by side in WsRenderer.unpack (0.09 s on the Mac). Byte-identical.
+- **Pictures:** the 302 loose PNGs of Kaiju, KaijuCut and Tour moved into Assets.xcassets (KaijuArt, KcArt, TourArt), same names. 19 smooth opaque pictures became JPEG (quality 95, 4:4:4). Quest's playfield (pixel art) and chomp_floor (bigger as JPEG) stay PNG.
+- **Don't set a catalog image's compression to "lossy":** Xcode 27.2 stored opaque art as RGB555 (few colours).
+- **After making sounds or running ws_pack.py:** run `python3 tools/shrink_assets.py`. Art tools that write PNGs into Kaiju/, KaijuCut/ or Tour/ now need their output put in the matching imageset; a loose copy with the same name would clash.
+- Checked: Release archive; all 16 tables open in the Simulator; Tour, Claude Cut and Window Seat screenshots beside the old build. Not checked: a phone or iPad (sound by ear, how long Window Seat takes to open).

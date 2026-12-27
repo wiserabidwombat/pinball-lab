@@ -647,10 +647,26 @@ struct LabCreditsView: View {
                            "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
                     credit("Stairs, groans, rotor, jackpot and the office bed", "Synthesized for this table", "Original")
                 }
+                Section("Table 11 · The Naturalist") {
+                    credit("Journal page, pond, boardwalk, pencil flippers and parts", "Drawn in code for this table", "Original")
+                    credit("The 24 creatures", "Generated for this table with SpriteCook", "Original")
+                    credit("Patrick Hand, Caveat Brush and IM Fell English (the journal's lettering)", "Google Fonts",
+                           "SIL Open Font License 1.1")
+                    credit("Pinball Machines (flippers, bumper, slings, targets, rollovers, spinner, holes, plunger)",
+                           "C.A. Sound · via Sonniss", "Royalty-free licence, edited and levelled for the table")
+                    credit("Music, creature calls and effects", "Synthesized for this table", "Original")
+                }
                 Section("Table 12 · Kaiju Protocol") {
                     credit("First Gemini-built table", "Designed, coded, and verified with Gemini for Pinball Lab", "Original")
                     credit("Table art and 3D hardware", "Playfield art and 3D PBR parts modelled and rendered in Blender for this table", "Original")
                     credit("Kaiju roars, railgun, reactor magnet, and mecha audio", "Synthesized for this table", "Original")
+                }
+                Section("Table 13 · Kaiju Protocol: Claude Cut") {
+                    credit("Playfield, towers, Kaiju, ramps, parts and lights",
+                           "Painted, modelled and rendered in Blender for this table", "Original")
+                    credit("Rumbles, washes and chimes (shared with Monsoon)", "Synthesized for Pinball Lab", "Original")
+                    credit("Impact Sounds (flippers, slings, targets, holes, gates; shared with Monsoon)", "Kenney · kenney.nl",
+                           "CC0 1.0 (public domain), edited and levelled for the tables")
                 }
                 Section("Table 14 · \(TxCard.title)") {
                     credit("Table art and parts", "Modelled and rendered in Blender for this table", "Original")

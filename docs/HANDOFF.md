@@ -1216,3 +1216,16 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - M9 v4 (Aaron: "Love it", ghosts don't stand out, revisit the witch): qf3_ghost (haunt 70 pt, drifter 66) and bigger wisps with addHalo (dark halo + glow); new Lantern Witch qf3_witch 110 pt with qf3_witch_hurt after her first hit (setWitchLook); banish animation scaled; the duel scene is now wide with a grave plot under the pop-up gravestone. How to Play pictures reshot (tools/qf_howto_goals.py paths updated); docs/rules/quest.md updated (moon lanes, eastOrbit, bumpers).
 - Checks: Rules Lab 58/58 (10 scripts, new "moons"). SpriteCook IDs: quest/redesign/spritecook-assets.json.
 - Not done / for the Play Lab session: PlayLabWindows.swift (shared) still has Quest's old robot windows, so a Quest Play Lab run measures stale aim. The left orbit is hard from a held ball (Aaron: fine as is).
+
+## Pinball Lab home screen · H1 v1: arcade room + poster wall (2026-12-27, on Aaron's iPhone, committed on Aaron's OK, not pushed)
+- Why: Aaron 12-25 asked to make the table list easier ("searching, filtering, favorites… an arcade room with their favorite 3d modeled tables"); 12-27 picked "Arcade room + poster wall" from three drawn ideas.
+- **Arcade** (LabArcade.swift, RealityKit, no SceneKit): a row of 3D machines made in code; playfield and backglass come from each table's own `thumbnail`. Swipe, flick or tap a neighbour to walk; tap the middle machine to step up (PLAY, How to play, How it evolved). Holds the favorites; with none, every table, newest first. The camera stays still and the row slides; the floor's reflections are upside-down copies.
+- **All tables** (LabHomeScreen.swift): search, filters (All, Favorites, Space, Monsters, Cozy, Mystery), "Jump back in", posters with hearts, a page per table, Credits. The app reopens in the view you left.
+- LabLibrary.swift: groups, one-line hooks, favorites and last played (UserDefaults `labFavorites`, `labLastPlayed`; also `labHomeMode`, `labArcadeTable`), and `LabGuideView`, which opens each table's How to Play.
+- LabHome.swift: `LabHomeView` moved out of it; the root now notes the table played. The table enum stays there. **A new table needs its `group`, `hook` and guide in LabLibrary.swift** as well as its LabHome entries; without a `thumbnail` it shows its number.
+- Unopened mystery tables stay "?" and "??": in no group but All, and with no How to play link.
+- The groups and one-line hooks are Claude's own choice, not Aaron's.
+- DEBUG arguments: `-labHomeMode arcade|wall`, `-labFavorites quest,neon`, `-labArcadeTable quest`, `-labNear YES`, `-labSearch witch`, `-labPage quest`.
+- Checked: UI tests in build/home_r1/uit (swipe, tap, step up and back, search, filters, hearts, play and return, reopening) pass on a simulated iPhone 17 Pro Max, plus sideways iPad; pictures on iPhone 17e, at large text and on iPad Air upright. Release build compiles.
+- Not checked: speed, heat or memory on a real phone or iPad; VoiceOver by ear.
+

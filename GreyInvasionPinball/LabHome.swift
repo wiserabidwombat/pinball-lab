@@ -5,6 +5,7 @@ import Foundation
 /// Pinball Lab (Oct 2026): every table we build, in the order we built it, so players can see how the
 /// tables evolve as we get better at making them. The home screen lists the tables; tapping one plays it,
 /// and each table's own menu has a "Tables" button back here.
+/// The home screen itself is in LabHomeScreen.swift (all tables) and LabArcade.swift (the arcade room).
 enum LabTable: String, CaseIterable, Identifiable {
     case orbit, greyInvasion, cthulhu, monsoon, lamplight, grandTour, chomp, neon, quest, alive, naturalist, kaiju, kaijuCut, tableX, tableY, windowSeat
 
@@ -242,157 +243,13 @@ struct PinballLabRoot: View {
             case .some(.windowSeat):
                 WsTableView(onExit: { playing = nil })
             case .none:
-                LabHomeView { table in playing = table }
+                LabHomeView { table in
+                    LabLibrary.shared.played(table)
+                    playing = table
+                }
             }
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-    }
-}
-
-struct LabHomeView: View {
-    let onPlay: (LabTable) -> Void
-    @State private var story: LabTable?
-    @State private var showCredits = false
-    @State private var showSettings = false
-    @State private var showImproveWelcome = ImproveWelcome.shouldShow   // once: the Improve mode welcome card
-
-    private static let ink = Color(red: 0.04, green: 0.04, blue: 0.09)
-    static let background = LinearGradient(colors: [Color(red: 0.09, green: 0.07, blue: 0.20), ink],
-                                           startPoint: .top, endPoint: .bottom)
-
-    var body: some View {
-        ZStack {
-            Self.background.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .center) {
-                            Text("PINBALL LAB")
-                                .font(.orbitron(34, .black))
-                                .foregroundStyle(.white)
-                                .shadow(color: Color(red: 0.55, green: 0.45, blue: 1.0).opacity(0.7), radius: 12)
-                                .minimumScaleFactor(0.7)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            Button { showSettings = true } label: {
-                                Image(systemName: "gearshape.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.8))
-                                    .frame(width: 44, height: 44)
-                            }
-                            .accessibilityLabel("Settings")
-                        }
-                        Text("Every table we've built, in order. Play them to see how they've evolved.")
-                            .font(.system(.subheadline))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 24)
-
-                    ForEach(LabTable.allCases) { table in
-                        tableCard(table)
-                    }
-
-                    Text("More tables to come.")
-                        .font(.system(.footnote))
-                        .foregroundStyle(.white.opacity(0.45))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 12)
-
-                    Button("Credits") { showCredits = true }
-                        .font(.orbitron(13, .bold))
-                        .foregroundStyle(Color(red: 0.55, green: 0.45, blue: 1.0))
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 20)
-                }
-                .padding(.horizontal, 16)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
-            }
-
-            if showImproveWelcome {
-                ImproveWelcomeView { showImproveWelcome = false }
-            }
-        }
-        .sheet(item: $story) { table in
-            LabTableStoryView(table: table) { onPlay(table) }
-        }
-        .sheet(isPresented: $showCredits) { LabCreditsView() }
-        .sheet(isPresented: $showSettings) { LabSettingsView() }
-    }
-
-    private func tableCard(_ table: LabTable) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Button { onPlay(table) } label: {
-                LabThumbnail(table: table, width: 84, height: 150)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Play \(table.title)")
-            VStack(alignment: .leading, spacing: 6) {
-                Text("TABLE \(String(format: "%02d", table.number))")
-                    .font(.orbitron(11, .bold))
-                    .tracking(2)
-                    .foregroundStyle(table.accent)
-                Text(table.title)
-                    .font(.orbitron(19, .black))
-                    .foregroundStyle(.white)
-                Text(table.built)
-                    .font(.system(.caption))
-                    .foregroundStyle(.white.opacity(0.55))
-                Text(table.blurb)
-                    .font(.system(.footnote))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                tags(table)
-                HStack(spacing: 8) {
-                    Button { onPlay(table) } label: {
-                        Text("PLAY ›")
-                            .font(.orbitron(12, .black))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(table.accent, in: Capsule())
-                    }
-                    Button { story = table } label: {
-                        Text("HOW IT EVOLVED")
-                            .font(.orbitron(10, .bold))
-                            .foregroundStyle(table.accent)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .overlay(Capsule().stroke(table.accent.opacity(0.7), lineWidth: 1))
-                    }
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 4)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(table.accent.opacity(0.35), lineWidth: 1))
-    }
-
-    private func tags(_ table: LabTable) -> some View {
-        // Wraps by hand: two rows at most on a phone.
-        let rows = table.firsts.count > 3 ? [Array(table.firsts.prefix(3)), Array(table.firsts.dropFirst(3))] : [table.firsts]
-        return VStack(alignment: .leading, spacing: 4) {
-            ForEach(rows.indices, id: \.self) { i in
-                HStack(spacing: 4) {
-                    ForEach(rows[i], id: \.self) { tag in
-                        Text(tag)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(table.accent)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .overlay(Capsule().stroke(table.accent.opacity(0.6), lineWidth: 1))
-                    }
-                }
-            }
-        }
-        .padding(.top, 2)
     }
 }

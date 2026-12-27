@@ -63,8 +63,7 @@ final class CthSoundPlayer {
         var format: AVAudioFormat?
         for sound in CthSound.allCases {
             let base = "cth_sfx_\(sound.rawValue)"
-            guard let url = ["wav", "caf", "m4a"].lazy
-                    .compactMap({ Bundle.main.url(forResource: base, withExtension: $0) }).first,
+            guard let url = Bundle.main.soundURL(base),
                   let file = try? AVAudioFile(forReading: url),
                   let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
                                                 frameCapacity: AVAudioFrameCount(file.length)),
@@ -75,7 +74,7 @@ final class CthSoundPlayer {
         }
         guard let format else { return }
 
-        if let url = Bundle.main.url(forResource: "cth_loop_awakening", withExtension: "wav"),
+        if let url = Bundle.main.soundURL("cth_loop_awakening"),
            let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
            (try? file.read(into: buffer)) != nil {

@@ -93,7 +93,7 @@ final class WsRenderer {
 
     private func load(_ folder: URL) -> Bool {
         guard let j = try? Data(contentsOf: folder.appendingPathComponent("ws_light.json")), let m = try? JSONDecoder().decode(WsManifest.self, from: j),
-              let bin = try? Data(contentsOf: folder.appendingPathComponent("ws_light.bin"), options: .alwaysMapped) else { return false }
+              let bin = Self.unpack(folder.appendingPathComponent("ws_light.xzc")) else { return false }
         let W = Float(m.size[0]), H = Float(m.size[1])
         func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> SIMD4<Float> { SIMD4((Float(x) - W / 2) / H, Float(y) / H, Float(w) / H, Float(h) / H) }
         partNames = m.regions.keys.sorted()
@@ -122,6 +122,29 @@ final class WsRenderer {
         guard alpha != nil, people != nil, let a = depth(bin, m.depthA), let b = depth(bin, m.depthB) else { return false }
         depthA = a; depthB = b
         return true
+    }
+    /// The light file, from tools/shrink_assets.py: its full size, the piece size and the piece count, then each piece's packed
+    /// size, then the pieces (LZMA). The pieces are unpacked side by side, so the table still opens quickly.
+    nonisolated private static func unpack(_ url: URL) -> Data? {
+        guard let file = try? Data(contentsOf: url, options: .alwaysMapped), file.count > 12 else { return nil }
+        func word(_ i: Int) -> Int { file.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self))) } }
+        let size = word(0), piece = word(1), count = word(2)
+        guard size > 0, piece > 0, count == (size + piece - 1) / piece, file.count >= 12 + count * 4 else { return nil }
+        let sizes = (0..<count).map { word(3 + $0) }
+        let starts = (0..<count).map { 12 + count * 4 + sizes[..<$0].reduce(0, +) }
+        guard 12 + count * 4 + sizes.reduce(0, +) <= file.count else { return nil }
+        let out = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
+        let good = UnsafeMutablePointer<Bool>.allocate(capacity: count)
+        defer { good.deallocate() }
+        file.withUnsafeBytes { p in
+            nonisolated(unsafe) let src = p.bindMemory(to: UInt8.self).baseAddress!, out = out, good = good
+            DispatchQueue.concurrentPerform(iterations: count) { i in
+                let n = min(piece, size - i * piece)
+                good[i] = compression_decode_buffer(out + i * piece, n, src + starts[i], sizes[i], nil, COMPRESSION_LZMA) == n
+            }
+        }
+        guard (0..<count).allSatisfy({ good[$0] }) else { out.deallocate(); return nil }
+        return Data(bytesNoCopy: out, count: size, deallocator: .custom { p, _ in p.deallocate() })
     }
     /// Depth pictures: 16 bits a pixel, deflated.
     private func depth(_ bin: Data, _ d: WsManifest.Depth) -> MTLTexture? {

@@ -57,7 +57,7 @@ final class KitSoundPlayer {
         for sound in KitSound.allCases {
             var list: [AVAudioPCMBuffer] = []
             for n in 1...8 {
-                guard let url = Bundle.main.url(forResource: "kit_\(sound.rawValue)_\(n)", withExtension: "wav") else { break }
+                guard let url = Bundle.main.soundURL("kit_\(sound.rawValue)_\(n)") else { break }
                 guard let file = try? AVAudioFile(forReading: url),
                       let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
                                                     frameCapacity: AVAudioFrameCount(file.length)),
@@ -70,7 +70,7 @@ final class KitSoundPlayer {
         }
         guard let format else { return }
         self.format = format
-        if let url = Bundle.main.url(forResource: "kit_ballRoll_loop", withExtension: "wav"),
+        if let url = Bundle.main.soundURL("kit_ballRoll_loop"),
            let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
            (try? file.read(into: buffer)) != nil {
@@ -128,7 +128,7 @@ final class KitSoundPlayer {
     func preload(_ names: [String]) {
         guard let format else { return }
         for name in names where clips[name] == nil {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+            guard let url = Bundle.main.soundURL(name),
                   let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
                   (try? file.read(into: buffer)) != nil else { continue }
@@ -209,7 +209,7 @@ final class KitSoundPlayer {
     func preloadLoops(_ names: [String]) {
         guard let format else { return }
         for name in names where loopNodes[name] == nil {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+            guard let url = Bundle.main.soundURL(name),
                   let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
                   (try? file.read(into: buffer)) != nil else { continue }

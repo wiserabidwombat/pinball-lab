@@ -428,7 +428,7 @@ final class TxBand {
 
     private func loadSamples() {
         func read(_ name: String) -> ([Float], Double)? {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "wav"), let f = try? AVAudioFile(forReading: url),
+            guard let url = Bundle.main.soundURL(name), let f = try? AVAudioFile(forReading: url),
                   let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
                   (try? f.read(into: b)) != nil, let d = b.floatChannelData else { return nil }
             return (Array(UnsafeBufferPointer(start: d[0], count: Int(b.frameLength))), f.processingFormat.sampleRate)

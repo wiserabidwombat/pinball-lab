@@ -1,4 +1,12 @@
 {
-  "images" : [ { "idiom" : "universal", "filename" : "lmp_lab_thumb.png" } ],
-  "info" : { "author" : "xcode", "version" : 1 }
+  "images": [
+    {
+      "idiom": "universal",
+      "filename": "lmp_lab_thumb.jpg"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
 }

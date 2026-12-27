@@ -69,8 +69,7 @@ final class LmpSoundPlayer {
         var format: AVAudioFormat?
         for sound in LmpSound.allCases {
             let base = "lmp_sfx_\(sound.rawValue)"
-            guard let url = ["wav", "caf", "m4a"].lazy
-                    .compactMap({ Bundle.main.url(forResource: base, withExtension: $0) }).first,
+            guard let url = Bundle.main.soundURL(base),
                   let file = try? AVAudioFile(forReading: url),
                   let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
                                                 frameCapacity: AVAudioFrameCount(file.length)),
@@ -82,7 +81,7 @@ final class LmpSoundPlayer {
         guard let format else { return }
 
         for loop in LmpLoop.allCases {
-            guard let url = Bundle.main.url(forResource: "lmp_loop_\(loop.rawValue)", withExtension: "wav"),
+            guard let url = Bundle.main.soundURL("lmp_loop_\(loop.rawValue)"),
                   let file = try? AVAudioFile(forReading: url), file.processingFormat == format,
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)),
                   (try? file.read(into: buffer)) != nil else { continue }

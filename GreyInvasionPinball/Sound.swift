@@ -39,8 +39,7 @@ final class SoundPlayer {
         var format: AVAudioFormat?
         for sound in Sound.allCases {
             let base = "sfx_\(sound.rawValue)"
-            guard let url = ["wav", "caf", "m4a"].lazy
-                    .compactMap({ Bundle.main.url(forResource: base, withExtension: $0) }).first,
+            guard let url = Bundle.main.soundURL(base),
                   let file = try? AVAudioFile(forReading: url),
                   let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
                                                 frameCapacity: AVAudioFrameCount(file.length)),

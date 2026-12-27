@@ -32,7 +32,7 @@ final class TyTape {
             files.append(f); nodes.append(n)
         }
         func clip(_ name: String) -> AVAudioPCMBuffer? {
-            guard let u = Bundle.main.url(forResource: name, withExtension: "wav"), let f = try? AVAudioFile(forReading: u),
+            guard let u = Bundle.main.soundURL(name), let f = try? AVAudioFile(forReading: u),
                   let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)), (try? f.read(into: b)) != nil else { return nil }
             return b
         }

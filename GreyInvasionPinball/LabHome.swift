@@ -101,7 +101,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .kaiju:
             return "The first Gemini-built table. Giant monsters stomp a neon-noir harbor skyline — smash skyscrapers, fire the sweeping Railgun, charge the Reactor Magnet, and defend the city."
         case .kaijuCut:
-            return "Table 12's design brief, built again by Claude to show what we've learned. The city's skyline shields the monster: smash a tower to open its lane. Being built now."
+            return "Table 12's design brief, built again by Claude to show what we've learned. The city's skyline shields the monster: smash a tower to open its lane."
         case .tableX: return TxCard.blurb
         case .tableY: return TyCard.blurb
         case .windowSeat: return WsCard.blurb
@@ -123,7 +123,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return ["A tower of tables", "Built on Neon's cells", "Ten shuffled floors", "Zombie horde", "Rules Lab"]
         case .naturalist: return ["24 creatures to net", "A pond with its own flippers", "Field journal", "Companions", "Day and night"]
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
-        case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
+        case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "Toppling towers", "Three Kaiju", "Rules Lab"]
         case .tableX: return TxCard.firsts
         case .tableY: return TyCard.firsts
         case .windowSeat: return WsCard.firsts
@@ -166,7 +166,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .alive: return "nta_lab_thumb"        // T10 C1: the Lobby with GARY and PAM, from the -ntaPose map capture (build/nta_poses)
         case .naturalist: return "nat_lab_thumb"    // the table during a Grove Expedition (tools/nat_howto.py)
         case .kaiju: return nil                     // grey box until the art milestone
-        case .kaijuCut: return nil                  // grey box until the art milestone
+        case .kaijuCut: return "kc_lab_thumb"       // T13 T1 v13: the whole table, from a -kcPose map capture (build/kc_t1v13)
         case .tableX: return TxCard.thumbnail
         case .tableY: return TyCard.thumbnail
         case .windowSeat: return WsCard.thumbnail

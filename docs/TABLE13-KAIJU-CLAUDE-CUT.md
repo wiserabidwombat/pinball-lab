@@ -971,3 +971,9 @@ Shot Lab inlane sweep: each ramp 4 flip points (2 direct), unchanged; outcome co
   it's left alone. `cradleSettle` now checks the base within 2 s, rest within 20 pt of the pivot, still within 9.5 s.
 - Checks: inlane sweep flip points unchanged (4 a ramp, 2 direct); gap check 0 wedges; fastShots 5 seeds × 900,
   0 through, 0 escaped; Rules Lab 410 / 0 across 52 scripts, rulesheet 18 / 18.
+
+### T1 v13 (2026-12-27): the home card picture (tag "T13 T1 v13")
+
+- Aaron: "I didn't see a table image for Kaiju on its card."
+- kc_lab_thumb (Assets.xcassets/KcArt, 420×750 PNG, the same spec as neon_lab_thumb and nta_lab_thumb): the whole table from a `-kcPose map` capture in the Top-Down camera (build/kc_t1v13), cropped to the screen's full width, world y 146–1302.
+- LabHome.swift, Table 13's lines only: thumbnail "kc_lab_thumb"; the blurb and tags no longer say it is being built (tags: Same brief as Table 12, Built by Claude, Toppling towers, Three Kaiju, Rules Lab).

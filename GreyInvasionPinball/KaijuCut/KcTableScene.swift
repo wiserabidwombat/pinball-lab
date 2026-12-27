@@ -195,7 +195,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 T1 v12"
+    static let buildTagText = "T13 T1 v13"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings

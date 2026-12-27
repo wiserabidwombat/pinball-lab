@@ -1247,3 +1247,20 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - Checked: Simulator screenshots of all 16 tables with the ring on (Orbit and Naturalist only with the ball on the plunger); picked Cyan in Settings and Orbit's ball had it.
 - Not checked: frame rate or look on a phone, other colours in play.
 - Ideas, not started: bigger ball, dimmed table art, stronger flipper outlines, less flashing.
+
+## 2026-12-27 · Lab thread: Quest & Flipper's robots on the M9 layout (M9 v4's layout; committed on Aaron's OK, not pushed)
+- Files: PlayLabWindows.swift and PlayLabReturns.swift (Quest rows only), tools/playlab_run.sh (console filter also keeps `KC wall` and `KC solid` lines). No table code.
+- Aim, from Shot Lab sweeps on layout 71a1338cc8 (cradle, inlane; seed 12345). Left: oldRoad 0.468, bark/trunk 0.736, log 0.804, eastLantern 0.833. Right: log 0.596, bark/trunk 0.734, oldRoad 0.820, well 0.885. The upper-table rows of the old layout are gone. Orbits have no window (one 8 ms step, 1 trial of 2-3), so the robots don't aim at them.
+- The trunk can't be swept while the bark is up: measured in a throwaway copy with the bark down (same windows as the bark). A refresh keeps the listed trunk value and says NOT MADE. Wanted from the Quest thread: a Shot Lab scenario `barkdown` in QfTableScene.
+- The pass sweep found passes at 0.930 / 0.935 s; not written, no other table's robots use them.
+- 240 games (60 a skill, seed 20260, 120 Hz, playlab-quest---flipper-2026-12-27T13-27-38Z-p84419). Left the forest: beginner 8/60, intermediate 42, advanced 58, expert 60. Treant felled 12/57/59/60, Witch banished 1/13/5/2. Median visit 5.5/4.6/2.3/1.9 min, median drains 16/9/4/4. Median score 123k/136k/78k/66k: better robots leave sooner and score less.
+- Drains: 693 of 2,034 go down the left outlane, 21 down the right. 512 of the 676 traced back come straight from the right slingshot's area across to the left wall under the Old Well. The right side has the return guide (580,700)-(530,540); the left has nothing there. Not changed.
+- lab_ready (timings, stuck, walls, windows, rules): nothing failed; walls 10,284 balls, none off the table; rules 58/58; no incident in the 240 games. The one stuck drop, (434, 305), was dropped inside the right slingshot. No reference is saved for the new layout: tools/lab_accepted/quest.json is still the 8 December table.
+
+### Table 09 Quest & Flipper · T9 M9 v5 (2026-12-27): left well guide + Witch reward
+
+- Lab (60/skill, p84419): 676 of 2,034 drains went down the LEFT outlane: right-sling kicks peak beside the Old Well and drop down the wall.
+- `QfForestLayout.wellGuideLeft` (20,572)→(65,537)→(70,507) + an end post (in `orbitPosts`): the left twin of the right orbit's return guide. Art re-baked (project files quest/redesign: qf_layout_r3.py, r3/layout_r3.json, qf_bake_r4.py).
+- Lab after (p9327): left outlane 676 → 14; beginners felled 12 → 17 of 60; intermediate ball life 20 → 32 s; 0 incidents.
+- `QfPoints.witchBanished` = 150,000 (was 50,000). Aaron OK'd it: good players left at her first hit and scored least. Gold and gate rule unchanged. How to Play + docs/rules/quest.md updated. Rules Lab 58/58.
+- For the Play Lab session: the Witch result is worth re-measuring once the robots weigh her reward; PlayLabWindows' Quest aim is still the old layout's.

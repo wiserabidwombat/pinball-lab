@@ -43,8 +43,8 @@ nonisolated enum PlayLabWindows {
             "right": [("switchRight", 0.325), ("ramp", 0.571), ("switchLeft", 0.650)],
         ],
         "Quest & Flipper": [
-            "left": [("log", 0.611), ("bark", 0.746), ("trunk", 0.746), ("oldRoad", 0.818), ("eastLantern", 0.889)],
-            "right": [("oldRoad", 0.511), ("bark", 0.746), ("trunk", 0.746), ("log", 0.803), ("orbit", 0.847), ("well", 0.885)],
+            "left": [("oldRoad", 0.468), ("bark", 0.736), ("trunk", 0.736), ("log", 0.804), ("eastLantern", 0.833)],
+            "right": [("log", 0.596), ("bark", 0.734), ("trunk", 0.734), ("oldRoad", 0.820), ("well", 0.885)],
         ],
         "The Lamplight": [
             "left": [("fireplace", 0.307), ("bookTarget", 0.322), ("ramp", 0.441), ("mail", 0.279), ("rightLoop", 0.502)],
@@ -117,8 +117,8 @@ nonisolated enum PlayLabWindows {
             "right": [("ramp", 40, 44)],
         ],
         "Quest & Flipper": [
-            "left": [("log", 31.5, 33), ("bark", 42.6, 50), ("trunk", 42.6, 50), ("eastLantern", 71.3, 73.8)],
-            "right": [("oldRoad", 31, 32.3), ("bark", 41.3, 53.2), ("trunk", 41.3, 53.2), ("orbit", 61.9, 66.6)],
+            "left": [("bark", 44.2, 51.1), ("trunk", 44.2, 51.1), ("eastLantern", 61.7, 64.1)],
+            "right": [("bark", 44.3, 51.3), ("trunk", 44.3, 49.5), ("oldRoad", 59.5, 61.9)],
         ],
         "The Lamplight": [
             "left": [("mail", 61, 65)],
@@ -188,6 +188,10 @@ nonisolated enum PlayLabWindows {
             "cradle": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
             "inlane": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
             "feeds": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
+        ],
+        "Quest & Flipper": [
+            "cradle": ("71a1338cc8", "419168b+", "2026-12-27"),
+            "inlane": ("71a1338cc8", "419168b+", "2026-12-27"),
         ],
         "The Lamplight": [
             "cradle": ("d5fd22606a", "bb2dfc9", "2026-12-07"),

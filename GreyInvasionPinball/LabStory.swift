@@ -735,10 +735,18 @@ struct LabSettingsView: View {
                 }
                 Section {
                     BallHighlightPicker(choice: $settings.ballHighlight)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Dim the table art")
+                        Picker("Dim the table art", selection: $settings.artDimming) {
+                            ForEach(ArtDimming.allCases) { Text($0.name).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    .padding(.vertical, 4)
                 } header: {
                     Text("Easier to see")
                 } footer: {
-                    Text("Draws a bright ring round the ball on every table.")
+                    Text("The highlight is a bright ring round the ball. Dimming darkens the painted table, so the ball, flippers and lit lamps stand out. Both work on every table.")
                 }
                 Section {
                     Text("Grey Invasion's camera, tips and bonus settings are in its own Settings menu.")

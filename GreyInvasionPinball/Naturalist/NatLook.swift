@@ -102,6 +102,7 @@ final class NatLook {
         cavernGlow.blendMode = .add
         SKTexture.preload([cavern.texture!, cavernGlow.texture!]) {}      // so the first shot in doesn't wait for them
         deck = paint("nat_deck", CGRect(x: 30, y: 980, width: 390, height: 350), z: 13)
+        ArtDimming.dim(deck)   // Settings: dim the table art
         paint("nat_deck_rim", CGRect(x: 30, y: 980, width: 390, height: 350), z: 13.5)
         ripples = SKSpriteNode(imageNamed: "nat_ripple")
         ripples.zPosition = 13.2

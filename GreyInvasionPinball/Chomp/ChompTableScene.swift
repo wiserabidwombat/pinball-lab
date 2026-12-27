@@ -385,6 +385,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         physicsWorld.contactDelegate = self
         cameraRig.install(in: self)
         buildTable()
+        ArtDimming.install(in: self, z: -19.9)   // Settings: dim the table art
         addBuildTag()
         placeBallOnPlunger()
         refreshCamera()

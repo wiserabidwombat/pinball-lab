@@ -270,6 +270,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
         cameraRig.install(in: self)
         if let backdrop { cameraRig.node.addChild(backdrop) }
         buildTable()
+        ArtDimming.install(in: self, z: -18.9)   // Settings: dim the table art
         addBuildTag()
         placeBallOnPlunger()
         refreshCamera()

@@ -123,6 +123,7 @@ final class TyScene: SKScene, RendererHostedScene {
         camera = cam
         look.build(in: self)
         buildTable()
+        ArtDimming.install(in: self, z: -28.5)   // Settings: dim the table art
         refreshCamera()
     }
     override func didChangeSize(_ oldSize: CGSize) { super.didChangeSize(oldSize); refreshCamera() }

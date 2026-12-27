@@ -336,6 +336,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         physicsWorld.contactDelegate = self
         cameraRig.install(in: self)
         buildTable()
+        ArtDimming.install(in: self, z: -19.4)   // Settings: dim the table art
         addBuildTag()
         refreshCamera()
     }

@@ -515,6 +515,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
         physicsWorld.contactDelegate = self
         cameraRig.install(in: self)
         buildTable()
+        ArtDimming.install(in: self, z: -19.65)   // Settings: dim the table art
         addBuildTag()
         refreshCamera()
     }

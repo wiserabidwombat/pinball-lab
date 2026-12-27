@@ -16,6 +16,7 @@ struct WsFrame {
     float4 torch;         // the visitor's torch: x, y, radius, how much brighter it is in it
     float4 box[9];        // where the moving parts are (canvas x, y, width, height)
     float4 gone[3];       // how much of the still picture each one has replaced
+    float4 dim;           // Settings: how much darker the table art is
 };
 struct WsBall { float4 at; float4 was; };                  // xyz, radius; previous xyz, on a ramp
 struct WsQuad { float4 rect; float4 color; float4 more; float4 h0, h1, h2; };   // more.w: -1 a moving part's own picture, else which boxes to leave open (bits)
@@ -82,7 +83,23 @@ static float3 seen(float3 w, float t, float bend, constant WsFrame &f, texture2d
     return scene.sample(wsLin, clamp(canvasToTarget(c.xy, f), .002, .998), level(lod)).rgb;
 }
 
-fragment float4 ws_base(WsOut in [[stage_in]], constant WsFrame &f [[buffer(0)]], constant WsBall *balls [[buffer(2)]], texture2d<float> a [[texture(0)]]) {
+/// How far a point is inside a flipper's outline (negative inside), for a flipper standing 26 high in front of the ball.
+static float flipperOutline(float2 p, float4 a) {              // pivot xy, direction xy
+    float2 d = p - a.xy; float u = clamp(dot(d, a.zw), 0.0, 80.0);
+    return length(d - a.zw * u) - mix(12.0, 6.0, u / 80);
+}
+struct WsFlip { float4 left, right; };
+/// Settings: dim the table art. The playfield goes darker; the flippers, anything lit and the building across the back stay.
+static float dimmed(float3 c, float3 ray, float2 floorAt, constant WsFrame &f, constant WsFlip &fl) {
+    if (f.dim.x <= 0) return 1;
+    float2 top = (f.cam.xyz - ray * ((f.cam.z - 26) / ray.z)).xy;
+    float2 mid = (top + floorAt) * .5;
+    float o = min(min(flipperOutline(top, fl.left), flipperOutline(top, fl.right)), min(flipperOutline(mid, fl.left), flipperOutline(mid, fl.right)));
+    float keep = max(saturate(1 - o / 2), smoothstep(.45, 1.1, max3(c.r, c.g, c.b)));
+    keep = max(keep, smoothstep(f.facade.x - 40, f.facade.x, floorAt.y));
+    return 1 - f.dim.x * (1 - keep);
+}
+fragment float4 ws_base(WsOut in [[stage_in]], constant WsFrame &f [[buffer(0)]], constant WsBall *balls [[buffer(2)]], constant WsFlip &fl [[buffer(3)]], texture2d<float> a [[texture(0)]]) {
     float3 c = a.sample(wsLin, canvasToTarget(in.cv, f), level(0)).rgb;
     float3 d = rayFor(in.cv, f);
     float2 g = (f.cam.xyz - d * (f.cam.z / d.z)).xy;           // the playfield point behind this pixel
@@ -93,7 +110,7 @@ fragment float4 ws_base(WsOut in [[stage_in]], constant WsFrame &f [[buffer(0)]]
         s *= 1 - .88 * saturate(b.z / sqrt(l2) * R * R / l2 * 1.25);
     }
     float lit = 1 + f.torch.w * exp(-pow(distance(g, f.torch.xy) / f.torch.z, 4.0));
-    return float4(c * s * lit, 1);
+    return float4(c * s * lit * dimmed(c, d, g, f, fl), 1);
 }
 fragment float4 ws_over(WsOut in [[stage_in]], constant WsFrame &f [[buffer(0)]], texture2d<float> b [[texture(0)]], texture2d<float> alpha [[texture(1)]]) {
     float3 d = rayFor(in.cv, f); float2 g = (f.cam.xyz - d * ((f.cam.z - 40) / d.z)).xy;
@@ -130,12 +147,6 @@ static float3 around(float3 P, float3 r, float R, float bend, constant WsFrame &
     c += panel(r, float3(0, 900, 1500), .10, f.flash.rgb * 5);
     return c;
 }
-/// How far a point is inside a flipper's outline (negative inside), for a flipper standing 26 high in front of the ball.
-static float flipperOutline(float2 p, float4 a) {              // pivot xy, direction xy
-    float2 d = p - a.xy; float u = clamp(dot(d, a.zw), 0.0, 80.0);
-    return length(d - a.zw * u) - mix(12.0, 6.0, u / 80);
-}
-struct WsFlip { float4 left, right; };
 fragment float4 ws_ball(WsOut in [[stage_in]], constant WsFrame &f [[buffer(0)]], constant WsBall &b [[buffer(2)]], constant WsQuad &q [[buffer(1)]], constant WsFlip &fl [[buffer(3)]],
                         texture2d<float> scene [[texture(0)]], texture2d<float> depthA [[texture(1)]], texture2d<float> depthB [[texture(2)]]) {
     float3 ray = rayFor(in.cv, f), eye = f.cam.xyz;

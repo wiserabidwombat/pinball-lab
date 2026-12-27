@@ -1265,3 +1265,13 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - Lab after (p9327): left outlane 676 → 14; beginners felled 12 → 17 of 60; intermediate ball life 20 → 32 s; 0 incidents.
 - `QfPoints.witchBanished` = 150,000 (was 50,000). Aaron OK'd it: good players left at her first hit and scored least. Gold and gate rule unchanged. How to Play + docs/rules/quest.md updated. Rules Lab 58/58.
 - For the Play Lab session: the Witch result is worth re-measuring once the robots weigh her reward; PlayLabWindows' Quest aim is still the old layout's.
+
+## All tables · Accessibility A2 v1: dim the table art (2026-12-27, Aaron: "I like it", committed on his OK, not pushed)
+- Why: the next of the "other options to help people visually" (Aaron 12-25). The coordinator picked it; Aaron liked it (12-27).
+- Home › gear › Easier to see › Dim the table art: Off (default), Some (40% darker), More (65%). Saved as `artDimming` (GameSettings). A table reads it when it opens.
+- ArtDimming.swift (new): `install(in:z:)`, one black sheet on the camera, called right after `buildTable()` in every scene's didMove. Its z is just over that table's floor art and under its lamps. No physics; Off adds no node. **A new table needs the same line.** `dim(_:)` darkens the Naturalist's raised pond by tint, since it sits above the sheet.
+- Rails, posts and slings painted into the floor art go dark with it (Quest, Naturalist, Cthulhu and others). Lamps, bumpers, ramps, flippers and the ball don't.
+- Window Seat: `dimmed()` in WsShaders.metal (ws_base only). Leaves the flippers (by outline), anything bright and the building across the back; the ramps' layer isn't dimmed.
+- Test launch argument: `-artDimming more`.
+- Checked: Simulator screenshots of all 16 tables at More, Quest and Monsoon at Off / Some / More, and Some picked in Settings carried into both tables.
+- Not checked: a phone (look, frame rate), an iPad.

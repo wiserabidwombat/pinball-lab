@@ -256,6 +256,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         setUpRain()
         setUpPetals()
         buildTable()
+        ArtDimming.install(in: self, z: -18.9)   // Settings: dim the table art
         addBuildTag()
         placeBallOnPlunger()
         refreshCamera()

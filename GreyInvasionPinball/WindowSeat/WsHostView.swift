@@ -21,6 +21,7 @@ final class WsHostView: MTKView, MTKViewDelegate {
     private let table: WsScene
     private var renderer: WsRenderer?
     private let highlight = BallHighlight.current      // Settings: ball highlight
+    private let dimming = Float(ArtDimming.current.amount)      // Settings: dim the table art
     private let frameInFlight = DispatchSemaphore(value: 2)
     private var lastUpdate: CFTimeInterval?, lastDraw: CFTimeInterval?
     /// Physics always steps at most 1/120 s, like the other tables (SceneHostView), so 60 Hz screens play the same.
@@ -77,6 +78,7 @@ final class WsHostView: MTKView, MTKViewDelegate {
         lastDraw = now
         var picture = table.picture(dt: dt)
         if highlight != .off { picture.ring = highlight.rgb }
+        picture.dim = dimming
         renderer?.draw(picture, into: pass, size: drawableSize, commands: cb)
         cb.present(drawable)
         cb.commit()

@@ -173,6 +173,7 @@ final class NatTableScene: SKScene, RendererHostedScene {
         look = NatLook(scene: self)
         look.setStation(game.stationLevel, animated: false)
         buildTable()
+        ArtDimming.install(in: self, z: -19)   // Settings: dim the table art
         addBuildTag()
         refreshCamera()
     }

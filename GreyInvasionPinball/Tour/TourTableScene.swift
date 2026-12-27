@@ -227,6 +227,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         physicsWorld.contactDelegate = self
         cameraRig.install(in: self)
         buildTable()
+        ArtDimming.install(in: self, z: -19.2)   // Settings: dim the table art
         addBuildTag()
         placeBallOnPlunger()
         refreshCamera()

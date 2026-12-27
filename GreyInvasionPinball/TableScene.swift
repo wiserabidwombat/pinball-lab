@@ -231,6 +231,7 @@ final class TableScene: SKScene, RendererHostedScene {
         cameraRig.node.addChild(dimmer)
         if let backdrop { cameraRig.node.addChild(backdrop) }
         buildTable()
+        ArtDimming.install(in: self, z: -19)   // Settings: dim the table art
         addBuildTag()
         placeBallOnPlunger()
         refreshCamera()

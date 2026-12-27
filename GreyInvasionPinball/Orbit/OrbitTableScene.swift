@@ -99,6 +99,7 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
         shaker.install(in: self)
         addBackground()
         buildTable()
+        ArtDimming.install(in: self, z: -9)   // Settings: dim the table art
         hitHaptic.prepare()
         bigHaptic.prepare()
         placeBallOnPlunger()

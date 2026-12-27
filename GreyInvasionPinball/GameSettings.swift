@@ -56,6 +56,11 @@ final class GameSettings {
         didSet { UserDefaults.standard.set(ballHighlight.rawValue, forKey: BallHighlight.key) }
     }
 
+    /// Darkens the painted table so the ball and flippers stand out (2026-12-27; off by default).
+    var artDimming: ArtDimming {
+        didSet { UserDefaults.standard.set(artDimming.rawValue, forKey: ArtDimming.key) }
+    }
+
     init() {
         let d = UserDefaults.standard
         cameraMode = CameraMode(rawValue: d.string(forKey: cameraModeKey) ?? "") ?? .flying
@@ -66,6 +71,7 @@ final class GameSettings {
         bonusCountOn = d.object(forKey: bonusCountOnKey) as? Bool ?? true
         improveOn = d.object(forKey: improveOnKey) as? Bool ?? false
         ballHighlight = .current
+        artDimming = .current
         Haptic.enabled = hapticsOn
     }
 }

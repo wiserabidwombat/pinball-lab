@@ -14,6 +14,7 @@ struct WsPicture {
     var lamps: [String: SIMD3<Float>] = [:]
     struct Ball { var at: SIMD3<Float>; var was: SIMD3<Float>; var onRamp: Bool }
     var balls: [Ball] = []
+    var dim: Float = 0                      // Settings: dim the table art, 0 … 1
     var ring: SIMD3<Float>?                 // Settings: ball highlight, the ring's sRGB colour (nil = off)
     /// Moving parts, 0 at rest … 1 all the way: flipL, flipR, plunger, spin (half a turn), ring0…2, slingL, slingR.
     var parts: [String: Float] = [:]
@@ -40,6 +41,7 @@ private struct FrameData {
     var box: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
         = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
     var gone: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero)
+    var dim = SIMD4<Float>()
 }
 private struct BallData { var at = SIMD4<Float>(), was = SIMD4<Float>() }
 private struct QuadData {
@@ -272,6 +274,7 @@ final class WsRenderer {
         frameData.size = SIMD4(W, H, Float(min(s.balls.count, Self.maxBalls)), H)
         frameData.fade = SIMD4(s.fade, s.fade, s.fade, 0.30)
         frameData.torch = s.torch
+        frameData.dim = SIMD4(s.dim, 0, 0, 0)
         // where each moving part is: the position under it, how far on to the next
         var at = [(Int, Float)](repeating: (0, 0), count: partNames.count), gone = [Float](repeating: 0, count: 12), box = [SIMD4<Float>](repeating: .zero, count: 9)
         for i in partNames.indices {
@@ -359,10 +362,10 @@ final class WsRenderer {
         var q = QuadData()
         q.rect = SIMD4(-Float(L.aspect) / 2, 0, Float(L.aspect), 1)
         bytes(e, q, 1, vertex: true)
+        bytes(e, FlipData(left: s.flipL, right: s.flipR), 3)
         e.setRenderPipelineState(base)
         e.setFragmentTexture(lit, index: 0)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        bytes(e, FlipData(left: s.flipL, right: s.flipR), 3)
         for front in 0...1 {
             e.setRenderPipelineState(ball)
             e.setFragmentTexture(lit, index: 0); e.setFragmentTexture(depthA, index: 1); e.setFragmentTexture(depthB, index: 2)

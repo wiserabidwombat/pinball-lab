@@ -307,6 +307,10 @@ final class KcUpperTable {
     private(set) var inserts: KcInserts!
     /// Balls that touched a capture sensor this physics step (structural changes wait for the next update).
     private var captures: [(KcBall, String)] = []
+    /// T13 T1 v11: a ball the scoop has just thrown out isn't taken back (by the funnel line or the scoop's sensor) until
+    /// this clock time, 0.3 s after its eject. A ball the funnel took in never touched the sensor, so the eject, which
+    /// starts at the sensor's centre, began a contact with it and was taken straight back in (the rules checks).
+    private var scoopQuiet: [ObjectIdentifier: TimeInterval] = [:]
 
     /// For the build tag: each tower's HP (0 = fallen) and the shots made.
     private(set) var shotsMade = 0
@@ -343,7 +347,8 @@ final class KcUpperTable {
     }
 
     private func wall(_ points: [CGPoint], in scene: SKScene, category: UInt32 = KcPhysicsCategory.wall,
-                      color: SKColor = KcTableScene.wallColor, width: CGFloat = 3, name: String? = nil) -> SKShapeNode {
+                      color: SKColor = KcTableScene.wallColor, width: CGFloat = 3, name: String? = nil,
+                      physics: Bool = true) -> SKShapeNode {
         let closed = points.count > 2 && points.first == points.last
         let path = CGMutablePath()
         if closed {
@@ -359,6 +364,7 @@ final class KcUpperTable {
         node.lineJoin = .round
         node.zPosition = -19.5
         node.name = name
+        guard physics else { scene.addChild(node); return node }      // T13 T1 v3: drawn only (a solid does the work)
         let body = closed ? SKPhysicsBody(edgeLoopFrom: path) : SKPhysicsBody(edgeChainFrom: path)
         body.friction = KcTableLayout.wallFriction
         body.restitution = KcTableLayout.wallRestitution
@@ -425,13 +431,20 @@ final class KcUpperTable {
     }
 
     private func buildWalls(in scene: SKScene) {
-        for pts in [L.orbitWallL, L.orbitWallR, L.islandFaceL, L.rampWallOuterL, L.rampWallOuterR,
-                    L.plazaWallL, L.plazaWallR, L.chamberRoofL, L.chamberRoofR, L.channelDividerL, L.channelDividerR,
+        // T13 T1 v3: where a solid island backs a wall, the wall is drawn only: a thin edge in front of a solid
+        // traps a fast ball whose centre crosses it (edge and solid push it opposite ways; the fast-shot test held one
+        // still at (430, 788)). The orbit walls keep a thin edge only past the islands, (153, 910.6) → (184, 930).
+        for pts in [L.orbitWallL, L.orbitWallR, L.islandFaceL, L.rampWallOuterL, L.rampWallOuterR] {
+            _ = wall(pts, in: scene, physics: false)
+        }
+        _ = wall([CGPoint(x: 153, y: 910.62), L.orbitWallL[2]], in: scene)
+        _ = wall([CGPoint(x: 415, y: 910.62), L.orbitWallR[2]], in: scene)
+        for pts in [L.plazaWallL, L.plazaWallR, L.chamberRoofL, L.chamberRoofR, L.channelDividerL, L.channelDividerR,
                     L.railgun] {
             _ = wall(pts, in: scene)
         }
         // The right island's face is the Mecha 2-bank (targets) plus its short end.
-        _ = wall(Array(L.islandFaceR.suffix(2)), in: scene)
+        _ = wall(Array(L.islandFaceR.suffix(2)), in: scene, physics: false)
         buildSolids(in: scene)
         for p in [L.nosePostL, L.nosePostR] {
             let n = post(at: p, radius: L.nosePostRadius, in: scene)
@@ -626,8 +639,20 @@ final class KcUpperTable {
                                   color: SKColor(red: 0.36, green: 0.95, blue: 0.9, alpha: 1), width: 6, name: "kcGrid\(i)"))
         }
         for (i, seg) in L.mechaTargets.enumerated() {
-            mechaNodes.append(wall(seg, in: scene, category: KcPhysicsCategory.target,
-                                   color: SKColor(red: 1, green: 0.70, blue: 0.28, alpha: 1), width: 6, name: "kcMecha\(i)"))
+            let n = wall(seg, in: scene, category: KcPhysicsCategory.target,
+                         color: SKColor(red: 1, green: 0.70, blue: 0.28, alpha: 1), width: 6, name: "kcMecha\(i)")
+            // T13 T1 v3: each Mecha target is a solid block 10 pt deep, the island's solid right behind it
+            let path = CGMutablePath()
+            path.addLines(between: Self.mechaQuads[i])
+            path.closeSubpath()
+            let body = SKPhysicsBody(polygonFrom: path)
+            body.isDynamic = false
+            body.friction = KcTableLayout.wallFriction
+            body.restitution = KcTableLayout.wallRestitution
+            body.categoryBitMask = KcPhysicsCategory.target
+            body.collisionBitMask = KcPhysicsCategory.ball
+            n.physicsBody = body
+            mechaNodes.append(n)
         }
         label("MECHA", at: CGPoint(x: 452, y: 812), size: 9, in: scene)
         label("POWER GRID", at: CGPoint(x: 466, y: 640), size: 8, in: scene)
@@ -930,6 +955,16 @@ final class KcUpperTable {
         let p1 = ball.position
         guard p0 != p1 else { return }
         let up = p1.y > p0.y
+        // T13 T1 v11: the Evac scoop's front line (see scoopFunnel)
+        if (scoopQuiet[ObjectIdentifier(ball)] ?? 0) < clock, scoopFunnel(p0, p1, ball.previousVelocity) {        // the speed before this step: a lip may have bounced it
+            captures.append((ball, "kcScoop"))
+            return
+        }
+        // T13 T1 v5: the mouth's front line, below the nose post's lip (see mouthEntry)
+        if up, body.velocity.dy > L.rampMinUpSpeed, let left = mouthEntry(p0, p1, body.velocity) {
+            startRamp(ball, left: left)
+            return
+        }
         if up, crosses(p0, p1, L.leftRampEntry), body.velocity.dy > L.rampMinUpSpeed {
             startRamp(ball, left: true)
             return
@@ -1038,6 +1073,56 @@ final class KcUpperTable {
     /// Where on the ramp's own centre line a ramp ride's s = 0 is (for the drawn height).
     private var rampOffset: [ObjectIdentifier: CGFloat] = [:]
     /// The ramps' top (distance along the centre line), where the mecha diverter sits.
+    /// T13 T1 v5: each ramp's mouth gets a front line at y 772, below its nose post (the lab: 109 of the expert aims
+    /// that were heading at the subway ramp's mouth turned back off its right lip, the post at (234, 795), and the
+    /// x 153 wall turned back the ones heading up-left). A ball crossing it going up, whose line would reach y 800
+    /// between the mouth's two lips (x 160–226 on the left, mirrored on the right), starts the ride there: a ball
+    /// grazing either lip is taken in, not bounced out. A ball heading for the skyline (past x 226 at y 800) isn't.
+    /// The old entry line at y 860 stays for balls that come in slowly. Kc.mouthY moves the line; 0 turns it off.
+    static var mouthY: CGFloat { KcTuning.mouthY }
+
+    /// T13 T1 v11: the Evac scoop's funnel (the lab: an 8 ms window from a trapped ball; the mouth is 40 pt between its
+    /// lips, so a ball's centre had ~10 pt to go in clean). A line `Kc.scoopFunnel` pt (20) in front of the mouth,
+    /// parallel to it: a ball crossing it going in (> 60 pt/s into the pocket, by its speed before the step, since a
+    /// lip may already have bounced it) whose line meets the mouth between its two lip corners, or up to
+    /// `Kc.scoopLip` pt (10) past either (the ball still over the opening), is taken into the scoop there, so a ball
+    /// that would clip a lip goes in instead of bouncing out.
+    /// The pocket, its walls and the art are as they were. 0 turns it off.
+    private func scoopFunnel(_ p0: CGPoint, _ p1: CGPoint, _ v: CGVector) -> Bool {
+        let off = KcTuning.scoopFunnel
+        guard off > 0 else { return false }
+        let a = L.scoopMouth[0], b = L.scoopMouth[1]
+        let ex = b.x - a.x, ey = b.y - a.y
+        let len = hypot(ex, ey)
+        let n = CGVector(dx: ey / len, dy: -ex / len)                    // out of the pocket, toward the playfield
+        let fa = CGPoint(x: a.x + n.dx * off, y: a.y + n.dy * off)
+        let d0 = (p0.x - fa.x) * n.dx + (p0.y - fa.y) * n.dy, d1 = (p1.x - fa.x) * n.dx + (p1.y - fa.y) * n.dy
+        guard d0 > 0, d1 <= 0 else { return false }                      // crossed the front line, going in
+        let vin = -(v.dx * n.dx + v.dy * n.dy)
+        guard vin > 60 else { return false }
+        let t = d0 / (d0 - d1)
+        let c = CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t)
+        let k = off / vin                                                 // time on to the mouth line
+        let m = CGPoint(x: c.x + v.dx * k, y: c.y + v.dy * k)
+        let s = ((m.x - a.x) * ex + (m.y - a.y) * ey) / (len * len)
+        let s0 = ((c.x - fa.x) * ex + (c.y - fa.y) * ey) / (len * len)
+        let lip = KcTuning.scoopLip / len
+        return s >= -lip && s <= 1 + lip && s0 > -0.6 && s0 < 1.6
+    }
+    static let mouthSpanL: ClosedRange<CGFloat> = 160...226
+    private func mouthEntry(_ p0: CGPoint, _ p1: CGPoint, _ v: CGVector) -> Bool? {
+        let y = Self.mouthY
+        guard y > 0, p0.y < y, p1.y >= y, v.dy > 0 else { return nil }
+        let t = (y - p0.y) / (p1.y - p0.y)
+        let x = p0.x + (p1.x - p0.x) * t
+        let x800 = x + v.dx / v.dy * (800 - y)
+        let span = Self.mouthSpanL
+        if span.contains(x), span.contains(x800) { return true }
+        let m = 2 * KcLayout.centerX
+        if span.contains(m - x), span.contains(m - x800) { return false }
+        return nil
+    }
+
     static let rampApex: CGFloat = 262
 
     private static func exitVelocity(_ path: KcRampPath) -> CGVector {
@@ -1059,8 +1144,14 @@ final class KcUpperTable {
     /// ball that slips past an edge meets a body it can't cross. The Mecha face's solid sits 2 pt behind the targets,
     /// so their thin edges still take the hit first (the contacts score). The towers are solid blocks too. (The Power
     /// Grid's strip to the side wall is 2.5–9.7 pt wide, too narrow for a ball, and the plunger lane is behind it.)
-    static let solidIslandR: [[CGPoint]] = [[CGPoint(x: 415, y: 792), CGPoint(x: 496, y: 772), CGPoint(x: 496, y: 860),
-                                             CGPoint(x: 415, y: 910.62)]]
+    /// T13 T1 v3: the Mecha targets as blocks (each 10 pt deep, counter-clockwise) and the island's solid behind them.
+    static let mechaQuads: [[CGPoint]] = L.mechaTargets.map { seg in
+        [seg[1], seg[0], CGPoint(x: seg[0].x, y: seg[0].y + 10), CGPoint(x: seg[1].x, y: seg[1].y + 10)]
+    }
+    static let islandRBody: [CGPoint] = [CGPoint(x: 415, y: 800), CGPoint(x: 496, y: 780), CGPoint(x: 496, y: 860),
+                                         CGPoint(x: 415, y: 910.62)]
+    /// Every solid piece on the right (for the backstop and the tests): the target blocks and the island.
+    static let solidIslandR: [[CGPoint]] = mechaQuads + [islandRBody]
     static let solidIslandL: [[CGPoint]] = [
         [CGPoint(x: 72, y: 770), CGPoint(x: 93.08, y: 775.21), CGPoint(x: 85.41, y: 806.27), CGPoint(x: 72, y: 860)],
         [CGPoint(x: 72, y: 860), CGPoint(x: 85.41, y: 806.27), CGPoint(x: 124.25, y: 815.86), CGPoint(x: 153, y: 910.62)],
@@ -1068,12 +1159,55 @@ final class KcUpperTable {
     ]
 
     /// A point inside the islands' solid pieces (not the Evac scoop's pocket, which is open).
+    /// T13 T1 v7: a floor ball whose centre is inside a solid (an island piece, a Mecha target block, a standing
+    /// tower) is put straight back out (fastShots seed 44 held one still at (439, 791), inside a Mecha target's block,
+    /// until the rest-time rescue). It leaves by the face nearest where it was the step before (the side it came in),
+    /// onto open floor, 0.5 pt clear, and loses its speed into that face (bounced at 0.3). True when it moved.
+    var solidPushOuts = 0
+    func pushOutOfSolids(_ ball: KcBall, from prev: CGPoint, ballRadius R: CGFloat) -> Bool {
+        guard ball.isOnFloor, railgunBall !== ball, rides[ObjectIdentifier(ball)] == nil, let body = ball.physicsBody else { return false }
+        let p = ball.position
+        let standing = towers.filter { !$0.fallen && !$0.fallPending }.map { t -> [CGPoint] in
+            let r = t.rect
+            return [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        }
+        // T13 T1 v9: the railgun base is a closed edge loop: a ball whose centre got inside it is held there too
+        let solids = Self.solidIslandL + Self.solidIslandR + standing + [Array(L.railgun.dropLast())]
+        guard let poly = solids.first(where: { Self.inside(p, $0) }) else { return false }
+        var best: (c: CGPoint, n: CGVector, score: CGFloat)?
+        for i in 0..<poly.count {
+            let a = poly[i], b = poly[(i + 1) % poly.count]
+            let ex = b.x - a.x, ey = b.y - a.y
+            let len2 = ex * ex + ey * ey
+            guard len2 > 0.01 else { continue }
+            let t = min(max(((p.x - a.x) * ex + (p.y - a.y) * ey) / len2, 0), 1)
+            let q = CGPoint(x: a.x + ex * t, y: a.y + ey * t)
+            let d = hypot(q.x - p.x, q.y - p.y)
+            guard d > 0.001 else { continue }
+            let n = CGVector(dx: (q.x - p.x) / d, dy: (q.y - p.y) / d)
+            let c = CGPoint(x: q.x + n.dx * (R + 0.5), y: q.y + n.dy * (R + 0.5))
+            guard !solids.contains(where: { Self.inside(c, $0) }) else { continue }
+            let score = hypot(c.x - prev.x, c.y - prev.y)
+            if best == nil || score < best!.score { best = (c, n, score) }
+        }
+        guard let out = best else { return false }
+        ball.position = out.c
+        let v = body.velocity
+        let vn = v.dx * out.n.dx + v.dy * out.n.dy
+        if vn < 0 { body.velocity = CGVector(dx: v.dx - 1.3 * vn * out.n.dx, dy: v.dy - 1.3 * vn * out.n.dy) }
+        solidPushOuts += 1
+        #if DEBUG
+        print("KC solid push-out from (\(Int(p.x)), \(Int(p.y))) to (\(Int(out.c.x)), \(Int(out.c.y)))")
+        #endif
+        return true
+    }
+
     static func inSolidIsland(_ p: CGPoint) -> Bool {
         (solidIslandR + solidIslandL).contains { inside(p, $0) }
     }
 
     private func buildSolids(in scene: SKScene) {
-        for polys in [Self.solidIslandR, Self.solidIslandL] {
+        for polys in [[Self.islandRBody], Self.solidIslandL] {
             let bodies = polys.map { pts -> SKPhysicsBody in
                 let path = CGMutablePath()
                 path.addLines(between: pts)
@@ -1110,6 +1244,10 @@ final class KcUpperTable {
     /// divider toward a fallen tower's channel (towers only rise when the chamber is empty, so there is one).
     static let trappedRestSeconds: TimeInterval = 0.6
     private var restingSince: [ObjectIdentifier: TimeInterval] = [:]
+    /// T13 T1 v4: roof kicks per ball (the lab: a ball on tower L's top at (200, 986) was pushed 21 times in 35 s).
+    /// The first is a hard kick up and over toward a fallen tower's channel; a ball back on a roof within 5 s of a
+    /// kick is set down in the plaza in front of that tower, rolling away.
+    private var roofKicks: [ObjectIdentifier: (count: Int, at: TimeInterval)] = [:]
 
     static func inside(_ p: CGPoint, _ poly: [CGPoint]) -> Bool {
         var c = false
@@ -1154,11 +1292,21 @@ final class KcUpperTable {
                 ball.position = inL ? Self.islandFrontL : Self.islandFrontR
                 body.velocity = CGVector(dx: inL ? 60 : -60, dy: -160)
             } else if let i = behind {
-                // toward the nearest fallen tower (or the middle, if somehow none has fallen)
-                let fallen = towers.indices.filter { towers[$0].fallen }
-                let goal = fallen.min { abs($0 - i) < abs($1 - i) } ?? 1
-                let dir: CGFloat = goal == i ? (i == 0 ? 1 : -1) : (goal > i ? 1 : -1)
-                body.velocity = CGVector(dx: dir * 210, dy: 340)
+                let last = roofKicks[id]
+                let count = (last.map { now - $0.at < 5 } ?? false) ? last!.count + 1 : 1
+                roofKicks[id] = (count, now)
+                if count == 1 {
+                    // toward the nearest fallen tower (or the middle, if somehow none has fallen)
+                    let fallen = towers.indices.filter { towers[$0].fallen }
+                    let goal = fallen.min { abs($0 - i) < abs($1 - i) } ?? 1
+                    let dir: CGFloat = goal == i ? (i == 0 ? 1 : -1) : (goal > i ? 1 : -1)
+                    body.velocity = CGVector(dx: dir * KcTuning.roofKickX, dy: KcTuning.roofKickY)
+                } else {
+                    let r = towers[i].rect
+                    ball.position = CGPoint(x: r.midX + (i == 0 ? 10 : i == 2 ? -10 : 0), y: r.minY - 35)
+                    body.velocity = CGVector(dx: 0, dy: -250)
+                    roofKicks[id] = nil
+                }
             }
             #if DEBUG
             print("KC trapped ball freed from (\(Int(p.x)), \(Int(p.y))) at \(String(format: "%.1f", now))")
@@ -1170,6 +1318,7 @@ final class KcUpperTable {
     private func capture(_ ball: KcBall, _ name: String) {
         guard ball.isOnFloor, rides[ObjectIdentifier(ball)] == nil else { return }
         if name == "kcScoop" {
+            guard (scoopQuiet[ObjectIdentifier(ball)] ?? 0) < clock else { return }
             shotsMade += 1
             onEvent(.scoop)
             onSound(.scoopIn)
@@ -1181,6 +1330,8 @@ final class KcUpperTable {
             #if DEBUG
             if let h = debugScoopHold { hold = h }
             #endif
+            scoopQuiet = scoopQuiet.filter { $0.value > clock }
+            scoopQuiet[ObjectIdentifier(ball)] = clock + max(hold, after) + 0.3
             begin(Ride(ball: ball, points: [L.scoopCentre], speed: 0, hold: max(hold, after),
                        hidden: !queued.isEmpty, end: .floor(CGVector(dx: out.x * 520, dy: out.y * 520))))
         } else if name == "kcPortal" {

@@ -106,11 +106,11 @@ struct KcHowToPlayView: View {
                         }
                         section("THE THREE KAIJU") {
                             para("They come in order, and each stays until beaten, across balls. Beating one pays its prize and rebuilds the skyline; the next surfaces on the next fallen tower.")
-                            step(1, "Tidebreaker · 3 HP · 150,000", "The tide: after every hit, the fallen towers rise again. Topple a tower before every hit, or use the railgun. As the first Kaiju, any railgun shot can finish him.")
+                            step(1, "Tidebreaker · 3 HP · 150,000", "The tide: after every hit but the first, the fallen towers rise again, so the first channel stays open for a second jaw hit. Then topple a tower before every hit, or use the railgun. As the first Kaiju, any railgun shot can finish him.")
                             picture("kc_goal_jaw", "Tidebreaker in the harbour (2): topple a tower, then shoot its channel (1).")
                             step(2, "Voltjaw · 4 HP · 250,000", "Power Surge: spin the spinner on the right orbit. After 20 spins the surge is ready, and the next hit, jaw or railgun, takes 1 extra HP.")
                             picture("kc_goal_voltjaw", "Shoot the right orbit (1) through the spinner (2). Its arrow chases while the surge charges and flashes when it's ready.")
-                            step(3, "Apex Rex · 5 HP · 400,000", "The Stomp: 6 seconds after he surfaces, and every 18 seconds after that, he stomps. The table jolts and his foot blocks the plaza. Complete the Mecha bank to knock it down (25,000).")
+                            step(3, "Apex Rex · 5 HP · 400,000", "The Stomp: 6 seconds after he surfaces, and every 18 seconds after that, he stomps. The table jolts and his foot blocks the plaza for 8 seconds. Complete the Mecha bank to knock it down sooner (25,000).")
                             picture("kc_goal_apex", "His foot (2) blocks the line to the middle tower. Hit both Mecha targets (1) to knock it down.")
                         }
                         section("EVACUATION") {
@@ -145,7 +145,7 @@ struct KcHowToPlayView: View {
                             step(1, "Hex shield and City Rebuild", "Hit all three Power Grid targets. The hex shield rises between the flippers for 20 seconds and stops one drain. It also rebuilds a fallen tower (City Rebuild) and counts toward relighting the kickback.")
                             picture("kc_goal_hex", "Complete the Power Grid (1). The hex shield (2) rises; a second Power Grid relights the kickback (3).")
                             step(2, "Kickback", "Lit at the start of the game. A ball heading down the left outlane is kicked back into play. Then it goes out: complete the Power Grid twice to relight it.")
-                            step(3, "Ball save", "For 10 seconds after a ball leaves the plunger, once a ball, a drained ball comes back free.")
+                            step(3, "Ball save", "For 10 seconds after a ball leaves the plunger (15 seconds on your first ball), once a ball, a drained ball comes back free.")
                         }
                         section("MULTIPLIER AND BONUS") {
                             step(1, "D-E-F multiplier", "Roll through all three D-E-F lanes (10,000) to raise the playfield multiplier, up to 5X. It multiplies every score and your bonus, until the ball ends.")

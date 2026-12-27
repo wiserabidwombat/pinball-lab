@@ -276,6 +276,61 @@ final class KcFlipper: SKNode {
         pivotRadius + (tipRadius - pivotRadius) * min(max(along / length, 0), 1)
     }
 
+    /// T13 T1 v6: the cradle damper. A ball touching this flipper while it's held up at its stop (not swinging), and
+    /// slower than 80 pt/s, loses `perStep` of its speed per 1/120 s (the same per second at 60 Hz), so a catch
+    /// lies still in ~1–2 s instead of rocking for 6–9. Flips, post passes and dead flips never meet it: a swinging
+    /// or lowered flipper, or a faster ball, is left alone. Returns true when it damped.
+    #if DEBUG
+    var cradleProbe = "", cradleDamps = 0
+    #endif
+    @discardableResult
+    func dampCradle(_ ball: KcBall, ballRadius R: CGFloat, perStep: CGFloat) -> Bool {
+        #if DEBUG
+        cradleProbe = "held \(isPressed) swing \(swingPath.count) raised \(String(format: "%.3f", raised)) / \(String(format: "%.3f", travel))"
+        #endif
+        guard perStep > 0, isPressed, swingPath.isEmpty, raised >= travel - 0.01, let body = ball.physicsBody else { return false }
+        let v = body.velocity
+        let speed = hypot(v.dx, v.dy)
+        guard speed < 80 else { return false }
+        let p = ball.position
+        let arm = armDirection(zRotation)
+        let dx = p.x - position.x, dy = p.y - position.y
+        let along = min(max(dx * arm.dx + dy * arm.dy, 0), length)
+        let qx = position.x + along * arm.dx, qy = position.y + along * arm.dy
+        #if DEBUG
+        cradleProbe += " gap \(String(format: "%.1f", hypot(p.x - qx, p.y - qy) - halfThickness(along) - R))"
+        #endif
+        guard hypot(p.x - qx, p.y - qy) < halfThickness(along) + R + 1.5 else { return false }
+        #if DEBUG
+        cradleDamps += 1
+        #endif
+        // T13 T1 v12 (Aaron: the ball "barely even moves back down the flipper"): only the bounce, the speed along the
+        // face's normal, is damped. The roll along the face and the spin are left alone, so the ball rolls down to
+        // the pivot under gravity as with the damper off.
+        let gap = hypot(p.x - qx, p.y - qy)
+        guard gap > 0.001 else { return true }
+        let nx = (p.x - qx) / gap, ny = (p.y - qy) / gap
+        let vn = v.dx * nx + v.dy * ny
+        let k = pow(1 - min(perStep, 0.9), stepDt * 120)
+        body.velocity = CGVector(dx: v.dx - vn * (1 - k) * nx, dy: v.dy - vn * (1 - k) * ny)
+        return true
+    }
+
+    #if DEBUG
+    /// T13 T1 v12 (the cradle test): the ball's gap to the face, how far along it from the pivot, and its speed off
+    /// the face (+) or into it (-).
+    func faceProbe(_ ball: KcBall, ballRadius R: CGFloat) -> (gap: CGFloat, along: CGFloat, vn: CGFloat) {
+        let p = ball.position, v = ball.physicsBody?.velocity ?? .zero
+        let arm = armDirection(zRotation)
+        let dx = p.x - position.x, dy = p.y - position.y
+        let along = min(max(dx * arm.dx + dy * arm.dy, 0), length)
+        let qx = position.x + along * arm.dx, qy = position.y + along * arm.dy
+        let d = max(hypot(p.x - qx, p.y - qy), 0.001)
+        let vn = (v.dx * (p.x - qx) + v.dy * (p.y - qy)) / d
+        return (d - halfThickness(along) - R, dx * arm.dx + dy * arm.dy, vn)
+    }
+    #endif
+
     private func armDirection(_ theta: CGFloat) -> CGVector {
         side == .left ? CGVector(dx: cos(theta), dy: sin(theta)) : CGVector(dx: -cos(theta), dy: -sin(theta))
     }

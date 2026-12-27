@@ -31,4 +31,28 @@ enum KcTuning {
     static var ballSaveSeconds: TimeInterval { TimeInterval(LabOverrides.cg("Kc.ballSave", 10)) }
     /// Completed Power Grids needed to relight the kickback after it fires (was 1).
     static var kickbackGrids: Int { max(1, Int(LabOverrides.cg("Kc.kickbackGrids", 2))) }
+    /// T13 T1 v3: seconds of ball save on the game's first ball (beginners' 23 s balls). Later balls: `ballSaveSeconds`.
+    static var ballSaveFirst: TimeInterval { TimeInterval(LabOverrides.cg("Kc.ballSaveFirst", 15)) }
+    /// T13 T1 v3: Tidebreaker's tide skips the first hit of each fight, so that channel stays open for a second jaw hit.
+    static var tideSkipFirst: Bool { LabOverrides.on("Kc.tideSkipFirst", true) }
+    /// T13 T1 v3: Apex Rex's HP in Protocol 1 (T1 v3 tried 4: intermediates then reached Omega in ~30%, over the
+    /// brief, so T1 v4 is 5 again; the key stays for the lab. Was 5; experts beat Kaiju 2 in 63% of games, Kaiju 3 in 30%). Picked
+    /// over a stomp-time centre-channel bonus or an earlier foot drop: one number, and every route to the jaw gains.
+    /// Protocol 2+ keeps 5 + the Protocol's bonus.
+    static var apexHPFirst: Int { max(1, Int(LabOverrides.cg("Kc.apexHP", 5))) }   // T1 v4: back to 5 (4 overshot)
+    /// T13 T1 v5: the ramp mouths' front line (KcUpperTable.mouthEntry); 0 turns it off (the T1 v4 mouths).
+    static var mouthY: CGFloat { LabOverrides.cg("Kc.mouthY", 772) }
+    /// T13 T1 v11: how far in front of the Evac scoop's mouth its funnel line sits (KcUpperTable.scoopFunnel); 0 = off.
+    static var scoopFunnel: CGFloat { LabOverrides.cg("Kc.scoopFunnel", 20) }
+    static var scoopLip: CGFloat { LabOverrides.cg("Kc.scoopLip", 10) }
+    /// T13 T1 v8: Apex Rex's foot lifts by itself this long after a stomp; 0 is the old way (up until the Mecha bank).
+    static var stompFootTime: TimeInterval { TimeInterval(LabOverrides.cg("Kc.stompFootTime", 8)) }
+    /// T13 T1 v6: the cradle damper's speed loss per 1/120 s for a slow ball on a held flipper (KcFlipper.dampCradle);
+    /// 0 turns it off. T1 v10: 0.25, on Aaron's "Yes, add it" (the cradle test: off, a fast catch rocks 8–9 s; 0.08
+    /// settles in 3.4–4.1 s, 0.25 in 0.6–1.9 s). T1 v12 (Aaron: the ball "barely even moves back down the flipper"):
+    /// only the speed off and into the face is lost, never the roll along it.
+    static var cradleDamp: CGFloat { LabOverrides.cg("Kc.cradleDamp", 0.25) }
+    /// T13 T1 v4: the kick off a standing tower's roof (was 210 sideways, 340 up).
+    static var roofKickX: CGFloat { LabOverrides.cg("Kc.roofKickX", 480) }
+    static var roofKickY: CGFloat { LabOverrides.cg("Kc.roofKickY", 520) }
 }

@@ -136,16 +136,20 @@ extension LabTable {
         case .tableY: return TyCard.stats
         case .windowSeat: return WsCard.stats
         case .kaijuCut:
-            // T13 M1: the grey box's floor. The side-by-side comparison with Table 12 fills in at the end (M11).
+            // T13 T1: the side-by-side with Table 12, from the labs' numbers in docs/HANDOFF.md (2026-12-26).
             return [
                 LabStat(label: "Built with", value: "Claude, from Table 12's design brief"),
                 LabStat(label: "Table size", value: "600 × 1300 points at real ball size, as Table 12"),
                 LabStat(label: "Camera", value: "Flies with the ball, a Wide view, or Top-Down"),
                 LabStat(label: "Frame rate", value: "Built for 120 fps on ProMotion iPhones"),
                 LabStat(label: "Goal", value: "Defend the city: topple the towers that shield each monster, then defeat it"),
-                LabStat(label: "Art", value: "Coming in M2: the table rendered in Blender, with lighting and reflections tested one at a time"),
-                LabStat(label: "Code", value: "Milestone 1 of 11"),
-                LabStat(label: "Testing", value: "The same Shot Lab, Play Lab and Rules Lab measures as Table 12"),
+                LabStat(label: "Art", value: "The whole table rendered in Blender and lit live in the game, with flashers and lighting moods"),
+                LabStat(label: "Code", value: "Rules complete; now tuning in the labs"),
+                LabStat(label: "Omega Protocol", value: "Robot players, 60 games per skill (beginner / intermediate / expert): Table 13 0 / 18 / 32% (T13 T1 v9), Table 12 0 / 17 / 80% (its saved build, T13 H1 v2 run)"),
+                LabStat(label: "Not like for like", value: "Table 12 lights Omega after 3 Kaiju, or 2 plus both multiballs; Table 13 needs all 3 Kaiju. 40 of Table 12's 48 expert Omegas came after 2"),
+                LabStat(label: "Time per ball", value: "Median 28 / 60 / 132 s on Table 13, 35 / 57 / 103 s on Table 12 (robot games on T13 T1 v9)"),
+                LabStat(label: "Shot windows", value: "Timing windows from a held ball: ramps 25 ms on Table 13 (T1 v9), 17 ms on Table 12; scoop 28 ms (T1 v12), 17 ms"),
+                LabStat(label: "Testing", value: "The same Shot Lab, Play Lab and Rules Lab. Table 13: no stuck balls in 180 robot games (T1 v9), 410 / 410 rule checks (T1 v12). Table 12: no stuck balls, 75 / 75"),
             ]
         case .alive:
             // T10 M1: the Lobby in grey box, on Neon Labyrinth's cells.

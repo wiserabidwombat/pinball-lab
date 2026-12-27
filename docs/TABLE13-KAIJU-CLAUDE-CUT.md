@@ -851,3 +851,123 @@ traced how balls got into the islands: fast shots (1,500–2,800 pt/s, 12–24 p
   expect `RAILGUN ARMED · FINISHER`.
 - The first fast-shot run (14 "through" at (118, 831)) was a harness bug: the starts were on the closed side of most
   faces, so balls began inside the solids. Fixed before the results above.
+
+### T1 v3 (2026-12-26): the roof escape, Apex Rex, beginners (tag "T13 T1 v3"); uncommitted
+The lab's replay at T1 v2 (beginner / intermediate / expert; Table 12): Omega 0 / 12 / 25% (0 / 17 / 80), one Kaiju
+beaten 5 / 70 / 88% (32 / 75 / 92), all three 0 / 23 / 30%, median ball 23 / 77 / 136 s. One ball went up the right
+orbit at ~2,900 pt/s and left the table through the arch near (473, 1270).
+- **The wall guard** (KcTableScene `guardOuterWall`, after every physics step): each floor ball's move is checked
+  against the outer wall from y 700 up (the arch, both upper sides, the shooter lane's outside). A move that crossed it
+  outward is put back at the crossing, 1 pt inside, and bounces off as from the rail. Why not only thicker walls: a step
+  is 1/120 s on a phone but 1/60 s in the Simulator, so 3,000 pt/s is 25–50 pt a step, and SpriteKit's precise
+  collision didn't stop such balls against static bodies: the fast-shot test saw them cross both the thin edge and a
+  40 pt solid rind in one frame.
+- **The rind:** 40 pt of static convex quads outside that wall, as a second line.
+- **Mecha targets are solid blocks** (10 pt deep, still targets; the island's solid right behind), and the island walls
+  that a solid backs are drawn only. A thin edge in front of a solid was a trap of its own: a fast ball whose centre
+  crossed the edge was held between the two at speed 0 (the test caught one at (430, 788)).
+- **Apex Rex 4 HP in Protocol 1** (`Kc.apexHP`, was 5). Picked over a stomp-time centre-channel bonus or an earlier foot
+  drop: one number, every route to the jaw gains, nothing new to learn. Protocol 2+ keeps 5 + the bonus.
+- **Beginners:** the game's first ball has a 15 s save (`Kc.ballSaveFirst`; later balls 10 s), and Tidebreaker's tide
+  skips the first hit of each fight (`Kc.tideSkipFirst`): `THE TIDE HOLDS BACK · HIT IT AGAIN`, the channel stays open.
+- **fastShots** now fires 900 balls, a third of them up both orbits at 2,000–3,500 pt/s, and also requires 0 escapes
+  (a ball beyond the outer wall's line by more than 8 pt). A ball counts as "through" only when inside a solid for 3
+  checks running (one step's overlap at the moment of contact is the physics, not a way in). New scripts
+  `ballSaveFirst`, `tideSkipFirst`; `shield`, `tideAfterRailgun`, `bonus`, `apexRex`, `ballSaveTimeout` updated.
+- **Results:** fastShots on 8 seeds × 900 (7,200 shots, 2,400 up the orbits): 0 escapes, 0 through; the wall guard put
+  back 9 orbit balls near (512–518, 1207–1211), the arch's right shoulder. One more "through" was a test shot that
+  started overlapping the Evac island; the test now starts clear of the solids. The first-ball save reads
+  `game.ball == 1` (newGame calls newBall right after reset). Full Rules Lab: 389 passed, 0 failed across 47 scripts,
+  rulesheet 18/18.
+
+### T1 v4 (2026-12-26): Apex 5 HP again, the wall guard all the way down, a firmer roof rescue (tag "T13 T1 v4"); uncommitted
+The lab's replay at T1 v3: Omega 0 / 28 / 18% (intermediates overshoot), so Apex Rex goes back to 5 HP; the 15 s
+first-ball save and the tide skip stay. A ball left through the left outlane wall near (20, 315), and a ball on tower
+L's roof at (200, 986) was nudged 21 times in 35 s.
+- **The wall guard** now covers every outer wall, the full height: the outer wall, the right playfield wall (the
+  shooter lane behind it) and the lane's lower wall, and a crossing either way is put back on the side the ball came
+  from (so no ball crosses between the lane and the playfield either).
+- **Roof rescue:** the first kick is 480 sideways and 520 up (`Kc.roofKickX`, `Kc.roofKickY`; was 210 / 340), toward
+  the nearest fallen tower's channel. A ball back on a roof within 5 s is set down in the plaza in front of that tower,
+  rolling down at 250.
+- **fastShots** also fires a sixth of its 900 balls hard down the outlanes into their outer walls (2,000–3,500 pt/s,
+  15°–50° off the wall), and an escape is now any ball outside the whole outer wall's outline.
+- **Results:** fastShots 6 seeds × 900: 0 escapes, 0 through; the guard put back 26 balls (outlane walls near y 220,
+  the arch's right shoulder near (515, 1209)). Rules Lab 389 passed, 0 failed across 47 scripts, rulesheet 18/18.
+- **The subway ramp (read only, not changed):** see the report in HANDOFF / the lab thread: the left ramp's mouth
+  narrows from 79 pt at y 800 to 57 pt at the entry line (y 860), between the vertical outer wall at x 153 and the
+  plaza wall slanting in from (234, 795) to (184, 930). A shot up-left at ~106° clips x 153 before it reaches y 860
+  and comes straight back (Shot Lab inlane sweep: right flipper, flip point 47.8, back down at 986 pt/s from x 152).
+
+### T1 v5 (2026-12-26): the ramp mouths (tag "T13 T1 v5"); uncommitted
+The lab: of 1,295 missed expert subway-ramp aims, 13% were heading at the mouth, and 109 of those turned back off its
+right lip (the nose post at (234, 795)), about a dozen at y 860.
+- **A front line for each mouth** (KcUpperTable `mouthEntry`, `Kc.mouthY` 772, 0 turns it off): a ball crossing y 772
+  going up (> 250 pt/s), whose line reaches y 800 between the lips (x 160–226; mirrored 342–408 for the Mecha ramp),
+  starts the ride there, before it can touch the nose post or the x 153 wall. Skyline shots (past x 226) aren't
+  taken. No wall moved, so the art and the gaps are as they were (kc_checks: 0 wedges); the y 860 line stays.
+- **Shot Lab inlane sweep, before → after:** subway ramp (right flipper) 3 → 4 flip points of ~117 (direct 1 → 2:
+  43.7 and 45.7, launch 99°–103°; 65.2 and 68.0 via the sling as before); Mecha ramp (left flipper) the same, 3 → 4.
+  The next point out (47.8, 106°) crosses y 772 left of the mouth and comes off the Evac island: aim, not the lip.
+- fastShots 3 seeds × 900: 0 escapes, 0 through. Rules Lab 389 / 0 across 47 scripts, 18/18.
+- **Cradle (read only):** ball restitution 0.1, friction 0.1, linear damping 0.05, angular damping 0.1, rotation on,
+  mass 0.08; flipper restitution 0.3, friction 0.4, mass 2, damping 0, pinned; a held flipper within 0.01 rad of its
+  stop is left to SpriteKit. A rolling ball on the raised face loses almost nothing per rock (0.05 damping, no rolling
+  resistance). The suggestion for later: a cradle damper (a ball touching a held, stopped flipper below ~80 pt/s
+  loses ~8% speed per step), settling in ~1–2 s without touching flips or the feel of shots.
+
+### T1 v6–v7 (2026-12-26): cradle damper (off), solids push a ball out (tags "T13 T1 v6", "T13 T1 v7"); uncommitted
+- **Cradle damper** (KcFlipper `dampCradle`, `Kc.cradleDamp`): a ball under 80 pt/s touching a held flipper at its
+  stop loses that share of its speed per 1/120 s. **Off (0) by default until Aaron decides**; 0.25 is the value that
+  settles a catch in 1–2 s. The DEBUG `cradleSettle` script times it (off: 7.9–9.1 s; 0.08: 3.4–4.2 s; 0.25: 0.6–1.9 s).
+- **Push-out** (KcUpperTable `pushOutOfSolids`, every physics step): a floor ball whose centre is inside an island
+  piece, a Mecha target block or a standing tower is put back out at once by the face nearest where it was the step
+  before, onto open floor (fastShots seed 44 had held one at (439, 791) in a Mecha block). Every push-out seen left by
+  the front face.
+- fastShots with the seed really passed (`-override "Kc.fastSeed=n"` quoted: zsh doesn't split a variable, so the
+  earlier seed runs were the default seed): seeds 11, 44, 88, 22, 66 all 0 held, 0 escaped (3–5 push-outs each).
+- Shot Lab inlane sweep: each ramp 4 flip points (2 direct), as at v5. Rules Lab 391 / 0 across 48 scripts, 18/18.
+
+### T1 v8 (2026-12-26): Apex Rex's foot lifts by itself (tag "T13 T1 v8"); uncommitted
+The lab: experts stall at Apex Rex; his foot was up for 68%+ of the fight, and aimed portal shots against him went in
+5 of 35 (95 of 96 on the first two Kaiju). The foot now lifts by itself 8 s after each stomp (`Kc.stompFootTime`;
+0 = the old way, up until the Mecha bank): `APEX REX STEPS BACK · PLAZA OPEN`, no score. The Mecha bank still knocks it
+down sooner, for the 25,000. The next stomp is stompEvery (18 / 12 / 9 s by Protocol) after either. New script
+`stompFootTime`; Rules Lab 401 / 0 across 49 scripts, 18/18. The cradle damper stays off.
+
+### T1 v9 (2026-12-26): two stuck-ball fixes (tag "T13 T1 v9"); uncommitted
+The lab at v8: experts reach Omega 15% → 32%, intermediates 17% → 18%; the foot change stays.
+- **The wall guard puts a ball down clear** (`guardSpotClear`: not in or touching the railgun base, an island / target
+  solid or a post): if the spot 1 pt inside the crossing isn't clear, it steps back along the ball's path in 3 pt steps
+  toward where it was, else puts it where it was (the lab: one put back at (68, 625), inside the railgun base, ~6 s).
+  The railgun base (a closed edge loop) is also in the push-out list now, so a ball inside it by any route is freed
+  (never the railgun's own ball).
+- **Inlane jam rescue** reaches y 500, both sides (was 232–304; the lab: two balls side by side at (474, 476) and
+  (447, 463) for 5 s).
+- New scripts `guardRailgunBase` (a ball crossing the wall beside the base: put back at (74, 648), clear) and
+  `inlaneJamTop` (the lab's two balls, right then mirrored left: both freed in ~1 s). fastShots seeds 11, 44, 88, 22, 66:
+  0 held, 0 escaped. Rules Lab 406 / 0 across 51 scripts, 18/18.
+
+### T1 v10 (2026-12-26): the cradle damper on (tag "T13 T1 v10"); uncommitted
+Aaron chose "Yes, add it": `Kc.cradleDamp` 0.25. `cradleSettle` at the lab's fixed 1/120 s steps: a 400 pt/s catch lies
+still in 2.4 s, a 700 pt/s one in 1.9 s (off: 8.5 s); at the Simulator's own 60 Hz, 0.6 / 1.9 s. 0.35 and 0.5 give the
+same 2.4 s: what's left is the ball's slow roll down to the pivot, not the rocking. The script asserts within 3 s.
+Shot Lab inlane sweep: each ramp 4 flip points (2 direct), unchanged; outcome counts within ±2 of v7's sweep. Rules Lab
+404 / 2 across 51 scripts: the 2 were `cradleSettle`'s first limit (2 s); with the 3 s limit it passes on its own.
+
+### T1 v11 + v12 (2026-12-26): Evac scoop funnel; the cradle damper takes only the bounce (tag "T13 T1 v12"); uncommitted
+- **v11, Evac scoop** (the lab: an 8 ms window from a trapped ball). `KcUpperTable.scoopFunnel`: a line `Kc.scoopFunnel`
+  (20) pt in front of the mouth. A ball crossing it going in (> 60 pt/s by its speed before the step) whose line meets
+  the mouth, or up to `Kc.scoopLip` (10) pt past either lip, goes into the scoop. Pocket, walls and art unchanged.
+  A ball the funnel took never touched the scoop's sensor, so its eject (from the sensor's centre) was caught again
+  at once (`scoopQueue`, `evacMultiball` failed): an ejected ball is now ignored by both for 0.3 s (`scoopQuiet`).
+  Shot Lab, trapped ball: the scoop's window 0.879–0.907 s, 28 ms (v10: one 8 ms step). DEBUG `fireAt` traces one shot.
+- **v12, cradle** (Aaron on v10: the ball "barely even moves back down the flipper"). `KcFlipper.dampCradle` now
+  takes only the speed along the face's normal; the roll along it and the spin are untouched (`Kc.cradleDamp` 0.25).
+  Measured per 1/120 s step (`build/kc_lab/cradle12/`), 400 and 700 pt/s catches, both flippers: lands 0.75 / 1.70 s,
+  last hop off the face 0.91 / 1.70 s, reaches the base (≤ 15 pt from the pivot) 1.04 / 1.70 s — the same with the
+  damper off. It then rocks in the V between the raised flipper and the inlane guide, up to ~35 pt up the face, and
+  lies still 10 pt from the pivot after 6.7–7.2 s (off: 8.2–8.4; 0.5: 6.2–6.7). That rocking is along the face, so
+  it's left alone. `cradleSettle` now checks the base within 2 s, rest within 20 pt of the pivot, still within 9.5 s.
+- Checks: inlane sweep flip points unchanged (4 a ramp, 2 direct); gap check 0 wedges; fastShots 5 seeds × 900,
+  0 through, 0 escaped; Rules Lab 410 / 0 across 52 scripts, rulesheet 18 / 18.

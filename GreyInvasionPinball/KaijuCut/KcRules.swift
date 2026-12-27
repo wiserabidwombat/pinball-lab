@@ -168,6 +168,12 @@ final class KcRules {
     enum MechaShot: CaseIterable { case harbor, airstrike, subway }
 
     static var ballSaveSeconds: TimeInterval { KcTuning.ballSaveSeconds }   // T13 T1 v1: was 14
+    /// T13 T1 v3: this ball's save (the game's first ball gets KcTuning.ballSaveFirst; an extra ball keeps its number).
+    var saveSeconds: TimeInterval { game.ball == 1 ? KcTuning.ballSaveFirst : Self.ballSaveSeconds }
+    /// T13 T1 v3: hits on Tidebreaker this fight (the tide skips the first: KcTuning.tideSkipFirst).
+    private var tideHits = 0
+    /// T13 T1 v3: a Kaiju's full HP (Apex Rex in Protocol 1: KcTuning.apexHPFirst).
+    func fullHP(_ b: Boss) -> Int { (b == .apexRex && protocolLevel == 1 ? KcTuning.apexHPFirst : b.hp) + spec.hpBonus }
     static let locksForEvac = 3
     static let hurrySeconds: TimeInterval = 15
 
@@ -238,6 +244,7 @@ final class KcRules {
     private(set) var defeated = 0              // Kaiju beaten so far (the next is Boss(rawValue: defeated))
     private(set) var surge = 0                 // Voltjaw: spins toward the Power Surge
     private(set) var stompAt: TimeInterval = 0 // Apex Rex: the next stomp
+    private var footUpAt: TimeInterval = 0     // T13 T1 v8: when the foot came up (it lifts by itself after Kc.stompFootTime)
     var omegaLit: Bool { defeated >= Boss.allCases.count }
 
     // the ball save
@@ -279,6 +286,7 @@ final class KcRules {
         cityRebuilds = 0
         kickbackLit = true
         kickbackGridsDone = 0
+        tideHits = 0
         towersFallenThisBall = 0
         lastBonus = 0
         startSkill()
@@ -294,7 +302,7 @@ final class KcRules {
     var surgeReady: Bool { boss == .voltjaw && surge >= spec.surgeSpins }
     var ballSaveOn: Bool {
         guard let t = launchedAt, !saveUsed else { return false }
-        return now - t < Self.ballSaveSeconds
+        return now - t < saveSeconds
     }
 
     var mood: KcFlashers.Mood {
@@ -326,7 +334,7 @@ final class KcRules {
             let next = Boss(rawValue: defeated)!
             return proto + "TOPPLE A TOWER TO DRAW OUT \(next.name)" + save
         }
-        let pips = String(repeating: "●", count: bossHP) + String(repeating: "○", count: max(0, boss.hp + spec.hpBonus - bossHP))
+        let pips = String(repeating: "●", count: bossHP) + String(repeating: "○", count: max(0, fullHP(boss) - bossHP))
         var goal = exposed ? "HIT THE JAW" : "TOPPLE A TOWER"
         if boss == .voltjaw { goal += surgeReady ? " · SURGE READY" : " · SPIN FOR SURGE \(surge)/\(spec.surgeSpins)" }
         if boss == .apexRex, upper.footUp { goal = "MECHA BANK: KNOCK THE FOOT DOWN" }
@@ -404,7 +412,7 @@ final class KcRules {
 
     /// The last ball drained: true if the ball save takes it (the ball comes back on the plunger and costs nothing).
     func saveDrain(at t: TimeInterval) -> Bool {
-        guard let l = launchedAt, !saveUsed, t - l < Self.ballSaveSeconds else { return false }
+        guard let l = launchedAt, !saveUsed, t - l < saveSeconds else { return false }
         saveUsed = true
         launchedAt = nil
         onBanner("BALL SAVED")
@@ -763,7 +771,8 @@ final class KcRules {
             if boss == nil, !omegaLit {
                 let b = Boss(rawValue: defeated)!
                 boss = b
-                bossHP = b.hp + spec.hpBonus
+                bossHP = fullHP(b)                                 // T13 T1 v3: was b.hp + spec.hpBonus
+                tideHits = 0
                 surge = 0
                 stompAt = now + spec.stompFirst
                 tideAt = spec.tideEvery.map { now + $0 }
@@ -863,7 +872,11 @@ final class KcRules {
             }
         } else {
             say("\(how) · \(bossHP) TO GO")
-            if b == .tidebreaker { upper.raiseTowers() }     // the tide: the rubble rises again after every hit
+            // the tide: the rubble rises again after every hit (T13 T1 v3: but the first, KcTuning.tideSkipFirst)
+            if b == .tidebreaker {
+                tideHits += 1
+                if tideHits > 1 || !KcTuning.tideSkipFirst { upper.raiseTowers() } else { say("THE TIDE HOLDS BACK · HIT IT AGAIN") }
+            }
         }
     }
 
@@ -884,8 +897,18 @@ final class KcRules {
                 onFlash(.skyline, Boss.tidebreaker.color, 0.8)
             }
         }
+        // T13 T1 v8: the foot lifts by itself after Kc.stompFootTime (the lab: experts' aimed portal shots went in 5 of
+        // 35 against Apex Rex, 95 of 96 on the first two Kaiju; his foot was up for 68%+ of the fight). The Mecha bank
+        // still knocks it down sooner, for the 25,000. The next stomp is stompEvery after either.
+        if boss == .apexRex, upper.footUp, KcTuning.stompFootTime > 0, t - footUpAt >= KcTuning.stompFootTime {
+            upper.setFoot(false)
+            say("APEX REX STEPS BACK · PLAZA OPEN")
+            onEventLog("FOOT LIFTS")
+            stompAt = t + spec.stompEvery
+        }
         if boss == .apexRex, !upper.footUp, !upper.footPending, t >= stompAt {
             upper.setFoot(true)
+            footUpAt = t
             upper.stompJolt(balls)
             onShake(8)
             onSound(.jackpot)

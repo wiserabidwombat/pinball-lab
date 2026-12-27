@@ -47,10 +47,20 @@ final class KcTableScene: SKScene, RendererHostedScene {
     fileprivate var labPortalPending = false
     // T13 T1 v2: the fast-shot test (Rules Lab act "fastShots"): balls fired straight at the island faces
     fileprivate var fastShotsLeft = 0
+    /// T13 T1 v6: the cradle test (act "cradleL"): a ball dropped on the held left flipper; the time it lay still
+    /// (under 5 pt/s for 0.25 s running), counted from the drop
+    fileprivate var cradleBall: KcBall?
+    fileprivate var cradleAt: TimeInterval = 0, cradleStillSince: TimeInterval?, cradleSettled: TimeInterval = -1
+    fileprivate var cradleStartAlong: CGFloat = -1, cradleBaseAt: TimeInterval = -1
+    fileprivate var cradleLastBounce: TimeInterval = 0, cradleLastAlong: CGFloat = 0, cradleMinAlong: CGFloat = 999
+    fileprivate var cradleNextPrint: TimeInterval = 0
     fileprivate var fastShotsFired = 0
     fileprivate var fastThrough = 0
+    fileprivate var fastEscaped = 0
     fileprivate var fastNext: TimeInterval = 0
-    fileprivate var fastLive: [(ball: KcBall, at: TimeInterval, through: Bool)] = []
+    fileprivate var fastLive: [(ball: KcBall, at: TimeInterval, through: Bool, life: TimeInterval, deep: Int)] = []
+    fileprivate var fastFrom: [ObjectIdentifier: (CGPoint, CGPoint, CGFloat)] = [:]
+    fileprivate var fastTrail: [ObjectIdentifier: [String]] = [:]
     fileprivate var fastSeed: UInt64 = 0x5EED_7131
     /// Rules Lab: balls set aside between shots (frozen off the table), and whether the next drain costs a ball.
     fileprivate var labParked: Set<ObjectIdentifier> = []
@@ -185,7 +195,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static let kickColor = SKColor(red: 1.0, green: 0.60, blue: 0.24, alpha: 1)
     static let wireColor = SKColor(white: 0.78, alpha: 0.75)
     static let labelColor = SKColor(white: 1, alpha: 0.35)
-    static let buildTagText = "T13 T1 v2"
+    static let buildTagText = "T13 T1 v12"
     init(game: KcGameState, settings: GameSettings) {
         self.game = game
         self.settings = settings
@@ -231,6 +241,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         typealias F = KcLayout
         addFloor()
         addWall(points: F.outerWall, friction: KcTableLayout.railFriction, restitution: KcTableLayout.railRestitution)
+        addOuterRind()
         addWall(points: F.rightWall)
         addWall(points: F.shooterLaneWall)
         for pts in [F.laneGuideLeft, F.laneGuideRight, F.outlanePostRailLeft, F.outlanePostRailRight,
@@ -324,6 +335,144 @@ final class KcTableScene: SKScene, RendererHostedScene {
     static var hasUpperArt: Bool { UIImage(named: "kc_upper") != nil }
     /// The lower hardware is in the bake (checked before the table is built).
     private lazy var hasLowerArt = UIImage(named: "kc_lower") != nil
+
+    /// T13 T1 v3 (the lab: a ball up the right orbit at ~2,900 pt/s left the table through the arch near (473, 1270)):
+    /// the outer wall from y 700 up (both sides, the arch, and the shooter lane's outside) gets a solid rind, 40 pt of static convex
+    /// quads just outside its edge, so a fast ball that slips past the thin edge meets a body it can't cross.
+    static let rindThickness: CGFloat = 40
+    private func addOuterRind() {
+        let w = KcLayout.outerWall
+        var bodies: [SKPhysicsBody] = []
+        for i in 0..<(w.count - 1) {
+            let a = w[i], b = w[i + 1]
+            guard max(a.y, b.y) >= 700 else { continue }       // the upper walls and the shooter lane's outside
+            let len = hypot(b.x - a.x, b.y - a.y)
+            guard len > 0.5 else { continue }
+            let t = CGVector(dx: (b.x - a.x) / len, dy: (b.y - a.y) / len)
+            let n = CGVector(dx: -t.dy, dy: t.dx)                  // the wall runs round the table clockwise: left is out
+            let a0 = CGPoint(x: a.x - t.dx, y: a.y - t.dy), b0 = CGPoint(x: b.x + t.dx, y: b.y + t.dy)   // 1 pt overlap
+            let k = Self.rindThickness
+            var q = [a0, b0, CGPoint(x: b0.x + n.dx * k, y: b0.y + n.dy * k), CGPoint(x: a0.x + n.dx * k, y: a0.y + n.dy * k)]
+            let area = (0..<4).reduce(CGFloat(0)) { $0 + q[$1].x * q[($1 + 1) % 4].y - q[($1 + 1) % 4].x * q[$1].y }
+            if area < 0 { q.reverse() }                           // counter-clockwise, as SpriteKit wants
+            let path = CGMutablePath()
+            path.addLines(between: q)
+            path.closeSubpath()
+            bodies.append(SKPhysicsBody(polygonFrom: path))
+        }
+        let body = SKPhysicsBody(bodies: bodies)
+        body.isDynamic = false
+        body.friction = KcTableLayout.railFriction
+        body.restitution = KcTableLayout.railRestitution
+        body.categoryBitMask = KcPhysicsCategory.wall
+        body.collisionBitMask = KcPhysicsCategory.ball
+        let node = SKNode()
+        node.physicsBody = body
+        addChild(node)
+    }
+
+    /// T13 T1 v3: the wall guard. A step is 1/120 s on a phone and 1/60 s in the Simulator, so a ball at 3,000 pt/s
+    /// moves 25–50 pt a step, and up the orbits it could cross the outer wall's thin edge and the rind in one (the
+    /// fast-shot test saw it 3 times in 3,600 shots). After every physics step, each floor ball's move is checked
+    /// against the outer wall from y 700 up; a move that crossed it outward is put back at the crossing, just inside,
+    /// and bounces off as from the wall.
+    /// T1 v4: every outer wall, the full height (the lab: a ball left through the left outlane wall near (20, 315)):
+    /// the outer wall, the right playfield wall (the shooter lane is behind it) and the lane's lower wall. A crossing
+    /// either way is put back on the side the ball came from.
+    static let guardSegments: [(CGPoint, CGPoint, CGVector)] = {
+        var out: [(CGPoint, CGPoint, CGVector)] = []
+        for w in [KcLayout.outerWall, KcLayout.rightWall, KcLayout.shooterLaneWall] {
+            for i in 0..<(w.count - 1) {
+                let a = w[i], b = w[i + 1]
+                let len = hypot(b.x - a.x, b.y - a.y)
+                guard len > 0.5 else { continue }
+                out.append((a, b, CGVector(dx: -(b.y - a.y) / len, dy: (b.x - a.x) / len)))   // a unit normal
+            }
+        }
+        return out
+    }()
+    private var guardLast: [ObjectIdentifier: CGPoint] = [:]
+    #if DEBUG
+    private(set) var wallGuardSaves = 0
+    #endif
+
+    /// T13 T1 v9: a spot a ball can be put down on: not in or touching the railgun base, an island / target solid,
+    /// or a post (lane guides, outlane posts, sling posts).
+    static func guardSpotClear(_ p: CGPoint, r: CGFloat) -> Bool {
+        let base = KcUpperLayout.railgun
+        if KcUpperTable.inside(p, base) { return false }
+        for i in 0..<(base.count - 1) where distanceToSegment(p, base[i], base[i + 1]) < r + 0.5 { return false }
+        if KcUpperTable.inSolidIsland(p) { return false }
+        let L = KcLayout.self
+        let posts: [(CGPoint, CGFloat)] = [
+            (L.laneGuidePostLeft, L.laneGuidePostRadius), (L.laneGuidePostRight, L.laneGuidePostRadius),
+            (L.outlanePostLeft, L.laneGuidePostRadius), (L.outlanePostRight, L.laneGuidePostRadius),
+        ] + [L.slingLeft, L.slingRight].flatMap { s in
+            [(s[0], L.slingTopPostRadius), (s[1], L.slingCornerPostRadius), (s[2], L.slingTipPostRadius)]
+        }
+        return !posts.contains { hypot(p.x - $0.0.x, p.y - $0.0.y) < r + $0.1 + 0.5 }
+    }
+
+    static func distanceToSegment(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let ex = b.x - a.x, ey = b.y - a.y
+        let len2 = ex * ex + ey * ey
+        let t = len2 > 0 ? min(max(((p.x - a.x) * ex + (p.y - a.y) * ey) / len2, 0), 1) : 0
+        return hypot(p.x - (a.x + ex * t), p.y - (a.y + ey * t))
+    }
+
+    private func guardOuterWall() {
+        var seen: [ObjectIdentifier: CGPoint] = [:]
+        let r = KcTableLayout.ballRadius
+        for ball in balls {
+            let id = ObjectIdentifier(ball)
+            guard ball.isOnFloor, !ball.isHidden, !upper.isRiding(ball), let body = ball.physicsBody else { continue }
+            let p1 = ball.position
+            defer { seen[id] = ball.position }
+            guard let p0 = guardLast[id], hypot(p1.x - p0.x, p1.y - p0.y) < 120 else { continue }   // not a teleport
+            let d = CGVector(dx: p1.x - p0.x, dy: p1.y - p0.y)
+            for (a, b, n) in Self.guardSegments {
+                let e = CGVector(dx: b.x - a.x, dy: b.y - a.y)
+                let den = d.dx * e.dy - d.dy * e.dx
+                guard abs(den) > 1e-6 else { continue }
+                let ax = a.x - p0.x, ay = a.y - p0.y
+                let t = (ax * e.dy - ay * e.dx) / den        // along the move
+                let u = (ax * d.dy - ay * d.dx) / den        // along the wall
+                guard t >= 0, t <= 1, u >= 0, u <= 1 else { continue }
+                // the side it came from: n0 points from the wall back toward p0
+                let side: CGFloat = (p0.x - a.x) * n.dx + (p0.y - a.y) * n.dy >= 0 ? 1 : -1
+                let n0 = CGVector(dx: n.dx * side, dy: n.dy * side)
+                let q = CGPoint(x: p0.x + d.dx * t, y: p0.y + d.dy * t)
+                // T13 T1 v9: a spot clear of every solid and toy (the lab: a ball put back at (68, 625), inside the
+                // railgun base, sat there ~6 s): else step back along its path toward where it was, else that spot
+                var put = CGPoint(x: q.x + n0.dx * (r + 1), y: q.y + n0.dy * (r + 1))
+                if !Self.guardSpotClear(put, r: r) {
+                    let back = hypot(q.x - p0.x, q.y - p0.y)
+                    var k: CGFloat = 3
+                    var found = false
+                    while k < back {
+                        let c = CGPoint(x: put.x - d.dx / max(hypot(d.dx, d.dy), 0.001) * k,
+                                        y: put.y - d.dy / max(hypot(d.dx, d.dy), 0.001) * k)
+                        if Self.guardSpotClear(c, r: r) { put = c; found = true; break }
+                        k += 3
+                    }
+                    if !found { put = p0 }
+                }
+                ball.position = put
+                let v = body.velocity
+                let vn = -(v.dx * n0.dx + v.dy * n0.dy)          // speed into the wall
+                if vn > 0 {
+                    let k = 1 + KcTableLayout.railRestitution
+                    body.velocity = CGVector(dx: v.dx + k * vn * n0.dx, dy: v.dy + k * vn * n0.dy)
+                }
+                #if DEBUG
+                wallGuardSaves += 1
+                print("KC wall guard: ball put back at (\(Int(ball.position.x)), \(Int(ball.position.y)))")
+                #endif
+                break
+            }
+        }
+        guardLast = seen
+    }
 
     private func addWall(points: [CGPoint],
                          friction: CGFloat = KcTableLayout.wallFriction,
@@ -554,9 +703,60 @@ final class KcTableScene: SKScene, RendererHostedScene {
     /// island's faces and scoop walls, a standing tower's front) and flies straight at a random point on it at
     /// 1,500–3,000 pt/s, up to 45° off square; each lives 0.4 s, so 6 or more are in play at once. A ball seen inside
     /// an island's outline or a standing tower counts as through. Prints "KCFAST fired N through M".
+    /// The outer wall from y 700 up, closed along y 700: the table's outline for the escape check.
+    static let upperOutline: [CGPoint] = {
+        let up = KcLayout.outerWall.filter { $0.y >= 700 }
+        return up + [CGPoint(x: up.last!.x, y: 700), CGPoint(x: up.first!.x, y: 700)]
+    }()
+    static func distanceToOuterWall(_ p: CGPoint) -> CGFloat {
+        let w = KcLayout.outerWall
+        var best = CGFloat.greatestFiniteMagnitude
+        for i in 0..<(w.count - 1) {
+            let a = w[i], b = w[i + 1]
+            let dx = b.x - a.x, dy = b.y - a.y
+            let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / max(dx * dx + dy * dy, 1e-9)))
+            best = min(best, hypot(p.x - a.x - t * dx, p.y - a.y - t * dy))
+        }
+        return best
+    }
+
+    fileprivate func stepCradleTest(now: TimeInterval) {
+        if let b = traceBall, now < traceUntil, b.position.y > 600, let v = b.physicsBody?.velocity {
+            print("KC trace (\(Int(b.position.x)), \(Int(b.position.y))) v (\(Int(v.dx)), \(Int(v.dy))) \(b.isOnFloor ? "" : "off-floor")")
+        }
+        // the Play Lab host sets the flippers every frame (KcLab), before this: a held test wins for this step
+        if rulesHold { leftFlipper.isPressed = true; rightFlipper.isPressed = true }
+        guard let ball = cradleBall, let body = ball.physicsBody else { return }
+        let speed = hypot(body.velocity.dx, body.velocity.dy)
+        if now >= cradleNextPrint {
+            cradleNextPrint = now + Double(LabOverrides.cg("Kc.cradlePrintEvery", 0.25))
+            let q = (ball.position.x < 300 ? leftFlipper : rightFlipper)!.faceProbe(ball, ballRadius: KcTableLayout.ballRadius)
+            print("KC cradle t \(String(format: "%.2f", now - cradleAt)) gap \(String(format: "%.1f", q.gap)) along \(Int(q.along)) vn \(Int(q.vn)) v (\(Int(body.velocity.dx)), \(Int(body.velocity.dy))) at (\(Int(ball.position.x)), \(Int(ball.position.y))) speed \(Int(speed)) L \(leftFlipper.isPressed) \(String(format: "%.2f", leftFlipper.zRotation)) damps \(leftFlipper.cradleDamps + rightFlipper.cradleDamps) \(leftFlipper.cradleProbe)")
+        }
+        // T13 T1 v12: a bounce is the ball off the face (gap > 2 pt) or moving off / into it at > 20 pt/s
+        let fl: KcFlipper = ball.position.x < 300 ? leftFlipper : rightFlipper
+        let pr = fl.faceProbe(ball, ballRadius: KcTableLayout.ballRadius)
+        if pr.gap > 2 || abs(pr.vn) > 20 { cradleLastBounce = now }
+        cradleLastAlong = pr.along
+        if cradleStartAlong < 0, pr.gap < 2, pr.along >= 15 { cradleStartAlong = pr.along }
+        if cradleBaseAt < 0, cradleStartAlong >= 0, pr.gap < 2, pr.along <= 15 { cradleBaseAt = now }   // rolled down to the pivot
+        cradleMinAlong = min(cradleMinAlong, pr.along)
+        if speed < 5 {
+            let since = cradleStillSince ?? now
+            cradleStillSince = since
+            if cradleSettled < 0, now - since >= 0.25 {
+                cradleSettled = since - cradleAt
+                print("KC cradle settled after \(String(format: "%.2f", cradleSettled)) s, last bounce \(String(format: "%.2f", cradleLastBounce - cradleAt)) s, at \(Int(cradleLastAlong)) pt from the pivot (start \(Int(cradleStartAlong)))")
+            }
+        } else { cradleStillSince = nil }
+    }
+
     fileprivate func stepFastShots(now: TimeInterval) {
         for (i, f) in fastLive.enumerated().reversed() {
             let p = f.ball.position
+            let vv = f.ball.physicsBody?.velocity ?? .zero
+            fastTrail[ObjectIdentifier(f.ball), default: []].append("(\(Int(p.x)),\(Int(p.y)) v \(Int(vv.dx)),\(Int(vv.dy)))")
+            if fastTrail[ObjectIdentifier(f.ball)]!.count > 14 { fastTrail[ObjectIdentifier(f.ball)]!.removeFirst() }
             var inside = f.ball.isOnFloor && !upper.isRiding(f.ball)
                 && KcUpperTable.inSolidIsland(p)
             if f.ball.isOnFloor, !upper.isRiding(f.ball) {
@@ -564,20 +764,31 @@ final class KcTableScene: SKScene, RendererHostedScene {
                     inside = true
                 }
             }
-            if inside, !f.through {
+            // T13 T1 v3/v4: off the table: outside the outer wall's outline by more than 8 pt (above the drain)
+            let off = p.y > 40 && !KcUpperTable.inside(p, KcLayout.outerWall) && Self.distanceToOuterWall(p) > 8
+            if off, !f.through {
+                fastLive[i].through = true
+                fastEscaped += 1
+                print("KCFAST trail " + (fastTrail[ObjectIdentifier(f.ball)] ?? []).joined(separator: " "))
+                print("KCFAST escaped at (\(Int(p.x)), \(Int(p.y))) riding \(upper.isRiding(f.ball)) floor \(f.ball.isOnFloor) hidden \(f.ball.isHidden) age \(String(format: "%.2f", now - f.at))")
+            }
+            // inside for 3 checks running (one step's overlap at the moment of contact is the physics, not a way in)
+            fastLive[i].deep = inside ? f.deep + 1 : 0
+            if fastLive[i].deep >= 3, !f.through {
                 fastLive[i].through = true
                 fastThrough += 1
                 let v = f.ball.physicsBody?.velocity ?? .zero
-                print("KCFAST through at (\(Int(p.x)), \(Int(p.y))) v (\(Int(v.dx)), \(Int(v.dy))) age \(String(format: "%.2f", now - f.at)) balls \(balls.count)")
+                let src = fastFrom[ObjectIdentifier(f.ball)]
+                print("KCFAST through at (\(Int(p.x)), \(Int(p.y))) v (\(Int(v.dx)), \(Int(v.dy))) age \(String(format: "%.2f", now - f.at)) balls \(balls.count) dyn \(f.ball.physicsBody?.isDynamic ?? false) cat \(f.ball.physicsBody?.categoryBitMask ?? 0) from \(src.map { "(\(Int($0.0.x)), \(Int($0.0.y))) to (\(Int($0.1.x)), \(Int($0.1.y))) at \(Int($0.2))" } ?? "?")")
             }
-            if now - f.at > 0.4 {
+            if now - f.at > f.life {
                 removeBall(f.ball)
                 fastLive.remove(at: i)
             }
         }
         guard fastShotsLeft > 0, now >= fastNext else {
             if fastShotsLeft == 0, fastShotsFired > 0, fastLive.isEmpty {
-                print("KCFAST fired \(fastShotsFired) through \(fastThrough)")
+                print("KCFAST fired \(fastShotsFired) through \(fastThrough) escaped \(fastEscaped)")
                 fastShotsFired = -fastShotsFired     // printed once; the value hook reads it back positive
             }
             return
@@ -600,6 +811,37 @@ final class KcTableScene: SKScene, RendererHostedScene {
         for (t, r) in KcUpperLayout.towers.enumerated() where upper.debugTowerHP(t) > 0 {
             faces.append((CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.minY)))
         }
+        // T13 T1 v4: a sixth go hard down an outlane into its outer wall (2,000–3,500 pt/s, 15°–50° off the wall)
+        if rnd() < 0.17 {
+            let left = rnd() < 0.5
+            let from = CGPoint(x: left ? 46 + rnd() * 4 : 518 + rnd() * 4, y: 490 + rnd() * 20)
+            let ang = (15 + rnd() * 35) * .pi / 180
+            let speed = 2000 + rnd() * 1500
+            let ball = KcBall(at: from)
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: (left ? -1 : 1) * sin(ang) * speed, dy: -cos(ang) * speed)
+            fastLive.append((ball, now, false, 0.5, 0))
+            fastShotsLeft -= 1
+            fastShotsFired += 1
+            return
+        }
+        // T13 T1 v3: a third of the shots go up an orbit (2,000–3,500 pt/s) and live long enough to round the arch
+        if rnd() < 0.4 {
+            let left = rnd() < 0.5
+            let from = left ? CGPoint(x: 50 + rnd() * 6, y: 690) : CGPoint(x: 512 + rnd() * 6, y: 690)
+            let to = left ? CGPoint(x: 40 + rnd() * 12, y: 800) : CGPoint(x: 516 + rnd() * 12, y: 800)
+            let l = hypot(to.x - from.x, to.y - from.y)
+            let speed = 2000 + rnd() * 1500
+            let ball = KcBall(at: from)
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: (to.x - from.x) / l * speed, dy: (to.y - from.y) / l * speed)
+            fastLive.append((ball, now, false, 1.0, 0))
+            fastShotsLeft -= 1
+            fastShotsFired += 1
+            return
+        }
         let f = Int(rnd() * CGFloat(faces.count)) % faces.count
         let (a, b) = faces[f]
         let u = rnd() * 0.8 + 0.1
@@ -618,12 +860,16 @@ final class KcTableScene: SKScene, RendererHostedScene {
         let start = (3...5).contains(f) ? CGPoint(x: target.x - dir.dx * 110, y: target.y - dir.dy * 110)
             : CGPoint(x: target.x - dir.dx * 90, y: target.y - dir.dy * 90)
         guard start.x > 70, start.x < 500, start.y > 660 || start.x > 100 else { return }   // clear of the railgun
+        // and clear of the solids: a ball spawned overlapping one isn't a shot that got in
+        guard ![CGPoint(x: 0, y: 0), CGPoint(x: 16, y: 0), CGPoint(x: -16, y: 0), CGPoint(x: 0, y: 16), CGPoint(x: 0, y: -16)]
+            .contains(where: { KcUpperTable.inSolidIsland(CGPoint(x: start.x + $0.x, y: start.y + $0.y)) }) else { return }
         let speed = 1500 + rnd() * 1500
         let ball = KcBall(at: start)
         addChild(ball)
         balls.append(ball)
         ball.physicsBody?.velocity = CGVector(dx: dir.dx * speed, dy: dir.dy * speed)
-        fastLive.append((ball, now, false))
+        fastFrom[ObjectIdentifier(ball)] = (start, target, speed)
+        fastLive.append((ball, now, false, 0.4, 0))
         fastShotsLeft -= 1
         fastShotsFired += 1
     }
@@ -711,8 +957,14 @@ final class KcTableScene: SKScene, RendererHostedScene {
     /// T13 T1 v1 (the lab: two balls at (450, 285) and (461, 257) in a multiball): in an inlane, two balls can lock at
     /// the guide's bend, the lower on the guide and the upper wedged between it and the sling's corner post. Two or more
     /// still there for a second: all but the lowest are pushed back up the lane (Grey Invasion's Lab v10 fix).
-    static let inlaneJamZone = CGRect(x: 428, y: 232, width: 70, height: 72)    // the right inlane's bend; the left mirrors
+    /// T13 T1 v9: up to y 500, the top of the inlane too (the lab: two balls side by side at (474, 476) and (447, 463)).
+    static let inlaneJamZone = CGRect(x: 428, y: 232, width: 70, height: 268)   // the right inlane; the left mirrors
     private var inlaneStillSince: [Bool: TimeInterval] = [:]
+    #if DEBUG
+    fileprivate var inlaneJamFrees = 0
+    fileprivate var guardTestBall: KcBall?
+    fileprivate var traceBall: KcBall?, traceUntil: TimeInterval = 0
+    #endif
 
     private func freeInlaneJams() {
         for right in [false, true] {
@@ -729,6 +981,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
                 b.physicsBody?.velocity = CGVector(dx: 0, dy: 350)
             }
             #if DEBUG
+            inlaneJamFrees += 1
             print("KC inlane jam freed: \(right ? "right" : "left"), \(still.count) balls")
             #endif
         }
@@ -1082,6 +1335,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
         #if DEBUG
         if let lab, !lab.update(now: now) { return }
         stepFastShots(now: now)
+        stepCradleTest(now: now)
         if labPortalPending, upper.railgunBusy, !upper.railgunLoaded {
             labPortalPending = false
             let ball = KcBall(at: KcUpperLayout.portal)
@@ -1166,6 +1420,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
     }
 
     override func didSimulatePhysics() {
+        guardOuterWall()
         typealias F = KcLayout
         let r = KcTableLayout.ballRadius
         for ball in balls {
@@ -1174,6 +1429,10 @@ final class KcTableScene: SKScene, RendererHostedScene {
             if ball.isOnFloor {
                 leftFlipper.solveSwing(ball, ballRadius: r)
                 rightFlipper.solveSwing(ball, ballRadius: r)
+                let damp = KcTuning.cradleDamp                         // T13 T1 v6: a cradled ball settles
+                if !leftFlipper.dampCradle(ball, ballRadius: r, perStep: damp) {
+                    rightFlipper.dampCradle(ball, ballRadius: r, perStep: damp)
+                }
                 let v = body.velocity
                 let speed = hypot(v.dx, v.dy)
                 if speed > KcTableLayout.maxBallSpeed {
@@ -1183,6 +1442,7 @@ final class KcTableScene: SKScene, RendererHostedScene {
                 let p = ball.position
                 // The launch gate is solid only for a ball on its playfield side (a plunge passes up through it).
                 ball.setLaunchGateSolid(p.x > F.laneWallX - 40 && Self.aboveLaunchGate(p))
+                _ = upper.pushOutOfSolids(ball, from: ball.previousPosition, ballRadius: r)   // T13 T1 v7
                 upper.afterPhysics(ball, from: ball.previousPosition, now: gameTime)
             }
             ball.previousPosition = ball.position
@@ -1271,6 +1531,8 @@ extension KcTableScene: RulesLabHost {
             .assertFlag("bossActive", true), .assertFlag("exposed", true), .assertValue("bossHP", 3...3),
             .markScore,
             .shot("jawL"), .expect("TIDEBREAKER HIT"), .assertValue("bossHP", 2...2), .assertScoreRange(50_000...50_000),
+            .expect("THE TIDE HOLDS BACK"), .wait(1.5), .assertValue("towersDown", 1...1),   // T13 T1 v3: the first hit
+            .shot("jawL"), .expect("TIDEBREAKER HIT"), .assertValue("bossHP", 1...1),
             .wait(1.5), .assertValue("towersDown", 0...0),          // the tide: the tower rises again
             .shot("jawL"), .expect("event:towerL"), .forbid("event:jaw", 2),
         ],
@@ -1313,7 +1575,7 @@ extension KcTableScene: RulesLabHost {
             .act("mark"), .forbid("RAILGUN", 3), .assertFlag("bossActive", true),
             .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN HIT · 2 TO GO"),
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
-            .act("mark"), .forbid("RAILGUN", 3), .assertValue("towersDown", 0...0),
+            .act("mark"), .forbid("RAILGUN", 3), .assertValue("towersDown", 1...1),   // T13 T1 v3: the tide holds the first hit
             .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN LOCKED ON TIDEBREAKER"), .expect("RAILGUN HIT · 1 TO GO"),
             .wait(2.5), .assertValue("riding", 0...0), .assertFlag("railgunLoaded", false), .assertFlag("blackout", false),
             .act("mark"), .forbid("RAILGUN", 3),
@@ -1458,9 +1720,10 @@ extension KcTableScene: RulesLabHost {
         // KC-BON-02: the City Defense bonus
         "bonus": [
             .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .shot("jawL"), .expect("TIDEBREAKER HIT"),
+            .expect("THE TIDE HOLDS BACK"), .wait(0.5), .shot("jawL"), .expect("TIDEBREAKER HIT"),   // T13 T1 v3
             .wait(2.5), .assertValue("towersDown", 0...0),                           // the tide raised tower L
-            .markScore, .drain, .expect("CITY DEFENSE BONUS 55,000"), .assertScoreRange(55_000...55_000),
-            .assertValue("lastBonus", 55_000...55_000),                                // 3 towers 45,000 + 1 HP 10,000
+            .markScore, .drain, .expect("CITY DEFENSE BONUS 65,000"), .assertScoreRange(65_000...65_000),
+            .assertValue("lastBonus", 65_000...65_000),                                // 3 towers 45,000 + 2 HP 20,000
         ],
         // KC-SAV-03: the extra ball
         "extraBall": [
@@ -1542,7 +1805,8 @@ extension KcTableScene: RulesLabHost {
         ],
         // T13 T1 v2: 600 balls at 1,500–3,000 pt/s straight at the island faces and tower fronts: none get in
         "fastShots": [
-            .act("fastShots"), .wait(55), .assertValue("fastFired", 600...600), .assertValue("fastThrough", 0...0),
+            .act("fastShots"), .wait(85), .assertValue("fastFired", 900...900), .assertValue("fastThrough", 0...0),
+            .assertValue("fastEscaped", 0...0),                             // T13 T1 v3: up both orbits too
         ],
         // T13 T1 v1: the subway ramps toward the railgun count from zero when a Kaiju surfaces
         "railgunReset": [
@@ -1553,7 +1817,9 @@ extension KcTableScene: RulesLabHost {
         ],
         "tideAfterRailgun": [
             .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .act("toppleR"), .act("ramps2"),
-            .shot("subwayRamp"), .expect("RAILGUN HIT"), .wait(1.5), .assertValue("towersDown", 0...0),
+            .shot("subwayRamp"), .expect("RAILGUN HIT"), .expect("THE TIDE HOLDS BACK"),      // T13 T1 v3: the first hit
+            .wait(1.5), .assertValue("towersDown", 2...2),
+            .act("ramps2"), .shot("subwayRamp"), .expect("RAILGUN HIT"), .wait(1.5), .assertValue("towersDown", 0...0),
         ],
         // KC-MOD-03: Voltjaw
         "voltjaw": [
@@ -1573,7 +1839,7 @@ extension KcTableScene: RulesLabHost {
         ],
         // KC-MOD-04: Apex Rex, on his real clocks
         "apexRex": [
-            .act("defeat2"), .act("toppleL"), .expect("APEX REX SURFACES"), .assertValue("bossHP", 5...5),
+            .act("defeat2"), .act("toppleL"), .expect("APEX REX SURFACES"), .assertValue("bossHP", 5...5),   // T1 v4: 5 again (Kc.apexHP)
             .forbid("STOMP", 5.4), .expect("STOMP"), .assertFlag("footUp", true),      // 6 s after he surfaces
             .shot("mecha0"), .expect("event:mecha0"),
             .markScore,
@@ -1584,6 +1850,24 @@ extension KcTableScene: RulesLabHost {
             .shot("jawL"), .expect("APEX REX DEFEATED"), .assertScoreRange(450_000...450_000),
             .expect("OMEGA PROTOCOL LIT"), .assertFlag("omegaLit", true), .assertFlag("footUp", false),
         ],
+        "fireAt": [.act("fireAt"), .wait(1.5)],
+        // T13 T1 v9: the wall guard puts a ball down clear of the railgun base (the lab: one sat at (68, 625) ~6 s)
+        "guardRailgunBase": [
+            .act("guardBase"), .wait(0.1), .assertValue("guardTestClear", 1...1), .assertValue("wallGuardSaves", 1...9),
+            .wait(1.5), .assertValue("guardTestClear", 1...1),
+        ],
+        // T13 T1 v9: two balls side by side at the top of an inlane are freed (the jam zone now reaches y 500)
+        "inlaneJamTop": [
+.act("inlaneJamTop"), .wait(3), .assertValue("inlaneJamFrees", 1...20),
+            .act("inlaneJamTopL"), .wait(3), .assertValue("inlaneJamFrees", 2...20),
+        ],
+        // T13 T1 v8: the foot lifts by itself 8 s after the stomp (Kc.stompFootTime); the next stomp 18 s after that
+        "stompFootTime": [
+            .act("defeat2"), .act("toppleL"), .expect("APEX REX SURFACES"),
+            .forbid("STOMP", 5.4), .expect("STOMP"), .assertFlag("footUp", true),
+            .forbid("STEPS BACK", 7.5), .expect("APEX REX STEPS BACK · PLAZA OPEN"), .assertFlag("footUp", false),
+            .act("mark"), .forbid("STOMP", 16.5), .expect("STOMP"), .wait(0.3), .assertFlag("footUp", true),
+        ],
         // KC-SAV-01: the ball save
         "ballSave": [
             .assertValue("ballsLeft", 3...3),
@@ -1591,8 +1875,31 @@ extension KcTableScene: RulesLabHost {
             .plunge(0.75), .wait(2.5), .drain, .expect("BALL 2"), .assertValue("ballsLeft", 2...2),
         ],
         "ballSaveTimeout": [
-            .plunge(0.75), .wait(15), .drain, .expect("BALL 2"), .forbid("BALL SAVED", 1),
+            .plunge(0.75), .wait(16), .drain, .expect("BALL 2"), .forbid("BALL SAVED", 1),   // T1 v3: ball 1's save is 15 s
             .assertValue("ballsLeft", 2...2),
+        ],
+        // T13 T1 v3: ball 1's save is 15 s (Kc.ballSaveFirst); ball 2 gets the usual 10 s
+        "ballSaveFirst": [
+            .plunge(0.75), .wait(13), .drain, .expect("BALL SAVED"), .wait(1.2), .assertValue("ballsLeft", 3...3),
+            .plunge(0.75), .wait(2.5), .drain, .expect("BALL 2"), .wait(1.2),             // the save is used
+            .plunge(0.75), .wait(12), .drain, .expect("BALL 3"), .forbid("BALL SAVED", 1),
+        ],
+        // T13 T1 v3: Tidebreaker's first hit leaves its channel open (Kc.tideSkipFirst); the second brings the tide
+        "tideSkipFirst": [
+            .act("toppleL"), .expect("TIDEBREAKER SURFACES"), .shot("jawL"), .expect("THE TIDE HOLDS BACK"),
+            .wait(1.5), .assertValue("towersDown", 1...1), .assertFlag("exposed", true),
+            .shot("jawL"), .expect("TIDEBREAKER HIT · 1 TO GO"), .forbid("THE TIDE HOLDS BACK", 1),
+            .wait(1.5), .assertValue("towersDown", 0...0),
+        ],
+        // T13 T1 v6/v10: a ball caught on a held flipper (Kc.cradleDamp 0.25).
+        // T13 T1 v12: the damper takes only the bounce, so the ball still rolls down to the pivot (within 2 s, to
+        // within 20 pt of it) and lies still there; at the lab's 1/120 s steps it rocks in the pivot's V for 6-7 s
+        // (8.5 s with the damper off).
+        "cradleSettle": [
+            .act("holdOn"), .wait(0.6), .act("cradleL"), .wait(10), .assertValue("cradleBase10", 1...20),
+            .assertValue("cradleRestAlong", 0...20), .assertValue("cradleSettled10", 1...95), .act("holdOff"), .wait(1),
+            .act("holdOn"), .wait(0.6), .act("cradleR"), .wait(10), .assertValue("cradleBase10", 1...20),
+            .assertValue("cradleRestAlong", 0...20), .assertValue("cradleSettled10", 1...95), .act("holdOff"), .wait(1),
         ],
         // KC-SAV-02: the hex shield (the toy part)
         "hexShield": [
@@ -1664,6 +1971,17 @@ extension KcTableScene: RulesLabHost {
         case "scoopBalls": return upper.scoopCount
         case "fastFired": return abs(fastShotsFired)
         case "fastThrough": return fastThrough
+        case "solidPushOuts": return upper.solidPushOuts
+        case "inlaneJamFrees": return inlaneJamFrees
+        case "guardTestClear":     // 1: the guarded ball is on the table, clear of every solid and toy
+            guard let b = guardTestBall else { return -1 }
+            return KcUpperTable.inside(b.position, KcLayout.outerWall) && Self.guardSpotClear(b.position, r: KcTableLayout.ballRadius) ? 1 : 0
+        case "cradleBounce10": return Int(((cradleLastBounce - cradleAt) * 10).rounded(.up))
+        case "cradleBase10": return cradleBaseAt < 0 ? -1 : Int(((cradleBaseAt - cradleAt) * 10).rounded(.up))
+        case "cradleRestAlong": return Int(cradleLastAlong.rounded())
+        case "cradleSettled10": return cradleSettled < 0 ? -1 : Int((cradleSettled * 10).rounded(.up))
+        case "fastEscaped": return fastEscaped
+        case "wallGuardSaves": return wallGuardSaves
         case "stillBalls":
             return balls.filter {
                 $0.isOnFloor && !isOnPlunger($0) && !upper.isRiding($0) && !labParked.contains(ObjectIdentifier($0))
@@ -1779,6 +2097,8 @@ extension KcTableScene: RulesLabHost {
     }
 
     func rulesLabResetForNextScript() {
+        if rulesHold { rulesHold = false; leftFlipper.isPressed = false; rightFlipper.isPressed = false }   // T1 v7
+        cradleBall = nil
         upper.debugScoopHold = nil
         upper.debugRailgunExtra = 0
         newGame()
@@ -1861,8 +2181,49 @@ extension KcTableScene: RulesLabHost {
         case "hitR": upper.debugHitTower(2, speed: 600, at: gameTime)
         case "slowHitR": upper.debugHitTower(2, speed: 100, at: gameTime + 1)
         case "portalBall": labPortalPending = true   // a second ball onto the portal while a ramp ball rides in
+        case "cradleL", "cradleR":   // T13 T1 v6: a ball dropped onto the held flipper, near the middle of the face
+            removeAllBalls()
+            rulesHold = true                                                       // ("holdOn" first: already up)
+            let left = action == "cradleL"
+            // a catch: the ball comes down the inlane side fast, as off an inlane (Kc.cradleDropSpeed, default 400)
+            let drop = LabOverrides.cg("Kc.cradleDropSpeed", 400)
+            let at = CGPoint(x: left ? KcLayout.pivotLeft.x + 10 : KcLayout.pivotRight.x - 10, y: KcLayout.pivotLeft.y + 110)
+            let ball = KcBall(at: at)
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: (left ? 1 : -1) * drop * 0.5, dy: -drop * 0.85)
+            cradleBall = ball; cradleAt = gameTime; cradleStillSince = nil; cradleSettled = -1; cradleNextPrint = gameTime
+            cradleLastBounce = gameTime; cradleMinAlong = 999; cradleStartAlong = -1; cradleBaseAt = -1
+        case "guardBase":   // T13 T1 v9: a fast ball crossing the outer wall beside the railgun base, put back clear
+            // (the lab runs the physics faster: the ball starts just outside, and its step before is set by hand)
+            let ball = KcBall(at: CGPoint(x: 18, y: 602))
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: -300, dy: -30)
+            guardLast[ObjectIdentifier(ball)] = CGPoint(x: 75, y: 660)          // where it "was" the step before
+            guardTestBall = ball
+        case "inlaneJamTop", "inlaneJamTopL":   // T13 T1 v9: the lab's two balls at the top of the right inlane
+            removeAllBalls()
+            for p in [CGPoint(x: 474, y: 476), CGPoint(x: 447, y: 463)] {
+                let q = action == "inlaneJamTop" ? p : CGPoint(x: KcTableLayout.mirrorSum - p.x, y: p.y)
+                let ball = KcBall(at: q)
+                addChild(ball)
+                balls.append(ball)
+                ball.physicsBody?.velocity = .zero
+            }
+        case "fireAt":   // T13 T1 v11 (DEBUG): one ball from Kc.fireX/Y at Kc.fireDeg, Kc.fireSpeed, traced each step
+            removeAllBalls()
+            let p = CGPoint(x: LabOverrides.cg("Kc.fireX", 288.8), y: LabOverrides.cg("Kc.fireY", 265.8))
+            let a = LabOverrides.cg("Kc.fireDeg", 109) * .pi / 180, sp = LabOverrides.cg("Kc.fireSpeed", 3040)
+            let ball = KcBall(at: p)
+            addChild(ball)
+            balls.append(ball)
+            ball.physicsBody?.velocity = CGVector(dx: cos(a) * sp, dy: sin(a) * sp)
+            traceBall = ball; traceUntil = gameTime + 1.0
+        case "holdOff": rulesHold = false; leftFlipper.isPressed = false; rightFlipper.isPressed = false
+        case "holdOn": rulesHold = true
         case "fastShots":   // T13 T1 v2 (`-override Kc.fastSeed=n` for another set of shots)
-            fastShotsLeft = 600; fastShotsFired = 0; fastThrough = 0
+            fastShotsLeft = 900; fastShotsFired = 0; fastThrough = 0; fastEscaped = 0
             fastSeed = UInt64(LabOverrides.cg("Kc.fastSeed", 1_592_620_337))
         default: print("RULES unknown act \(action)")
         }

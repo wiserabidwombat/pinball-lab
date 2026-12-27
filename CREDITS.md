@@ -85,6 +85,15 @@ A summer-shark-movie parody on a classic table's rules and layout, renamed; no f
 | Synth sounds: portal, breach, uplink, ramp, capture, switch, blip, drain, whoosh, Core (nl_sfx_*.wav) and the bed layers (nl_loop_*.wav) | NlSounds/ | Synthesized for this table (tools/nl_make_sfx.py) | Original, no license needed |
 | Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
 
+## Table 10 · 9 to Alive
+
+| Asset | File | Source | License |
+|---|---|---|---|
+| Floor art, props, signs and stairs (nta_floor_*.jpg) and zombie faces (nta_zombie_*.png) | NineToAlive/ | Drawn for this table (tools/nta_art_render.py, tools/nta_zombie_render.py) | Original, no license needed |
+| How to Play pictures and card picture | NineToAlive/nta_goal_*.jpg; Assets.xcassets/NtaArt/nta_lab_thumb | The table's own frames (tools/nta_pose_shots.sh, tools/nta_howto_goals.py) | Original, no license needed |
+| Theme sounds: stairs, groan, upstairs, whoosh, jackpot, drain, rotor (nta_sfx_*.wav) and the bed (nta_loop_bed.wav) | NineToAlive/ | Synthesized for this table (tools/nta_make_sfx.py) | Original, no license needed |
+| Mechanical sounds | KitSounds/ (see Shared) | C.A. Sound "Pinball Machines" via Sonniss | Royalty-free licence |
+
 ## Table 14
 
 | Asset | File | Source | License |

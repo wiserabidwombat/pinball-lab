@@ -94,7 +94,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .quest:
             return "A pixel-art fantasy roguelite. Fight the Haunted Forest's monsters, search for loot and choose when to leave. Drains cost HP. Being built now."
         case .alive:
-            return "Goofy office zombies are climbing the tower. Solve each floor to reach the stairs and climb to the roof before the horde catches up. Being built now."
+            return "Goofy office zombies are climbing the tower. Solve each floor to reach the stairs and climb to the roof before the horde catches up."
         case .naturalist:
             return "A field station where four habitats meet. Lure strange creatures out, stun them and catch them for your field journal. Being built now."
         case .kaiju:
@@ -119,7 +119,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .chomp: return ["Four flippers", "Roaming fin", "Shark in the boat", "Rules Lab", "Action button"]
         case .neon: return ["A maze of tables", "Twelve rooms", "A new maze every game", "Rules Lab"]
         case .quest: return ["Monsters with HP", "Drains cost HP", "Pixel art", "In progress"]
-        case .alive: return ["A tower of tables", "Built on Neon's cells", "In progress"]
+        case .alive: return ["A tower of tables", "Built on Neon's cells", "Ten shuffled floors", "Zombie horde", "Rules Lab"]
         case .naturalist: return ["24 creatures to net", "A pond with its own flippers", "Field journal", "Companions", "Day and night"]
         case .kaiju: return ["First Gemini table", "Destructible skyline", "Sweeping Railgun", "Reactor Magnet", "Upper mini-flipper", "Jaw Magnet"]
         case .kaijuCut: return ["Same brief as Table 12", "Built by Claude", "In progress"]
@@ -162,7 +162,7 @@ enum LabTable: String, CaseIterable, Identifiable {
         case .chomp: return "chomp_lab_thumb"       // T7 M9 v5: the postcard table, Kevin up in the boat (a Rules Lab capture)
         case .neon: return "neon_lab_thumb"        // T8 M9: the Core cell, from the -nlPose Core capture (build/nl_poses)
         case .quest: return nil                     // grey box until the art milestone
-        case .alive: return nil                     // grey box until the art milestone
+        case .alive: return "nta_lab_thumb"        // T10 C1: the Lobby with GARY and PAM, from the -ntaPose map capture (build/nta_poses)
         case .naturalist: return "nat_lab_thumb"    // the table during a Grove Expedition (tools/nat_howto.py)
         case .kaiju: return nil                     // grey box until the art milestone
         case .kaijuCut: return nil                  // grey box until the art milestone

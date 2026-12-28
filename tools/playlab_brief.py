@@ -72,6 +72,8 @@ def baseline(table):
     if os.path.isfile(p):
         return json.load(open(p)), None
     for f in sorted(os.listdir(LR.ACCEPTED)) if os.path.isdir(LR.ACCEPTED) else []:
+        if not f.endswith(".json"):                      # ready/ holds the readiness references
+            continue
         a = json.load(open(os.path.join(LR.ACCEPTED, f)))
         if a.get("table_name") != table or not (a.get("play") or {}).get("file"):
             continue
@@ -150,6 +152,16 @@ def drain_rate(gs):
 def ball_time(gs):
     v = [g["seconds"] / g["balls"] for g in gs if g["balls"]]
     return statistics.median(v) if v else None
+
+
+def by_ending(gs):
+    """Games that ended by themselves, and games the clock closed: each group's size, median seconds, seconds a ball and score. A
+    closed game's last ball and score are cut short, so the two aren't one kind of game."""
+    out = {}
+    for name, v in (("ended", [g for g in gs if g["endedBy"] != "time"]), ("closed", [g for g in gs if g["endedBy"] == "time"])):
+        out[name] = dict(games=len(v), seconds=statistics.median(g["seconds"] for g in v) if v else None, ball=ball_time(v),
+                         score=statistics.median(g["score"] for g in v) if v else None)
+    return out
 
 
 def made_share(shot):
@@ -580,7 +592,22 @@ def brief(d, path, base=None, limit=5, show=8, watch=True):
     count = collections.Counter(m["kind"] for m in ms)
     head = ", ".join(f"{count[k]} × {KINDS[k]}" for k in KINDS if count[k]) if ms else ""
     return dict(intro=intro, changes=lines, notes=notes, moments=rows, moments_head=head, hidden=max(0, len(groups) - show),
-                all_moments=ms)
+                all_moments=ms, slings=slings(d) if watch else [])
+
+
+def slings(d):
+    """Which sling was behind the drains, in lines (tools/slinglab.py). Nothing where the table's walls were never written down."""
+    walls = os.path.join(ROOT, "ShotLab", f"walls-{d.get('layout')}.json")
+    if not d.get("games") or not os.path.isfile(walls):
+        return []
+    try:
+        import slinglab as SL
+        with open(walls) as f:
+            w = SL.L.Walls(json.load(f))
+        t = SL.Table(w, [])
+        return SL.games_words(*SL.drains_of(d, t.pairs, t.r)) + ["Whether a flipper could have saved them: tools/slinglab.py <table> --games"]
+    except (SystemExit, Exception) as ex:                # a table with no slings, or numpy missing
+        return [] if isinstance(ex, SystemExit) else [f"(not counted: {type(ex).__name__}: {ex})"]
 
 
 def changes_text(d, path):
@@ -600,6 +627,10 @@ def print_brief(b, path):
         print(f"  {i}. {s}" if len(b["changes"]) > 1 else f"  {s}")
     for s in b["notes"]:
         print(f"  ({s})")
+    if b["slings"]:
+        print("\nSLINGS AND DRAINS")
+        for s in b["slings"]:
+            print("  " + s)
     print("\nMOMENTS TO WATCH" + (f" ({b['moments_head']})" if b["moments_head"] else ""))
     if not b["moments"]:
         print("  None: no loops, rattles, stuck balls, stalls, long holds, balls off the table or impossible jumps.")
@@ -616,6 +647,8 @@ def html_brief(b):
     if b["changes"]:
         h.append("<ol>" + "".join(f"<li>{e(s)}</li>" for s in b["changes"]) + "</ol>")
     h.append("".join(f"<div class='small'>{e(s)}</div>" for s in b["notes"]) + "</div>")
+    if b["slings"]:
+        h.append("<h2>Slings and drains</h2><div class='panel'>" + "".join(f"<p>{e(s)}</p>" for s in b["slings"]) + "</div>")
     h.append(f"<h2>Moments to watch</h2><div class='panel'><div class='small'>{e(b['moments_head'] or 'none found')}</div>")
     if b["moments"]:
         h.append("<ul>" + "".join(f"<li>{e(t)}<br><code class='small'>{e(c)}</code></li>" for t, c in b["moments"]) + "</ul>")

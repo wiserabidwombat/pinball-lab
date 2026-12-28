@@ -20,13 +20,16 @@ enum RulesStep {
     case nudge(Nudge.Direction)         // apply a nudge (repeat to test tilt warning + TILT)
     case markScore                      // snapshot host.rulesLabScore for a later .assertScoreDelta / .assertScoreRange
     case assertScoreDelta(Int)          // verify score increased by at least N since .markScore (or script start)
+    /// Exactly this much came in since .markScore: one award, or several that add up to it. Anything else the ball hit on the
+    /// way must be one of the small amounts named in `besides` (slings, bumpers, switches); any other points fail it.
+    case assertScoreExact(Int, besides: Set<Int> = [])
     case assertScoreRange(ClosedRange<Int>) // verify score delta is within [lo...hi]
     case assertMultiplier(Int)          // verify host.rulesLabMultiplier == expected
     case assertBalls(ClosedRange<Int>)  // verify active ball count is within range (allows brief multiball spawn)
     case assertFlag(String, Bool)       // verify host.rulesLabFlags.contains(flag) == expected
     case assertValue(String, ClosedRange<Int>) // verify host.rulesLabValue(key) (ballsLeft, timers, counters…) is in range
     case assert(String, () -> Bool)     // custom state assertion with a readable label
-    /// The table's chance rules draw from this seed from here on (0: the system generator again; each script starts there).
+    /// The table's chance rules draw from this seed from here on (0: the system generator; each script starts from the run's `-lab-seed`, or 0 without one).
     /// Set it right before the shot that draws, so nothing else uses up its numbers.
     case seed(UInt64)
     /// Runs `host.rulesLabTrial(name)` (the table's own rule code) this many times from `seed` and checks each outcome's
@@ -109,6 +112,9 @@ final class RulesLab {
     private var parkAt: TimeInterval?
     private var holdSuspendedUntil: TimeInterval = 0
     private var markedScore = 0
+    private var lastScore = 0
+    private var watchesScore = false                   // mixes: the score may never fall
+    private var awards: [Int] = []                     // every change of the score since .markScore, one a frame
     private var scriptPass = 0
     private var scriptFail = 0
     private var totalPass = 0
@@ -125,6 +131,14 @@ final class RulesLab {
     /// Resolves `"all"`, a comma-separated list (`"calibrate,monsoon"`), or a single script name into a `RulesLab`.
     static func make(host: RulesLabHost, scripts: [String: [RulesStep]], requested: String) -> RulesLab? {
         let trimmed = requested.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("mix") {
+            let parts = trimmed.split(separator: ":")
+            let suite = mixes(host: host, scripts: scripts, seed: parts.count > 1 ? UInt64(parts[1]) ?? 1 : 1, count: parts.count > 2 ? Int(parts[2]) ?? 12 : 12)
+            print("RULES start \(trimmed) (\(suite.count) scripts, \(suite.reduce(0) { $0 + $1.steps.count }) steps)")
+            let lab = RulesLab(host: host, name: trimmed, suite: suite)
+            lab.watchesScore = true
+            return lab
+        }
         let names: [String]
         if trimmed.lowercased() == "all" {
             var ordered: [String] = []
@@ -147,6 +161,56 @@ final class RulesLab {
         let totalSteps = pairs.reduce(0) { $0 + $1.steps.count }
         print("RULES start \(trimmed) (\(pairs.count) script\(pairs.count == 1 ? "" : "s"), \(totalSteps) steps)")
         return lab
+    }
+
+    /// Awkward combinations (`-ruleslab-script mix`, `mix:<seed>` or `mix:<seed>:<how many>`): the inputs of two scripts run into each
+    /// other, a few of one and then a few of the other, so modes start on top of modes in ways no script was written for. None of
+    /// the scripts' own checks hold there, only what must always hold: the score never falls, a ball is in play
+    /// or on its way unless the game is over. After each mix comes a new game and an ordinary script with all its checks,
+    /// which finds what a messy game leaves behind. The same seed gives the same mixes.
+    static func mixes(host: RulesLabHost, scripts: [String: [RulesStep]], seed: UInt64, count: Int) -> [(name: String, steps: [RulesStep])] {
+        var rng = LabRNG(seed: seed)
+        func inputs(_ steps: [RulesStep]) -> [RulesStep] {
+            steps.compactMap { step in
+                switch step {
+                case .shot(let s): return host.rulesLabCannon(s) == nil ? nil : step      // some are only there in their own mode
+                case .action: return step                                                 // no plunges: they need a ball waiting
+                case .act(let a): return a.hasPrefix("check:") ? nil : step
+                case .wait(let t): return .wait(min(t, 2))
+                default: return nil
+                }
+            }
+        }
+        // Neon's room scripts ("goA1") run only when the app was started in their room.
+        let names = scripts.keys.filter { name in
+            name != "calibrate" && !scripts[name]!.contains { if case .act("goA1") = $0 { return true } else { return false } }
+        }.sorted()
+        let useful = names.filter { inputs(scripts[$0]!).count >= 3 }
+        guard useful.count > 1 else { return [] }
+        var suite: [(name: String, steps: [RulesStep])] = []
+        for i in 0..<count {
+            let a = useful.randomElement(using: &rng)!
+            let b = useful.filter { $0 != a }.randomElement(using: &rng)!
+            var left = [inputs(scripts[a]!), inputs(scripts[b]!)]
+            var steps: [RulesStep] = []
+            var turn = 0
+            while steps.count < 60, !(left[0].isEmpty && left[1].isEmpty) {
+                let n = min(left[turn].count, Int.random(in: 2...6, using: &rng))
+                steps += left[turn].prefix(n)
+                left[turn].removeFirst(n)
+                turn = 1 - turn
+            }
+            steps.append(.wait(12))
+            steps.append(.assert("a ball is in play, or the game is over") { [unowned host] in
+                if host.rulesLabBallCount > 0 || host.rulesLabFlags.contains("gameOver") { return true }
+                print("RULES NOTE no ball; flags: \(host.rulesLabFlags.sorted().joined(separator: ", ")); balls left: \(host.rulesLabValue("ballsLeft").map(String.init) ?? "?")")
+                return false
+            })
+            suite.append(("mix\(i + 1)(\(a)+\(b))", steps))
+            let after = names[(i + Int(seed % 1_000)) % names.count]
+            suite.append(("after-mix\(i + 1):\(after)", scripts[after]!))
+        }
+        return suite
     }
 
     /// Every group of `size` of these ("a+b", sorted), each as likely as the others: for `.assertRate`.
@@ -174,6 +238,27 @@ final class RulesLab {
 
     private var currentScriptName: String {
         scriptIndex < suite.count ? suite[scriptIndex].name : name
+    }
+
+    /// The awards left over when some of them add up to exactly `points`; nil if none do, or if one left over isn't `allowed`
+    /// (nil: anything may be left over). Prefers the fewest left over.
+    static func rest(of awards: [Int], besides points: Int, allowed: Set<Int>? = nil) -> [Int]? {
+        let must = awards.filter { !(allowed?.contains($0) ?? true) }, may = awards.filter { allowed?.contains($0) ?? true }
+        let need = points - must.reduce(0, +)
+        if need == 0, allowed != nil || awards.isEmpty { return may }
+        var ways: [Int: [Int]] = [0: []]                   // a sum → the places of the awards that make it
+        for (i, a) in may.enumerated() {
+            for (sum, used) in ways where ways[sum + a].map({ $0.count < used.count + 1 }) ?? true && ways.count < 20_000 {
+                ways[sum + a] = used + [i]
+            }
+        }
+        guard let used = ways[need] else { return nil }
+        return may.indices.filter { !used.contains($0) }.map { may[$0] }
+    }
+
+    /// "5000, 10 ×3"
+    static func list(_ awards: [Int]) -> String {
+        Dictionary(grouping: awards, by: { $0 }).sorted { $0.key > $1.key }.map { $1.count > 1 ? "\($0) ×\($1.count)" : "\($0)" }.joined(separator: ", ")
     }
 
     func log(_ entry: String) {
@@ -222,8 +307,16 @@ final class RulesLab {
     }
 
     func update(now: TimeInterval) {
-        if scriptStart == 0 { scriptStart = now }
+        if scriptStart == 0 { scriptStart = now; LabRandom.seedRules(LabRNG.launchSeed) }
         lastNow = now
+        let score = host.rulesLabScore
+        if score != lastScore {
+            if watchesScore, score < lastScore, scriptIndex < suite.count, suite[scriptIndex].name.hasPrefix("mix") {
+                recordFail("[\(currentScriptName)] step \(index): the score fell from \(lastScore) to \(score)", now: now)
+            }
+            awards.append(score - lastScore)
+            lastScore = score
+        }
         let holdFlippers = now >= holdSuspendedUntil
         host.rulesLabSetHold(holdFlippers)
 
@@ -266,9 +359,11 @@ final class RulesLab {
                 holdSuspendedUntil = 0
                 scriptStart = now
                 flight.reset()
-                LabRandom.seedRules(nil)
+                LabRandom.seedRules(LabRNG.launchSeed)
                 host.rulesLabResetForNextScript()
                 markedScore = host.rulesLabScore
+                lastScore = markedScore
+                awards.removeAll()
                 waitUntil = now + 0.6
             }
             return
@@ -321,14 +416,27 @@ final class RulesLab {
             index += 1
         case .markScore:
             markedScore = host.rulesLabScore
+            lastScore = markedScore
+            awards.removeAll()
             index += 1
         case .assertScoreDelta(let minDelta):
             let delta = host.rulesLabScore - markedScore
             if delta >= minDelta {
-                print("RULES PASS \(tag): score +\(delta) >= +\(minDelta)")
+                // What else came in, for turning this into .assertScoreExact.
+                let rest = Self.rest(of: awards, besides: minDelta).map { $0.isEmpty ? "exact" : "besides: \(Self.list($0))" }
+                print("RULES PASS \(tag): score +\(delta) >= +\(minDelta) (\(rest ?? "no awards add up to it: \(Self.list(awards))"))")
                 scriptPass += 1; totalPass += 1
             } else {
                 recordFail("\(tag): score +\(delta) < +\(minDelta)", now: now)
+            }
+            index += 1
+        case .assertScoreExact(let points, let besides):
+            let rest = Self.rest(of: awards, besides: points, allowed: besides)
+            if let rest {
+                print("RULES PASS \(tag): score exactly +\(points)\(rest.isEmpty ? "" : " (and small change: \(Self.list(rest)))")")
+                scriptPass += 1; totalPass += 1
+            } else {
+                recordFail("\(tag): score not exactly +\(points): got \(Self.list(awards))", now: now)
             }
             index += 1
         case .assertScoreRange(let range):
@@ -444,6 +552,11 @@ final class RulesLab {
         case .shot(let shotName):
             if let pk = parkAt, now < pk { return }
             if now - lastShotAt < 1.6 { return }
+            let mixed = watchesScore && current.name.hasPrefix("mix")      // a mix may ask for a shot that isn't there just now
+            if mixed, host.rulesLabCannon(shotName) == nil || (shotName == "fin" && !host.rulesLabIsFinUp) {
+                index += 1
+                return
+            }
             if shotName == "fin", !host.rulesLabIsFinUp {
                 if expectStart == nil { expectStart = now }
                 if now - expectStart! < 8 { return }

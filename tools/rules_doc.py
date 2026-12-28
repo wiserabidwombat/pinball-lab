@@ -16,6 +16,8 @@ A rule line may end with an optional `asserted: full` (or `asserted: partial`) t
 2026-12 rules audit (gi-starter/RULES-AUDIT.md) when the covering script really asserts every clause of the rule
 (values, caps, resets, timers, negative cases). "Full" counts those; "Full✓" counts the ones whose scripts also pass
 in the latest health run, so a full assertion that fails (a table finding) doesn't count as covered.
+    python3 tools/rules_doc.py --claims        # messages and amounts in the rulesheets that the code doesn't have, or that no script looks at
+    python3 tools/rules_doc.py --played        # rules whose messages robots reached by playing, and those nobody ever saw
     python3 tools/rules_doc.py --check         # exit 1 on broken script refs, dup IDs, or missing sections
     python3 tools/rules_doc.py --sync          # update coverage table in docs/rules/README.md
 """
@@ -182,6 +184,126 @@ def audit_file(path):
     }
 
 
+def script_bodies(src):
+    """{script: its own lines} of `static let rulesScripts`."""
+    idx = src.find("static let rulesScripts")
+    if idx < 0:
+        return {}
+    block = src[idx:src.find("}()", idx)] if src.find("}()", idx) > idx else src[idx:]
+    at = [(m.start(), m.group(1) or m.group(2)) for m in re.finditer(r's\["([A-Za-z0-9_]+)"\]\s*=|^\s*"([A-Za-z0-9_]+)"\s*:\s*', block, re.M)]
+    out = {}
+    for (a, name), (b, _) in zip(at, at[1:] + [(len(block), "")]):
+        out[name] = out.get(name, "") + block[a:b]
+    return out
+
+
+def claims_of(rule):
+    """The things a rule says that code can be searched for: the messages it quotes and its amounts from 1,000 up."""
+    texts = [t for t in re.findall(r"`([^`]+)`", rule["desc"]) if re.search(r"[A-Z]{3}", t) and t == t.upper()]
+    plain = re.sub(r"`[^`]*`", " ", rule["desc"])
+    return texts, sorted({int(n.replace(",", "")) for n in re.findall(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d])", plain)})
+
+
+def has_text(text, src):
+    """Every worded part of a message is in the source; numbers, names filled in and dots are left out."""
+    parts = [p.strip(" ·:!?.,+-—()") for p in re.split(r"[\d…×]+|\\\\\([^)]*\)|<[^>]*>|\.\.\.", text)]
+    return all(p in src for p in parts if len(re.findall(r"[A-Z]", p)) >= 3)
+
+
+def has_amount(n, src):
+    return bool(re.search(rf"(?<![\d_]){n:_}(?![\d_])|(?<![\d_]){n}(?![\d_])", src))
+
+
+def claims(audit):
+    """(what the code doesn't have, what no script of the rule looks at): [(rule id, name, [claims])] each."""
+    folder = os.path.dirname(os.path.join(ROOT, audit["scene"]))
+    files = glob.glob(os.path.join(folder, "**" if os.path.basename(folder) != "GreyInvasionPinball" else "", "*.swift"), recursive=True)
+    texts = {}
+    for f in files:
+        with open(f, encoding="utf-8") as src:
+            texts[f] = src.read()
+    everything = "\n".join(texts.values())
+    bodies = script_bodies(texts.get(os.path.join(ROOT, audit["scene"]), ""))
+    # The game's own code: what only a script or a comment says doesn't count.
+    game = re.sub(r"//[^\n]*", "", everything)
+    for b in bodies.values():
+        game = game.replace(re.sub(r"//[^\n]*", "", b), "")
+    game, asked = game.upper(), {k: re.sub(r"//[^\n]*", "", b).upper() for k, b in bodies.items()}
+    gone, unseen = [], []
+    for r in audit["rules"]:
+        said, amounts = claims_of(r)
+        looked = "\n".join(asked.get(s, "") for s in r["covers"])
+        no_code = [t for t in said if not has_text(t, game)] + [f"{n:,}" for n in amounts if not has_amount(n, game)]
+        if no_code:
+            gone.append((r["id"], r["name"], no_code))
+        no_script = [t for t in said if t not in no_code and not has_text(t, looked)] + [f"{n:,}" for n in amounts if f"{n:,}" not in no_code and not has_amount(n, looked)]
+        if no_script:
+            unseen.append((r["id"], r["name"], no_script))
+    return gone, unseen
+
+
+def print_claims(audits):
+    for a in audits:
+        gone, unseen = claims(a)
+        print(f"\n{a['table']}: {len(gone)} rules say something the table's code doesn't have, {len(unseen)} say something no script of theirs looks at")
+        for head, rows in (("Not in the code (the sheet may be out of date, or the amount is worked out)", gone), ("In the code, but no script looks", unseen)):
+            if rows:
+                print(f"  {head}:")
+                for rid, name, what in rows:
+                    print(f"    {rid:<11} {name}: " + ", ".join(what))
+
+
+def newest_games(table):
+    """The newest robot games of 100 or more on this table, or None."""
+    import lab_reports as LR
+    name = "".join(c if c.isalnum() else "-" for c in table.lower())
+    for f in LR.find(os.path.join(SHOTLAB_DIR, "playlab-*.json"))[::-1]:
+        if not os.path.basename(f).startswith(("playlab-" + name + "-2", "playlab-the-" + name + "-2")) or LR.is_sweep(f):
+            continue
+        d = LR.load(f)
+        if len(d.get("games", [])) >= 100 and not (d.get("build") or {}).get("overrides"):
+            return dict(d, file=os.path.basename(f))
+    return None
+
+
+def as_banner(text):
+    """How the robots' report writes a message: its first part, every number a #."""
+    return re.sub(r"\d+", "#", re.split(r" · |:|…", text)[0]).strip(" !.").upper()
+
+
+def print_played(audits):
+    """A rule a script proves can still be one nobody ever gets to: which rules' messages came up while robots played."""
+    names = {"9 to Alive": "alive", "Kaiju Protocol: Claude Cut": "kaijucut", "Kaiju Protocol": "kaiju", "Neon Labyrinth": "neon"}
+    for a in audits:
+        d = newest_games(names.get(a["table"], a["table"]))
+        if not d:
+            print(f"\n{a['table']}: no robot games to look at")
+            continue
+        with open(os.path.join(ROOT, a["scene"]), encoding="utf-8") as f:
+            bodies = script_bodies(f.read())
+        # Only messages on screen count: what a script waits for can also be a switch's name, in small letters.
+        waits = {k: {m for m in re.findall(r'\.expect\("([^"\\\\]+)"', b) if m == m.upper() and len(re.findall("[A-Z]", m)) >= 3} for k, b in bodies.items()}
+        seen = [(g["skill"], {b.upper().strip(" !.") for b in g.get("banners") or {}}) for g in d["games"]]
+        rows, silent = [], []
+        for r in a["rules"]:
+            said = {as_banner(t) for t in claims_of(r)[0]} | {as_banner(t) for s in r["covers"] for t in waits.get(s, ())}
+            said = {t for t in said if len(re.findall("[A-Z]", t)) >= 3}
+            if not said:
+                silent.append(r["id"])
+                continue
+            came = {t: sum(any(b.startswith(t) for b in shown) for _, shown in seen) for t in said}
+            rows.append((sum(1 for n in came.values() if n) / len(came), r["id"], r["name"], came))
+        never = [x for x in rows if not x[0]]
+        print(f"\n{a['table']}: {len(rows) - len(never)} of {len(rows)} rules came up while robots played {len(seen)} games ({d['file']})"
+              + (f". No message to go by: {', '.join(silent)}" if silent else ""))
+        for share, rid, name, came in sorted(rows, key=lambda x: x[:2]):
+            missing = sorted(t for t, n in came.items() if not n)
+            if not share:
+                print(f"    {rid:<11} NEVER: {name} ({', '.join(missing[:4])}{' …' if len(missing) > 4 else ''})")
+            elif missing:
+                print(f"    {rid:<11} partly: {name}. Never seen: {', '.join(missing[:5])}{' …' if len(missing) > 5 else ''}")
+
+
 def rulesheet(slug):
     """The path of a table's rulesheet: <slug>.md, or the file whose header names the slug (kaiju-claude-cut.md)."""
     own = os.path.join(RULES_DIR, f"{slug}.md")
@@ -248,6 +370,8 @@ def main():
     ap.add_argument("--table", help="filter to one table slug (e.g. chomp, quest)")
     ap.add_argument("--untested", action="store_true", help="list every untested Rule ID")
     ap.add_argument("--unasserted", action="store_true", help="list every rule not tagged `asserted: full`")
+    ap.add_argument("--claims", action="store_true", help="what the sheets say that the code doesn't have, or that no script looks at")
+    ap.add_argument("--played", action="store_true", help="which rules' messages came up in the newest robot games")
     ap.add_argument("--check", action="store_true", help="exit 1 if any broken refs, dup IDs, or missing sections")
     ap.add_argument("--sync", action="store_true", help="update docs/rules/README.md coverage table")
     args = ap.parse_args()
@@ -256,6 +380,14 @@ def main():
     if not audits:
         print(f"No rulesheets found in {RULES_DIR}" + (f" matching --table {args.table}" if args.table else ""))
         sys.exit(1)
+
+    if args.claims:
+        print_claims(audits)
+        return
+
+    if args.played:
+        print_played(audits)
+        return
 
     if args.sync:
         sync_readme(load_all())

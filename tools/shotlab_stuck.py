@@ -148,7 +148,8 @@ def main(argv):
 
 
 def write_svg(d, stuck, freed, out):
-    X, Y, W, H = -40, -75, 680, 1405
+    wx, wy, ww, wh = d.get("world") or (0, 0, 600, 1300)       # a table of another size says so
+    X, Y, W, H = (int(v) for v in (wx - 40, wy - 75, ww + 80, wh + 105))
     sx = lambda x: x - X
     sy = lambda y: Y + H - y
     art = ""
@@ -161,7 +162,7 @@ def write_svg(d, stuck, freed, out):
     except Exception:
         pass
     if not art:
-        art = f"<rect x='{sx(0)}' y='{sy(1300)}' width='600' height='1300' fill='none' stroke='#666' stroke-width='2'/>"
+        art = f"<rect x='{sx(0)}' y='{sy(1300) if not d.get('world') else sy(wy + wh):g}' width='{ww:g}' height='{wh:g}' fill='none' stroke='#666' stroke-width='2'/>"
     s = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H + 60}' width='{W // 2}' height='{(H + 60) // 2}' "
          f"style='background:#111'>", art]
     for groups, color in ((freed, "#ffa726"), (stuck, "#ff1744")):

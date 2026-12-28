@@ -24,7 +24,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT = os.path.join(ROOT, "GreyInvasionPinball", "PlayLabWindows.swift")
 DEFAULT_DIR = os.path.join(ROOT, "ShotLab")
-FLIPPER_ORDER = ["left", "right", "upper", "loft", "pier"]
+FLIPPER_ORDER = ["left", "right", "upper", "loft", "pier", "leftB", "rightB", "leftC", "rightC"]      # B, C: side pairs
 SKIP_TAGS = ("-scatter-", "-hold-", "-holdfast-", "-drop-", "-odds")
 TABLE_ALIASES = {
     "alive": "Alive",
@@ -49,13 +49,13 @@ MAP_PALETTE = ["#4fc3f7", "#ffd54f", "#81c784", "#ff8a65", "#ba68c8", "#4db6ac",
 TABLE_W, TABLE_H = 600, 1300
 
 
-def ray_end(x0, y0, x1, y1):
-    """The point where the line from (x0, y0) through (x1, y1) leaves the 600 x 1300 table (or (x1, y1) if it doesn't move)."""
+def ray_end(x0, y0, x1, y1, size=(TABLE_W, TABLE_H)):
+    """The point where the line from (x0, y0) through (x1, y1) leaves the table (or (x1, y1) if it doesn't move)."""
     dx, dy = x1 - x0, y1 - y0
     if abs(dx) < 1e-6 and abs(dy) < 1e-6:
         return x1, y1
     ts = []
-    for edge, d0, dd in ((0, x0, dx), (TABLE_W, x0, dx), (0, y0, dy), (TABLE_H, y0, dy)):
+    for edge, d0, dd in ((0, x0, dx), (size[0], x0, dx), (0, y0, dy), (size[1], y0, dy)):
         if abs(dd) > 1e-9:
             t = (edge - d0) / dd
             if t > 0:
@@ -64,8 +64,9 @@ def ray_end(x0, y0, x1, y1):
     return x0 + dx * t, y0 + dy * t
 
 
-def window_map(d, out_path, art=None, rect=(-40, -75, 680, 1405)):
-    X, Y, W, H = rect
+def window_map(d, out_path, art=None, rect=None):
+    tw, th = (d.get("world") or (0, 0, TABLE_W, TABLE_H))[2:]
+    X, Y, W, H = rect or (-40, -75, tw + 80, th + 105)
     trials = [t for t in d["trials"] if t.get("launch") and t.get("flipPoint") and t["outcome"] != "invalid"]
     if not trials:
         print("No trials with a launch line: this JSON is from before round 17 (run the Shot Lab again).")
@@ -93,7 +94,7 @@ def window_map(d, out_path, art=None, rect=(-40, -75, 680, 1405)):
             out.append(f'<rect x="0" y="{head}" width="{W}" height="{H}" fill="#101010"/>')
             if art:
                 out.append(f'<image xlink:href="{html.escape(art)}" x="0" y="{head}" width="{W}" height="{H}" opacity="0.7"/>')
-            out.append(f'<rect x="{sx(0)}" y="{sy(TABLE_H)}" width="{TABLE_W}" height="{TABLE_H}" fill="none" stroke="#555" stroke-width="2"/>')
+            out.append(f'<rect x="{sx(0)}" y="{sy(th)}" width="{tw}" height="{th}" fill="none" stroke="#555" stroke-width="2"/>')
             n = collections.Counter(t["outcome"] for t in tt)
             out.append(f'<text x="8" y="30" fill="#ddd" font-size="26">{html.escape(d["table"])} · {lbl} · {fl} flipper · {len(tt)} trials</text>')
             lx, ly = 8, 62
@@ -108,7 +109,7 @@ def window_map(d, out_path, art=None, rect=(-40, -75, 680, 1405)):
             for t in sorted(tt, key=lambda t: t["outcome"] in ("none", "drain"))[::-1]:
                 fx, fy = t["flipPoint"]
                 lx1, ly1 = t["launch"][0], t["launch"][1]
-                ex, ey = ray_end(fx, fy, lx1, ly1)
+                ex, ey = ray_end(fx, fy, lx1, ly1, (tw, th))
                 o = t["outcome"]
                 w = 1.5 if o in ("none",) else 2.5
                 op = 0.35 if o in ("none",) else 0.8
@@ -224,8 +225,10 @@ the crook lifts the ball weakly). A sweep can find a shot from 25 pt out, so the
 that, 2026-12-24's refresh took both live ramp shots away from Grey Invasion's robots (expert median 25.5 → 5.4 million)."""
 
 
-def best_inlanes(pass_trials, min_trials=1):
-    """Per flipper: [(shot, lo, hi)] of flipAlong distances for the widest qualifying band of each made shot."""
+def best_inlanes(pass_trials, min_trials=1, old=None):
+    """Per flipper: [(shot, lo, hi)] of flipAlong distances for the widest qualifying band of each made shot. A shot that already
+    has a window (`old`) keeps to the band it is in while that band still works: Claude Cut's mecha ramp can be made in two
+    bands with as many trials each, and which one a refresh picked was luck (2026-12-28)."""
     out = {}
     for fl in sorted({t["flipper"] for t in pass_trials},
                      key=lambda f: FLIPPER_ORDER.index(f) if f in FLIPPER_ORDER else 9):
@@ -236,15 +239,17 @@ def best_inlanes(pass_trials, min_trials=1):
                 continue
             mids[o].append((n, a, b))
         entries = []
+        was = {w[0]: w for w in (old or {}).get(fl, [])}
         for o, cand in mids.items():
-            _, a, b = max(cand)
-            alongs = [t["flipAlong"] for t in tt
-                      if a <= round(t["plannedDelay"], 3) <= b and t["outcome"] == o and "flipAlong" in t]
-            if alongs:
-                lo, hi = round(min(alongs), 1), round(max(alongs), 1)
-                lo = max(lo, CROOK)
-                if hi - lo >= 2:
-                    entries.append((o, lo, hi))
+            found = []                           # (trials, lo, hi) of every band wide enough, the widest first
+            for n, a, b in sorted(cand, reverse=True):
+                alongs = [t["flipAlong"] for t in tt
+                          if a <= round(t["plannedDelay"], 3) <= b and t["outcome"] == o and "flipAlong" in t]
+                if alongs and round(max(alongs), 1) - max(round(min(alongs), 1), CROOK) >= 2:
+                    found.append((n, max(round(min(alongs), 1), CROOK), round(max(alongs), 1)))
+            same = [w for w in found if o in was and w[1] < was[o][2] and w[2] > was[o][1]]
+            if same or found[:1]:
+                entries.append((o, *(same or found)[0][1:]))
         if entries:
             out[fl] = sorted(entries, key=lambda x: x[1])
     return out
@@ -505,7 +510,7 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
             p120 = [t for t in trials if 0 <= t["physicsStepMs"] < 12]
             p60 = [t for t in trials if 12 <= t["physicsStepMs"] < 99]
             if p120:
-                i120 = best_inlanes(p120, min_trials=min_trials)
+                i120 = best_inlanes(p120, min_trials=min_trials, old=None if add_new else inlane_120.get(table))
                 if inlane_120.get(table) and not add_new:
                     i120 = refreshed_inlanes(inlane_120[table], i120, table, False)
                 if i120:
@@ -513,7 +518,7 @@ def generate_swift(shotlab_dir, out_path, min_trials=3, tables_filter=None, only
                     note(table, "inlane", latest[(table, "inlane")][2])
                     updated_tables.add(table)
             if p60:
-                i60 = best_inlanes(p60, min_trials=min_trials)
+                i60 = best_inlanes(p60, min_trials=min_trials, old=None if add_new else inlane_60.get(table))
                 if inlane_60.get(table) and not add_new:
                     i60 = refreshed_inlanes(inlane_60[table], i60, table, True)
                 if i60:
@@ -755,7 +760,7 @@ def main():
     if d.get("overrides"):          # plan 2 round 18: a what-if run
         print("OVERRIDES " + ", ".join(f"{k}={v:g}" for k, v in sorted(d["overrides"].items())))
     if map_out:
-        window_map(d, map_out, art, tuple(float(v) for v in rect) if rect else (-40, -75, 680, 1405))
+        window_map(d, map_out, art, tuple(float(v) for v in rect) if rect else None)
         return
     trials = d["trials"]
     start = d.get("start", "cradle")       # round 15: cradle | inlane | drop (delays count from the release for the moving starts)

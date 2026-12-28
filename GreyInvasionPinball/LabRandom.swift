@@ -11,7 +11,9 @@ import Foundation
 nonisolated struct LabRandom: RandomNumberGenerator {
     #if DEBUG
     /// The game's stream while a Play Lab game is on; nil in normal play. Main thread only.
-    nonisolated(unsafe) private static var stream: LabRNG?
+    /// A Shot Lab run with a seed starts with one: a table that draws its building at launch draws the same one every time.
+    nonisolated(unsafe) private static var stream: LabRNG? =
+        UserDefaults.standard.string(forKey: "shotlab") == nil ? nil : LabRNG.launchSeed.map { LabRNG(seed: $0 ^ 0x5461_626c_6552_4e47) }
 
     /// Called by the Play Lab before each game's set-up.
     static func beginLabGame(seed: UInt64, index: Int) {

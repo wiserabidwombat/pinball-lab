@@ -30,7 +30,8 @@ import playlab_brief as B  # noqa: E402
 LAB = os.path.join(ROOT, "ShotLab")
 WALL = 2                     # PhysicsCategory.wall on every table
 SLING = 64
-RADIUS = 9.0
+SLING_ON = {"Kaiju": 8}       # tables whose slings are another category (KaijuPhysicsCategory.sling)
+RADIUS = 9.0                 # the ball, unless the table says (walls file, "ball")
 SPACING = 26.0
 ANGLES = (0, 25, -25, 50, -50, 70, -70)          # from straight at the wall
 GRID = 4.0
@@ -39,7 +40,9 @@ FALLBACK_LIMIT = 2460.0
 # table → the folder of its layout file, for its speed limit
 LAYOUTS = {"greyinvasion": "TableLayout.swift", "cthulhu": "Cthulhu/CthTableLayout.swift", "monsoon": "Monsoon/MonTableLayout.swift",
            "lamplight": "Lamplight/LmpTableLayout.swift", "grandtour": "Tour/TourTableLayout.swift", "chomp": "Chomp/ChompTableLayout.swift",
-           "neon": "NeonLabyrinth/NlTableLayout.swift", "quest": "QuestFlipper/QfTableLayout.swift", "kaiju": "Kaiju/KaijuTableLayout.swift"}
+           "neon": "NeonLabyrinth/NlTableLayout.swift", "quest": "QuestFlipper/QfTableLayout.swift", "kaiju": "Kaiju/KaijuTableLayout.swift",
+           "kaijucut": "KaijuCut/KcTableLayout.swift",
+           "midnight": "Midnight/McTune.swift"}
 
 
 def slug_of(name):
@@ -51,10 +54,13 @@ def slug_of(name):
 class Walls:
     def __init__(self, data):
         self.table, self.layout = data["table"], data["layout"]
+        self.plunger = data.get("plunger")
+        self.radius = data.get("ball") or RADIUS
+        self.drains = [((a, b), (c, d)) for a, b, c, d in data.get("drains") or []]      # where a ball is lost; they close the outline
         self.chains = []                          # (points, closed) of every wall
         self.circles = []
         # A sling's kicking side isn't a wall, but it closes the sling: without it the inside looks like open table.
-        self.faces = [tuple(map(tuple, q)) for s in data["shapes"] if s["category"] == SLING
+        self.faces = [tuple(map(tuple, q)) for s in data["shapes"] if s["category"] == SLING_ON.get(data["table"], SLING)
                       for q in zip(s["points"], s["points"][1:]) if q[0] != q[1]]
         for s in data["shapes"]:
             if s["category"] != WALL:
@@ -91,27 +97,45 @@ class Walls:
     def _reach(self):
         ends = self.chains[self.outer][0]         # the outer wall starts at the drain: below it is out of play
         lo, hi = min(ends[0][1], ends[-1][1]), self.seg[:, 1::2].max()
+        if self.drains:
+            lo = min(y for line in self.drains for _, y in line)
         self.drain = lo
         x0, x1 = self.seg[:, 0::2].min(), self.seg[:, 0::2].max()
-        self.gx, self.gy = np.arange(x0 - 20, x1 + 20, GRID), np.arange(lo + 4, hi + 20, GRID)
+        self.gx, self.gy = np.arange(x0 - 20, x1 + 20, GRID), np.arange(lo - 20 if self.drains else lo + 4, hi + 20, GRID)
         X, Y = np.meshgrid(self.gx, self.gy, indexing="ij")
-        free = np.stack([self.clearance(X[i], Y[i]) for i in range(len(self.gx))]) >= RADIUS
-        for (ax, ay), (bx, by) in self.faces:
+        free = np.stack([self.clearance(X[i], Y[i]) for i in range(len(self.gx))]) >= self.radius
+        for (ax, ay), (bx, by) in self.faces + self.drains:
             t = np.clip(((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
-            free &= np.hypot(X - ax - t * (bx - ax), Y - ay - t * (by - ay)) >= RADIUS
+            free &= np.hypot(X - ax - t * (bx - ax), Y - ay - t * (by - ay)) >= self.radius
         ci, cj = int(np.abs(self.gx - (x0 + x1) / 2).argmin()), int(np.abs(self.gy - (lo + 0.42 * (hi - lo))).argmin())
         seed = min(((i, j) for i, j in zip(*np.nonzero(free))), key=lambda c: (c[0] - ci) ** 2 + (c[1] - cj) ** 2)
-        seen, todo = np.zeros_like(free), [seed]
-        seen[seed] = True
+        self.seen = seen = self._flood(free, [seed])
+        edge = seen[0].any() or seen[-1].any() or seen[:, -1].any()
+        self.open = bool(edge)                    # the flood got out: the outer wall has a gap wider than the ball
+
+        if self.drains:
+            # Its outline is made of several walls: outside is what can be reached from the grid's edges past thin walls.
+            thin = np.stack([self.clearance(X[i], Y[i]) for i in range(len(self.gx))]) >= GRID * 0.75
+            for (ax, ay), (bx, by) in self.drains:
+                t = np.clip(((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+                thin &= np.hypot(X - ax - t * (bx - ax), Y - ay - t * (by - ay)) >= GRID * 0.75
+            n, m = thin.shape
+            rim = [(i, j) for i in range(n) for j in (0, m - 1)] + [(i, j) for i in (0, n - 1) for j in range(m)]
+            self.outside = self._flood(thin, [c for c in rim if thin[c]])
+            self.open = bool((self.outside & seen).any())
+
+    @staticmethod
+    def _flood(free, todo):
+        seen = np.zeros_like(free)
+        for c in todo:
+            seen[c] = True
         while todo:
             i, j = todo.pop()
             for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
                 if 0 <= a < free.shape[0] and 0 <= b < free.shape[1] and free[a, b] and not seen[a, b]:
                     seen[a, b] = True
                     todo.append((a, b))
-        self.seen = seen
-        edge = seen[0].any() or seen[-1].any() or seen[:, -1].any()
-        self.open = bool(edge)                    # the flood got out: the outer wall has a gap wider than the ball
+        return seen
 
     def reachable(self, x, y):
         i, j = int(round((x - self.gx[0]) / GRID)), int(round((y - self.gy[0]) / GRID))
@@ -132,6 +156,12 @@ class Walls:
             return False
         if x < lo or x > hi or y > self.gy[-1]:
             return True
+        # Gone down a hole that isn't the main drain: lost, not off the table.
+        if any(min(a[0], b[0]) <= x <= max(a[0], b[0]) and 0 <= min(a[1], b[1]) - y < 120 for a, b in self.drains):
+            return False
+        if self.drains:
+            i, j = int(round((x - self.gx[0]) / GRID)), int(round((y - self.gy[0]) / GRID))
+            return 0 <= i < self.outside.shape[0] and 0 <= j < self.outside.shape[1] and bool(self.outside[i, j])
         # The outer wall ends at the top of the plunger lane's inner wall: closing it there would cut the lane off.
         p = self.chains[self.outer][0]
         ends = (p[0], p[-1])
@@ -212,9 +242,9 @@ def plan(walls, speeds, near, rng):
                     ux, uy = side * (nx * math.cos(a) - ny * math.sin(a)), side * (nx * math.sin(a) + ny * math.cos(a))
                     for v in speeds:
                         # Where in its step the ball meets the wall decides whether it goes through: a random part of one step more.
-                        back = (RADIUS + 4) / math.cos(a) + 8 + rng.random() * v * STEP
+                        back = (walls.radius + 4) / math.cos(a) + 8 + rng.random() * v * STEP
                         x, y = hx + ux * back, hy + uy * back
-                        if not walls.reachable(x, y) or walls.clearance(x, y) < RADIUS:
+                        if not walls.reachable(x, y) or walls.clearance(x, y) < walls.radius:
                             continue
                         if any(t < 0.97 for t, _ in walls.crossings((x, y), (hx, hy))):
                             continue
@@ -233,12 +263,14 @@ def read(walls, trials, shots, limit):
         for i, (p, q) in enumerate(zip(path, path[1:])):
             if not (p[2] and q[2]) or math.dist(p[:2], q[:2]) > 80:
                 continue
-            for _, body in walls.crossings(p, q):
+            for where, body in walls.crossings(p, q):
+                if where < 1e-6:                  # it starts on the line: the step before brought it there, and was looked at then
+                    continue
                 after = path[min(i + 4, len(path) - 1)]
                 at = [k for k, b in walls.crossings(p, after) if b == body]
                 if walls.chains[body][1]:         # a solid: through it, or left inside; not a corner clipped
                     inside = walls.inside(body, *after[:2])
-                    through = (inside and i + 4 < len(path)) or (len(at) >= 2 and (at[-1] - at[0]) * math.dist(p[:2], after[:2]) >= RADIUS)
+                    through = (inside and i + 4 < len(path)) or (len(at) >= 2 and (at[-1] - at[0]) * math.dist(p[:2], after[:2]) >= walls.radius)
                 else:
                     through = len(at) % 2 == 1
                 if through:
@@ -295,7 +327,7 @@ def svg(walls, groups, stuck, path):
 def report(walls, shots, trials, meta):
     leaks, stuck, outcomes = read(walls, trials, shots, meta["limit"])
     # A ball that rolled into the plunger lane waits there for the player: not stuck.
-    spot = lab_health.plunger_rest(walls.table)
+    spot = walls.plunger or lab_health.plunger_rest(walls.table)
     waiting = [i for i in stuck if spot and math.dist(i["at"], spot) < 25]
     stuck = [i for i in stuck if i not in waiting]
     groups, rests = spots(leaks), spots(stuck)

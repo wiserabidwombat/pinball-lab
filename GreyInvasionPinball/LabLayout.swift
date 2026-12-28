@@ -32,6 +32,11 @@ nonisolated struct LabLayout: Codable {
     private struct Walls: Codable {
         let table: String, layout: String
         let shapes: [Shape]
+        // 2026-12-28, for a table of another size: its area, its ball, and the lines a ball is lost across.
+        var world: [Double]? = nil
+        var ball: Double? = nil
+        var drains: [[Double]]? = nil
+        var plunger: [Double]? = nil
     }
 
     @MainActor static func saveWallsAndQuit(_ host: ShotLabHost, layout: LabLayout?) -> Never {
@@ -47,11 +52,31 @@ nonisolated struct LabLayout: Codable {
         let code = layout?.hash ?? "none"
         let url = URL(fileURLWithPath: home).appendingPathComponent("Documents/GreyInvasionPinball/ShotLab/walls-\(code).json")
         do {
-            try JSONEncoder().encode(Walls(table: host.shotLabTableName, layout: code, shapes: shapes)).write(to: url)
+            let w = host.shotLabWorld, drains = host.shotLabDrains.map { [$0.a.x, $0.a.y, $0.b.x, $0.b.y].map(Double.init) }
+            try JSONEncoder().encode(Walls(table: host.shotLabTableName, layout: code, shapes: shapes,
+                                           world: w == CGRect(x: 0, y: 0, width: 600, height: 1300) ? nil : [w.minX, w.minY, w.width, w.height].map(Double.init),
+                                           ball: (host.shotLabBallRadius ?? (host as? PlayLabHost)?.playLabBallRadius).map(Double.init), drains: drains.isEmpty ? nil : drains, plunger: host.shotLabPlungerRest.map { [Double($0.x), Double($0.y)] })).write(to: url)
             print("SHOT LAB: walls saved to \(url.path)")
         } catch { print("SHOT LAB: walls not saved: \(error)") }
         fflush(stdout)
         exit(0)
+    }
+
+    /// A what-if: takes out every wall and post that lies inside `area`. Returns how many.
+    @MainActor static func takeOut(_ area: CGRect, in scene: SKScene) -> Int {
+        var gone = 0
+        func visit(_ node: SKNode) {
+            if let body = node.physicsBody, !body.pinned, !body.isDynamic || body.mass == 0 {
+                let points = whole(body, on: node, in: scene).flatMap(\.points)
+                if !points.isEmpty, points.allSatisfy({ area.contains(CGPoint(x: $0[0], y: $0[1])) }) {
+                    node.physicsBody = nil
+                    gone += 1
+                }
+            }
+            node.children.forEach(visit)
+        }
+        visit(scene)
+        return gone
     }
 
     @MainActor private static func whole(_ body: SKPhysicsBody, on node: SKNode, in scene: SKScene) -> [Shape] {

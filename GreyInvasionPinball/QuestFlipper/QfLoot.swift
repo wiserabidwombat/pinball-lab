@@ -24,13 +24,13 @@ enum QfLoot {
     static func search(_ spot: QfSearchSpot, run: inout QfRunState) -> String {
         switch spot {
         case .log:
-            return Bool.random() ? heal(5, &run) : gold(10, &run)
+            return Bool.random(using: &labRandom) ? heal(5, &run) : gold(10, &run)
         case .graveyard:
-            return Bool.random() ? heal(10, &run) : gold(25, &run)
+            return Bool.random(using: &labRandom) ? heal(10, &run) : gold(25, &run)
         case .well:
             var gear = [barkShield, lanternBall, ironRing, mothCharm].filter { !run.loot.contains($0) }
             if run.lightBall { gear.removeAll { $0 == lanternBall } }
-            guard let pick = gear.randomElement() else { return gold(40, &run) }
+            guard let pick = gear.randomElement(using: &labRandom) else { return gold(40, &run) }
             run.loot.append(pick)
             switch pick {
             case barkShield: run.armour += 1

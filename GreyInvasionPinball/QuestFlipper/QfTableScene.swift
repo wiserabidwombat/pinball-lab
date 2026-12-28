@@ -642,7 +642,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             body.contactTestBitMask = 0
             node.physicsBody = body
             Self.hideShape(node)
-            let start = Int.random(in: 0..<8)
+            let start = Int.random(in: 0..<8, using: &labRandom)
             let frames = Array(Self.wispFrames[start...] + Self.wispFrames[..<start])
             let flame = addSprite("qf_wisp", to: node, height: 52)
             flame.texture = frames[0]
@@ -1120,7 +1120,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
         setWitchLook(hurt: false)
         witch.hp = mhp(QfMonsterHP.witch)                       // T9 M8: tougher on an elite visit
         witch.active = true
-        witch.lantern = Int.random(in: 0..<3)
+        witch.lantern = Int.random(in: 0..<3, using: &labRandom)
         witch.moveAt = gameTime + QfTableLayout.witchMoveEvery
         for lamp in lanternLamps { lamp.removeAllActions(); lamp.alpha = 1 }          // M3 v7: the lanterns grow up
         for ls in lanternStacks { ls.grow(to: 1, duration: 0.45) }
@@ -1204,7 +1204,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
 
     private func moveWitch(_ now: TimeInterval, quiet: Bool = false) {
         let others = [0, 1, 2].filter { $0 != witch.lantern }
-        witch.lantern = others.randomElement() ?? 0
+        witch.lantern = others.randomElement(using: &labRandom) ?? 0
         witch.moveAt = now + QfTableLayout.witchMoveEvery
         placeWitchMarker()
         if !quiet { showBanner("THE WITCH FLITS TO THE \(Self.lanternNames[witch.lantern])") }
@@ -3310,7 +3310,7 @@ extension QfTableScene {
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TRUNK −"),
             .shot("trunk"), .expect("TREANT FELLED"),
-            .wait(1.4), .assertFlag("exitLit", false), .assertScoreDelta(25_000),   // T9 M8 v3: the Witch holds the gate
+            .wait(1.4), .assertFlag("exitLit", false), .assertScoreExact(3 * 500 + 1_000 + 3 * 500 + 25_000),   // T9 M8 v3: the Witch holds the gate
             .expect("HIT HER TO OPEN THE GATE"), .shot("witchLit"), .expect("WITCH −"),
             .wait(1.4), .expect("THE FOREST GATE OPENS"), .assertFlag("exitLit", true)
         ]
@@ -3331,12 +3331,12 @@ extension QfTableScene {
         ]
         s["wisps"] = [
             .markScore, .wait(0.4), .shot("wisp0"), .expect("WISP · +"),
-            .assertScoreDelta(500)
+            .assertScoreExact(500)
         ]
         s["witchBanish"] = [
             .markScore, .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
             .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
-            .assertScoreDelta(150_000)
+            .assertScoreExact(150_000, besides: [1_000, 3_000])
         ]
         s["moons"] = [                                          // T9 M9 v1: three moon lanes = a full moon
             .wait(0.4), .shot("moonLane0"), .expect("MOON LANE · 1/3"), .shot("moonLane1"), .expect("MOON LANE · 2/3"),

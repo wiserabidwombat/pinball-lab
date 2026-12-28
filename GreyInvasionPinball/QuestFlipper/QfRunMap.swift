@@ -117,17 +117,17 @@ final class QfRunMap {
         t[start] = .camp
         // the forest in the top three rows; the Haunted Grove in rows 1–3, away from it; the other places in the middle
         // rows, spread out where there's room
-        let forest = Self.index(col: Int.random(in: 0..<Self.columns), row: Int.random(in: 0...2))
+        let forest = Self.index(col: Int.random(in: 0..<Self.columns, using: &labRandom), row: Int.random(in: 0...2, using: &labRandom))
         t[forest] = .forest
         if let g = (0..<count).filter({ (1...3).contains($0 / Self.columns) && t[$0] == .wilds
-                                        && Self.distance($0, forest) >= 3 }).randomElement() {
+                                        && Self.distance($0, forest) >= 3 }).randomElement(using: &labRandom) {
             t[g] = .grove
         }
         var placed: [Int] = []
         for kind in [QfTileKind.merchant, .rest, .shrine, .mystery] {
             let free = (0..<count).filter { let r = $0 / Self.columns; return r >= 2 && r <= 5 && t[$0] == .wilds }
             let apart = free.filter { i in placed.allSatisfy { Self.distance($0, i) >= 2 } }
-            guard let i = (apart.isEmpty ? free : apart).randomElement() else { continue }
+            guard let i = (apart.isEmpty ? free : apart).randomElement(using: &labRandom) else { continue }
             t[i] = kind
             placed.append(i)
         }
@@ -180,7 +180,7 @@ final class QfRunMap {
     /// T9 M8: the shrine's blessing, one of three at random.
     func pray() {
         guard here == .shrine, !hereUsed, !isOver else { return }
-        switch Int.random(in: 0..<3) {
+        switch Int.random(in: 0..<3, using: &labRandom) {
         case 0:
             run.maxHP += 5
             run.hp = min(run.maxHP, run.hp + 5)
@@ -206,10 +206,10 @@ final class QfRunMap {
         let hurt = { (n: Int) in self.run.hp = max(1, self.run.hp - n) }       // a mystery never ends the run
         switch position % QfMysteries.all.count {
         case 0:
-            if Double.random(in: 0..<1) < 0.6 { run.gold += 30; lastVisit = "Inside the stump: 30 gold." }
+            if Double.random(in: 0..<1, using: &labRandom) < 0.6 { run.gold += 30; lastVisit = "Inside the stump: 30 gold." }
             else { hurt(5); lastVisit = "Something in the stump bites: −5 HP." }
         case 1:
-            if Bool.random() { run.ballStrength += 0.15; lastVisit = "The mirror's strength is yours: the ball hits 15% harder." }
+            if Bool.random(using: &labRandom) { run.ballStrength += 0.15; lastVisit = "The mirror's strength is yours: the ball hits 15% harder." }
             else { hurt(8); lastVisit = "The glass cuts deep: −8 HP." }
         default:
             run.gold -= 15

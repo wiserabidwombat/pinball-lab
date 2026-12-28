@@ -33,7 +33,7 @@ enum QfPerks {
 
     /// Three different perks the run can still take.
     static func offer(for run: QfRunState) -> [String] {
-        Array(all.filter { $0.stacks || !run.loot.contains($0.name) }.shuffled().prefix(3)).map(\.id)
+        Array(all.filter { $0.stacks || !run.loot.contains($0.name) }.shuffled(using: &labRandom).prefix(3)).map(\.id)
     }
 
     static func apply(_ id: String, to run: inout QfRunState) {

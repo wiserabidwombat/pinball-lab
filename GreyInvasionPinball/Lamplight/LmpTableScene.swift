@@ -1091,7 +1091,7 @@ final class LmpTableScene: SKScene, RendererHostedScene {
 
     private func addBuildTag() {
         #if DEBUG
-        let label = SKLabelNode(text: "T5 M9 v45")
+        let label = SKLabelNode(text: "T5 M9 v46")
         label.fontName = "Menlo-Bold"
         label.fontSize = 12
         label.fontColor = SKColor(white: 1, alpha: 0.85)
@@ -2151,7 +2151,11 @@ final class LmpTableScene: SKScene, RendererHostedScene {
 
     private func startRide(_ ball: LmpBall, to end: CGPoint, seconds: TimeInterval, exit: CGVector) {
         ball.setUpper(true)
-        ball.ride = (from: ball.position, to: end, start: gameTime, duration: seconds, exit: exit)
+        var start = gameTime
+        #if DEBUG
+        if shotLab != nil { start = shotLabTime }  // T5 M9 v46: updateRides runs on the lab's clock there; the ball sat in the kettle
+        #endif
+        ball.ride = (from: ball.position, to: end, start: start, duration: seconds, exit: exit)
         ball.physicsBody?.affectedByGravity = false
         ball.physicsBody?.velocity = .zero
     }

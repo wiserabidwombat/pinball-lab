@@ -1208,7 +1208,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
                     let d = hypot(p.x - window.x, p.y - window.y) / rMax
                     on = abs((d - f * 3).truncatingRemainder(dividingBy: 1)) < 0.18
                 case 3:   // everything, flashing
-                    on = Int(f * 12) % 2 == 0
+                    on = Int(f * LessFlashing.blink(12, calm: 4)) % 2 == 0
                 default:  // twinkle
                     on = (f * 7 + seeds[i]).truncatingRemainder(dividingBy: 1) < 0.3
                 }
@@ -1274,7 +1274,8 @@ final class TourTableScene: SKScene, RendererHostedScene {
         flash.alpha = 0
         flash.zPosition = 60
         addChild(flash)
-        flash.run(.sequence([.fadeAlpha(to: 0.75, duration: 0.06), .fadeAlpha(to: 0.2, duration: 0.25),
+        flash.run(LessFlashing.on ? .sequence([.fadeAlpha(to: 0.15, duration: 0.6), .fadeOut(withDuration: 1.2), .removeFromParent()])
+                  : .sequence([.fadeAlpha(to: 0.75, duration: 0.06), .fadeAlpha(to: 0.2, duration: 0.25),
                              .fadeAlpha(to: 0.55, duration: 0.08), .fadeOut(withDuration: 1.2), .removeFromParent()]))
         cameraRig.shake(strength: 6, duration: 1.2)
         let gold = SKColor(red: 1.0, green: 0.8, blue: 0.3, alpha: 1)
@@ -1788,7 +1789,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             else if starLanes.indices.contains(skill) { starLanes[skill].lamp?.set(.blinkFast) }
         }
         if let due = lanesResetAt {
-            let blinkOn = Int((due - now) * 10) % 2 == 0
+            let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
             rollovers.forEach { $0.isLit = blinkOn }
             if now >= due {
                 lanesResetAt = nil
@@ -1796,7 +1797,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             }
         }
         if let due = starResetAt {
-            let blinkOn = Int((due - now) * 10) % 2 == 0
+            let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
             starLanes.forEach { $0.isLit = blinkOn }
             if now >= due {
                 starResetAt = nil
@@ -2108,7 +2109,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
         glow.run(.sequence([
             .customAction(withDuration: TimeInterval(life)) { node, t in
                 let rise = min(1, t / 0.15), fall = t > 1.6 ? max(0, (life - t) / (life - 1.6)) : 1
-                let flicker = 0.78 + 0.22 * sin(t * 53) * sin(t * 31 + 1)
+                let flicker = LessFlashing.on ? 0.78 : 0.78 + 0.22 * sin(t * 53) * sin(t * 31 + 1)
                 node.alpha = 0.9 * rise * fall * flicker
                 node.setScale(1 + 0.25 * t / life)
             },

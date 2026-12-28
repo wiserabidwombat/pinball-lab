@@ -275,6 +275,10 @@ final class TourPlanetWindow: SKNode {
             bolt.alpha = 0
             bolt.zPosition = 0.3
             fx.addChild(bolt)
+            if LessFlashing.on {
+                bolt.run(.sequence([.fadeAlpha(to: 0.25, duration: 0.4), .fadeOut(withDuration: 0.6), .removeFromParent()]))
+                continue
+            }
             bolt.run(.sequence([.wait(forDuration: 0.12 * Double(k)), .fadeAlpha(to: 1, duration: 0.03),
                                 .fadeAlpha(to: 0.2, duration: 0.06), .fadeAlpha(to: 0.9, duration: 0.03),
                                 .fadeOut(withDuration: 0.3), .removeFromParent()]))
@@ -434,7 +438,7 @@ final class TourPlanetWindow: SKNode {
         flash.alpha = 0
         flash.zPosition = 0.3
         fx.addChild(flash)
-        flash.run(.sequence([.fadeAlpha(to: 0.9, duration: 0.08), .fadeOut(withDuration: 0.6), .removeFromParent()]))
+        flash.run(.sequence([.fadeAlpha(to: LessFlashing.pick(0.9, 0.35), duration: LessFlashing.pick(0.08, 0.4)), .fadeOut(withDuration: 0.6), .removeFromParent()]))
         ring(SKColor(red: 1.0, green: 0.85, blue: 0.55, alpha: 1))
     }
 

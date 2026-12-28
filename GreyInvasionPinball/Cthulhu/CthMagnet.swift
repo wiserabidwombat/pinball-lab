@@ -67,7 +67,7 @@ final class CthMagnet: SKNode {
         case .holding:
             ring.alpha = 1
             glow.alpha = 0.28
-            glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.12, duration: 0.08), .fadeAlpha(to: 0.3, duration: 0.08)])))
+            glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.12, duration: LessFlashing.pick(0.08, 0.4)), .fadeAlpha(to: 0.3, duration: LessFlashing.pick(0.08, 0.4))])))
         }
     }
 }

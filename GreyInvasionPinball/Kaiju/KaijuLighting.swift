@@ -13,7 +13,7 @@ enum KaijuLighting {
 
     /// Dynamic normal-map flash colour at intensity `k` (0…1), capped below 0.50 so chrome never clips to flat white.
     static func flash(_ k: CGFloat, r: CGFloat = 0.45, g: CGFloat = 0.92, b: CGFloat = 1.0) -> SKColor {
-        let a = 0.48 * max(0, min(1, k))
+        let a = LessFlashing.pick(0.48, 0.16) * max(0, min(1, k))
         return SKColor(red: r * a, green: g * a, blue: b * a, alpha: 1)
     }
 
@@ -149,7 +149,7 @@ final class KaijuFlasherRig: SKNode {
                     self?.flash(chase[idx % chase.count], times: 1, gap: 0.20, peak: 0.48)
                     idx += 1
                 },
-                .wait(forDuration: interval),
+                .wait(forDuration: LessFlashing.pick(interval, 1.2)),
             ])), withKey: "lightshow")
         }
     }
@@ -192,6 +192,11 @@ final class KaijuFlasherRig: SKNode {
     func flash(_ name: String, times: Int = 1, gap: TimeInterval = 0.15, peak: CGFloat = 0.82) {
         guard let l = flashers[name] else { return }
         l.removeAllActions()
+        if LessFlashing.on {                          // one soft glow instead of the pops
+            l.isHidden = false
+            l.run(.sequence([.fadeAlpha(to: peak * 0.3, duration: 0.3), .fadeAlpha(to: 0, duration: 0.6), .run { l.isHidden = true }]))
+            return
+        }
         let pop = SKAction.sequence([
             .fadeAlpha(to: peak, duration: 0.03),
             .fadeAlpha(to: 0, duration: 0.13),
@@ -239,7 +244,7 @@ final class KaijuFlasherRig: SKNode {
         veil.removeAllActions()
         veil.isHidden = false
         veil.run(.sequence([
-            .fadeAlpha(to: depth, duration: 0.06),
+            .fadeAlpha(to: LessFlashing.pick(depth, depth * 0.6), duration: LessFlashing.pick(0.06, 0.5)),
             .wait(forDuration: duration),
             .fadeAlpha(to: 0, duration: 0.42),
             .run { [weak self] in self?.veil.isHidden = true },

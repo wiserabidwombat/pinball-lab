@@ -51,6 +51,11 @@ final class TourFlashers: SKNode {
     func flash(_ name: String, times: Int = 1, gap: TimeInterval = 0.16, peak: CGFloat = 0.85) {
         guard let l = lights[name] else { return }
         l.removeAllActions()
+        if LessFlashing.on {                          // one soft glow instead of the pops
+            l.isHidden = false
+            l.run(.sequence([.fadeAlpha(to: peak * 0.3, duration: 0.3), .fadeAlpha(to: 0, duration: 0.6), .run { l.isHidden = true }]))
+            return
+        }
         let pop = SKAction.sequence([.fadeAlpha(to: peak, duration: 0.03), .fadeAlpha(to: 0, duration: 0.14),
                                      .wait(forDuration: max(0, gap - 0.17))])
         l.isHidden = false
@@ -68,7 +73,7 @@ final class TourFlashers: SKNode {
     func giOut(for duration: TimeInterval, depth: CGFloat = 0.62) {
         veil.removeAllActions()
         veil.isHidden = false
-        veil.run(.sequence([.fadeAlpha(to: depth, duration: 0.06), .wait(forDuration: duration),
+        veil.run(.sequence([.fadeAlpha(to: LessFlashing.pick(depth, depth * 0.6), duration: LessFlashing.pick(0.06, 0.5)), .wait(forDuration: duration),
                             .fadeAlpha(to: 0, duration: 0.45), .run { [weak self] in self?.veil.isHidden = true }]))
     }
 

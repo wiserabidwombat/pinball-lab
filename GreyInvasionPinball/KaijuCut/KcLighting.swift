@@ -68,6 +68,7 @@ final class KcLightRig {
     }
 
     func flash(_ s: Source, strength: Float = 1) {
+        let strength = LessFlashing.pick(strength, strength * 0.3)
         lights[s.rawValue].level = max(lights[s.rawValue].level, min(1, strength))
     }
 

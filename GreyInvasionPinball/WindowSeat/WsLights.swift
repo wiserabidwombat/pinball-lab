@@ -23,7 +23,7 @@ final class WsLights {
 
     func say(_ a: String, _ b: String, _ s: Double) { said = (a, b); saidUntil = t + s }
     func hush() { saidUntil = -1 }
-    func flash(_ n: String, _ c: C) { kick[n, default: .zero] = simd_max(kick[n] ?? .zero, c) }
+    func flash(_ n: String, _ c: C) { let c = LessFlashing.on ? c * 0.25 : c; kick[n, default: .zero] = simd_max(kick[n] ?? .zero, c) }
     func flashAll(_ c: C) { for n in ["gi", "gi2", "desk"] { flash(n, c) } }
     func thunder() { bolt = 1; boltSeed += 1 }
     /// A window going dark: the bulb flickers first.
@@ -33,7 +33,7 @@ final class WsLights {
     /// Pictures: everything at its final brightness at once.
     func settle(_ s: Table) { for _ in 0..<90 { step(1.0 / 30, s) }; bolt = 0 }
 
-    private func blink(_ hz: Double, _ duty: Double = 0.5) -> Bool { (t * hz).truncatingRemainder(dividingBy: 1) < duty }
+    private func blink(_ hz: Double, _ duty: Double = 0.5) -> Bool { (t * (LessFlashing.on ? min(hz / 2, 2.5) : hz)).truncatingRemainder(dividingBy: 1) < duty }
     private func breathe(_ hz: Double, _ low: Float = 0.45) -> Float { low + (1 - low) * Float(0.5 + 0.5 * sin(t * hz * 2 * .pi)) }
 
     func step(_ dt: Double, _ s: Table) {
@@ -116,7 +116,7 @@ final class WsLights {
                 want["desk"]! *= 0.25; room = C(0.35, 0.45, 0.7)
                 if t > nextBolt { nextBolt = t + 1.6 + Double((boltSeed * 7919) % 37) / 8; thunder() }
             case .block:
-                let k = Int(t * 5)
+                let k = Int(t * LessFlashing.blink(5, calm: 1.2))
                 for n in ["gi", "gi2"] { want[n] = simd_mix(Self.warm * 1.5, Self.hue[(k + (n == "gi" ? 0 : 3)) % 6] * 1.8, C(repeating: 0.6)) }
                 want["fl"] = Self.red * (blink(3) ? 2 : 0.1); want["fr"] = C(0.1, 0.25, 1.0) * (blink(3) ? 0.1 : 2)
             }
@@ -130,7 +130,7 @@ final class WsLights {
         }
         for (n, v) in kick { let w = v * Float(exp(-dt / 0.13)); kick[n] = simd_reduce_max(w) < 0.02 ? nil : w }
         bolt = max(0, bolt - dt / 0.9)
-        let strike = bolt > 0 ? Float(pow(bolt, 1.5)) * (bolt > 0.86 || (bolt > 0.62 && bolt < 0.74) ? 1 : 0.35) : 0
+        let strike: Float = LessFlashing.on ? 0.15 * Float(sin(bolt * .pi)) : bolt > 0 ? Float(pow(bolt, 1.5)) * (bolt > 0.86 || (bolt > 0.62 && bolt < 0.74) ? 1 : 0.35) : 0
         var out = now
         for (n, v) in kick { out[n, default: .zero] += v }
         if strike > 0.01 { out["lt"] = C(0.75, 0.86, 1.15) * strike * 2.4 }

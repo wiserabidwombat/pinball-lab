@@ -76,7 +76,7 @@ final class OrbitCameraShake {
 
     /// `strength` is the largest offset in points (try 4 for small hits, 10 for big ones).
     func shake(strength: CGFloat, duration: TimeInterval = 0.3) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, !LessFlashing.on else { return }
         camera.removeAction(forKey: "shake")
         camera.position = home
         let steps = 8

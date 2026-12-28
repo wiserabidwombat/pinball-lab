@@ -870,7 +870,7 @@ final class QfTableScene: SKScene, RendererHostedScene {
             game.add(QfPoints.target * 5)
             showBanner("FULL MOON · +\(game.run.hp - before) HP · ×\(game.multiplier)")
             for lamp in moonLamps {
-                lamp.run(.sequence([.repeat(.sequence([.fadeAlpha(to: 1, duration: 0.08), .fadeAlpha(to: 0.3, duration: 0.08)]), count: 5)]))
+                lamp.run(.sequence([.repeat(.sequence([.fadeAlpha(to: 1, duration: LessFlashing.pick(0.08, 0.4)), .fadeAlpha(to: 0.3, duration: LessFlashing.pick(0.08, 0.4))]), count: LessFlashing.pick(5, 1))]))
             }
             run(.sequence([.wait(forDuration: 0.85), .run { [weak self] in self?.showMoons() }]))
             updateStatus()

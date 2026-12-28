@@ -875,7 +875,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
 
     /// M5 v3: the tourist lamps under each beach shot (lit = yellow blinking, saved = green, closed = red).
     private func updateTouristDots(_ now: TimeInterval) {
-        let slow = Int(now * 4) % 2 == 0, fast = Int(now * 10) % 2 == 0
+        let slow = Int(now * LessFlashing.blink(4)) % 2 == 0, fast = Int(now * LessFlashing.blink(10)) % 2 == 0
         for (shot, dots) in touristDots {
             if rescue.active {                                       // M5 v10: saved green, waiting yellow, eaten red
                 let s = rescue.saved[shot] ?? 0, w = rescue.waiting[shot] ?? 0
@@ -1515,7 +1515,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     static let shotLampGold = SKColor(red: 1.0, green: 0.84, blue: 0.30, alpha: 1)
 
     private func lampColor(_ lamp: ChompCameos.Lamp, _ now: TimeInterval) -> SKColor? {
-        let slow = Int(now * 4) % 2 == 0, fast = Int(now * 10) % 2 == 0
+        let slow = Int(now * LessFlashing.blink(4)) % 2 == 0, fast = Int(now * LessFlashing.blink(10)) % 2 == 0
         switch lamp {
         case .off: return nil
         case .white: return slow ? .white : Self.shotLampOff
@@ -1571,7 +1571,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         // M5 v4: the red arrows move (v6: the KMB clocks; v6b: the line waits while the ball sits on the plunger)
         if !balls.isEmpty, !exclusive, !isBallOnPlunger || kevin.multiballActive { applyKevin(kevin.tick(now: now)) }   // v13: + the wizard   // v10b / v11: paused in the taxi / search
-        let meltdownFlash = Int(now * 10) % 2 == 0
+        let meltdownFlash = Int(now * LessFlashing.blink(10)) % 2 == 0
         if cameos.jackpotUntil != nil, fin?.isUp == true { cameos.startJackpotWindow(now: now) }
         for (shot, node) in shotLamps {
             // M5 v4: Kevin Multiball's lamps first, then a cameo's, then the Stink Line / flamingo / KMB-lit lamps.
@@ -1583,14 +1583,14 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             }
             if celebration.active {                              // M5 v17: green jackpots, the boat gold for the super
                 switch celebration.lamp(shot) {
-                case .green: c = Int(now * 4) % 2 == 0 ? Self.celebrationGreen : .white
+                case .green: c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.celebrationGreen : .white
                 case .superJackpot: c = lampColor(.jackpot, now) ?? Self.shotLampOff
                 case .off: c = Self.shotLampOff
                 }
             }
             if hunts.multiballActive {                           // M6 v2: green awards, SHARK! gold at the boat, the final shot
                 switch hunts.lamp(shot) {
-                case .green: c = Int(now * 4) % 2 == 0 ? Self.celebrationGreen : .white
+                case .green: c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.celebrationGreen : .white
                 case .shark: c = lampColor(.jackpot, now) ?? Self.shotLampOff
                 case .final: c = lampColor(.final, now) ?? Self.shotLampOff
                 case .start: c = .white
@@ -1598,40 +1598,40 @@ final class ChompTableScene: SKScene, RendererHostedScene {
                 }
             } else if !exclusive, !anyMultiball, hunts.lamp(shot) == .start, cameos.lamp(shot) == .off,
                       kevin.lamp(shot) == .off {                // lit at the right ramp / the reel (v2b: single-ball only)
-                c = Int(now * 3) % 2 == 0 ? Self.celebrationGreen : Self.shotLampOff
+                c = Int(now * LessFlashing.blink(3)) % 2 == 0 ? Self.celebrationGreen : Self.shotLampOff
             }
             if !exclusive, shot == .harpoonGate, quick.lit, kevin.lamp(shot) == .off, cameos.lamp(shot) == .off {   // M6 v9
-                c = Int(now * 4) % 2 == 0 ? Self.shotLampGold : Self.shotLampOff
+                c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.shotLampGold : Self.shotLampOff
             }
             if fish.nightActive {                                // M6 v6: Night Search jackpots, the boat's super
                 switch fish.lamp(shot) {
-                case .night: c = Int(now * 4) % 2 == 0 ? Self.shotLampBlue : .white
+                case .night: c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.shotLampBlue : .white
                 case .nightSuper: c = lampColor(.jackpot, now) ?? Self.shotLampOff
                 default: c = Self.shotLampOff
                 }
             } else if fish.lamp(shot) == .cast {                 // Cast 'n' Catch count-ups
-                c = Int(now * 5) % 2 == 0 ? Self.shotLampGold : Self.shotLampBlue
+                c = Int(now * LessFlashing.blink(5)) % 2 == 0 ? Self.shotLampGold : Self.shotLampBlue
             }
             if !exclusive, !anyMultiball, shot == .rightRamp, shack.lit, cameos.lamp(shot) == .off, kevin.lamp(shot) == .off,
                hunts.lamp(shot) == .off {                                                           // M6 v12 (v12b)
-                c = Int(now * 3) % 2 == 0 ? Self.shotLampGold : .white
+                c = Int(now * LessFlashing.blink(3)) % 2 == 0 ? Self.shotLampGold : .white
             } else if !exclusive, !anyMultiball, shot == .rightRamp, game.beachJunkLit > 0, cameos.lamp(shot) == .off,
                kevin.lamp(shot) == .off, hunts.lamp(shot) == .off {                   // M6 v5: Beach Junk to collect
-                c = Int(now * 3) % 2 == 0 ? Self.shotLampFinal : Self.shotLampOff
+                c = Int(now * LessFlashing.blink(3)) % 2 == 0 ? Self.shotLampFinal : Self.shotLampOff
             }
             if !exclusive, biscuit.stick == shot, cameos.lamp(shot) == .off, kevin.lamp(shot) == .off {   // M6 v11 (v12b)
-                c = Int(now * 5) % 2 == 0 ? Self.shotLampFinal : .white
+                c = Int(now * LessFlashing.blink(5)) % 2 == 0 ? Self.shotLampFinal : .white
             }
             if festival.active {                                  // M6 v13: green → orange → red as a beach nears closing
                 switch festival.lamp(shot) {
                 case .safe: c = Self.celebrationGreen
-                case .warn: c = Int(now * 4) % 2 == 0 ? Self.shotLampFinal : .white
-                case .danger: c = Int(now * 10) % 2 == 0 ? Self.meltdownRed : .white
+                case .warn: c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.shotLampFinal : .white
+                case .danger: c = Int(now * LessFlashing.blink(10)) % 2 == 0 ? Self.meltdownRed : .white
                 case .superJackpot: c = lampColor(.jackpot, now) ?? Self.shotLampOff
                 case .off: c = Self.shotLampOff
                 }
             } else if shot == .centerRamp, festivalQualified, canStartWizard {   // lit to start
-                c = Int(now * 4) % 2 == 0 ? Self.celebrationGreen : .white
+                c = Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.celebrationGreen : .white
             }
             if wizard.active || (wizard.lit && canStartWizard && !festivalQualified) {   // M5 v13 (v14b: the festival goes first) (v13b: lit shows only when it can start)
                 if let w = lampColor(wizard.lamp(shot), now) { c = w } else if wizard.active { c = Self.shotLampOff }
@@ -1640,7 +1640,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             if victory.active, kevin.lamp(shot) == .off, cameos.lamp(shot) == .off, !modeLit, !fish.nightActive,
                let v = lampColor(victory.lamp(shot, now: now), now) { c = v }   // M5 v12 (v12b: lit-state test)
             if !exclusive, knots.nextTarget == shot.rawValue {                                   // M6 v1: the knot's next shot
-                c = Int(now * 6) % 2 == 0 ? Self.shotLampGold : .white
+                c = Int(now * LessFlashing.blink(6)) % 2 == 0 ? Self.shotLampGold : .white
             }
             if shot == beaches.meltdownShot { c = meltdownFlash ? Self.meltdownRed : .white }     // M5 v3
             if let show = lampShowColor(x: node.position.x, now: now) { c = show }              // M9 v2: jackpot show
@@ -1648,25 +1648,25 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         if now >= lampShowUntil, let b = shotLamps[.boat], b.fillColor != Self.shotLampOff { boatLampLitAt = now }   // M8 v1 (not the show)
         kevinToy?.set(up: now - boatLampLitAt < 0.8)
-        let flamingoGlow: SKColor? = kevin.stage == .finUp && !exclusive ? (Int(now * 4) % 2 == 0 ? Self.flamingoPink : .white) : nil
+        let flamingoGlow: SKColor? = kevin.stage == .finUp && !exclusive ? (Int(now * LessFlashing.blink(4)) % 2 == 0 ? Self.flamingoPink : .white) : nil
         let finSuper = kevin.lamp(.fin) == .jackpot ? kevinColor(.jackpot, now) : nil   // M5 v6: KMB 3's fin supers
         let taxiSuper = lampColor(rescue.lamp(.fin), now) ?? lampColor(search.lamp(.fin), now)   // M5 v10 / v11
         fin?.setGlow(lampColor(wizard.lamp(.fin), now) ?? taxiSuper ?? lampColor(cameos.lamp(.fin), now) ?? finSuper ?? flamingoGlow)
         if wizard.active {                                      // M5 v13: the Photo Op's lit tower target blinks
             for (i, t) in sharkTargets.enumerated() {
-                let c: SKColor = wizard.towerLit == i ? (Int(now * 6) % 2 == 0 ? .white : Self.bankLitColor)
+                let c: SKColor = wizard.towerLit == i ? (Int(now * LessFlashing.blink(6)) % 2 == 0 ? .white : Self.bankLitColor)
                     : (sharkDown[i] ? Self.bankDarkColor : Self.bankLitColor)
                 if t.fillColor != c { t.fillColor = c }
             }
         }
         updateTouristDots(now)
         if let inlane = rollovers.count > 2 ? rollovers[2] : nil, laneOffAt[ObjectIdentifier(inlane)] == nil {   // M6 v1b
-            let want = (knots.lit && !exclusive || smack.laneLit || smack.armed) && Int(now * 4) % 2 == 0   // v12b: + the smack
+            let want = (knots.lit && !exclusive || smack.laneLit || smack.armed) && Int(now * LessFlashing.blink(4)) % 2 == 0   // v12b: + the smack
             if want != knotInlaneBlink || (want && !inlane.isLit) { inlane.isLit = want; knotInlaneBlink = want }
         }
         if !wizard.active, frenzy.active || frenzyBlinking {                                      // M6 v7
             if frenzy.active {
-                let on = Int(now * 6) % 2 == 0
+                let on = Int(now * LessFlashing.blink(6)) % 2 == 0
                 for (i, t) in sharkTargets.enumerated() {
                     t.fillColor = frenzy.flashing.contains(i) ? (on ? .white : Self.bankLitColor) : (sharkDown[i] ? Self.bankDarkColor : Self.bankLitColor)
                 }
@@ -1678,7 +1678,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         if fish.armed || fishBlinking {                                                           // M6 v6
             if fish.armed, !skillShotLive {                                                       // v7b: not over the skill shot's flash
-                let on = Int(now * 6) % 2 == 0
+                let on = Int(now * LessFlashing.blink(6)) % 2 == 0
                 for t in bankTargets { t.fillColor = on ? .white : Self.bankLitColor }
                 fishBlinking = true
             } else {
@@ -1688,11 +1688,11 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         }
         if rollovers.count > 1, laneOffAt[ObjectIdentifier(rollovers[1])] == nil {               // M6 v10: the smack's lane
             let lane = rollovers[1]
-            let want = (smack.laneLit || smack.armed) && Int(now * 4) % 2 == 0
+            let want = (smack.laneLit || smack.armed) && Int(now * LessFlashing.blink(4)) % 2 == 0
             if want != smackInlaneBlink || (want && !lane.isLit) { lane.isLit = want; smackInlaneBlink = want }
         }
         if let lane = miniLane, laneOffAt[ObjectIdentifier(lane)] == nil {                        // M6 v3
-            let want = hunts.laneAdvanceLeft > 0 && !exclusive && Int(now * 4) % 2 == 0
+            let want = hunts.laneAdvanceLeft > 0 && !exclusive && Int(now * LessFlashing.blink(4)) % 2 == 0
             if want != advanceLaneBlink || (want && !lane.isLit) { lane.isLit = want; advanceLaneBlink = want }
         }
         if flipLockUntil > 0, now >= flipLockUntil { endFlipLock() }        // M5 v5
@@ -1737,7 +1737,7 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     static let flamingoPink = SKColor(red: 1.0, green: 0.45, blue: 0.75, alpha: 1)
 
     private func kevinColor(_ lamp: ChompKevin.Lamp, _ now: TimeInterval) -> SKColor? {
-        let slow = Int(now * 4) % 2 == 0, fast = Int(now * 10) % 2 == 0
+        let slow = Int(now * LessFlashing.blink(4)) % 2 == 0, fast = Int(now * LessFlashing.blink(10)) % 2 == 0
         switch lamp {
         case .off: return nil
         case .red: return slow ? Self.kevinRed : Self.shotLampOff
@@ -2450,8 +2450,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
     private func updateKickback() {
         let armed = gameTime <= innerTubeArmedUntil
         let qualifying = !kickbackLit && gameTime - buoyLastHit <= ChompTableLayout.buoyDoubleHitWindow
-        kickbackLamp?.fillColor = !kickbackLit ? (qualifying && Int(gameTime * 4) % 2 == 0 ? Self.lampOnColor : Self.lampOffColor)
-            : armed ? (Int(gameTime * 16) % 2 == 0 ? .white : Self.lampOnColor) : Self.lampOnColor
+        kickbackLamp?.fillColor = !kickbackLit ? (qualifying && Int(gameTime * LessFlashing.blink(4)) % 2 == 0 ? Self.lampOnColor : Self.lampOffColor)
+            : armed ? (Int(gameTime * LessFlashing.blink(16)) % 2 == 0 ? .white : Self.lampOnColor) : Self.lampOnColor
         guard kickbackLit, armed, !nudge.tilted else { return }
         let lowest = innerTubeSaves == 0 ? 0 : ChompTableLayout.kickbackTriggerY - ChompTableLayout.innerTubeLateDepth
         for ball in balls {
@@ -2615,8 +2615,8 @@ final class ChompTableScene: SKScene, RendererHostedScene {
         skillTarget = lit.randomElement()
         if let i = skillTarget, i < bankTargets.count {
             let t = bankTargets[i]
-            t.run(.repeatForever(.sequence([.run { t.fillColor = .white }, .wait(forDuration: 0.15),
-                                            .run { t.fillColor = Self.bankLitColor }, .wait(forDuration: 0.15)])),
+            t.run(.repeatForever(.sequence([.run { t.fillColor = .white }, .wait(forDuration: LessFlashing.pick(0.15, 0.4)),
+                                            .run { t.fillColor = Self.bankLitColor }, .wait(forDuration: LessFlashing.pick(0.15, 0.4))])),
                   withKey: "skillFlash")
         }
         game.status = "SKILL SHOT: BUMPER · MINI LANE · FLASHING TARGET"
@@ -2870,9 +2870,9 @@ final class ChompTableScene: SKScene, RendererHostedScene {
             let edge = abs(Double(x) - 300) / 300          // 1 at the sides, 0 in the middle
             return band(t * 2.5 + edge) < 0.5 ? Self.celebrationGreen : .white
         case .multiball:                                  // every arrow together: white, sunshine, coral
-            switch Int(t * 10) % 3 { case 0: return .white; case 1: return Self.shotLampGold; default: return Self.meltdownRed }
+            switch Int(t * LessFlashing.blink(10, calm: 2)) % 3 { case 0: return .white; case 1: return Self.shotLampGold; default: return Self.meltdownRed }
         case .wizard:                                     // the strobe, then the sweep both ways
-            if t < 1.2 { return Int(t * 12) % 2 == 0 ? .white : Self.flamingoPink }
+            if t < 1.2 { return Int(t * LessFlashing.blink(12, calm: 3)) % 2 == 0 ? .white : Self.flamingoPink }
             return band(t * 3.0 + abs(Double(x) - 300) / 300) < 0.5 ? Self.shotLampGold : Self.flamingoPink
         }
     }

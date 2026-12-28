@@ -101,6 +101,7 @@ final class KcFlashers {
 
     /// Fire a flasher: it lights at once and fades.
     func flash(_ f: Flasher, color: SKColor, strength: CGFloat = 1) {
+        let strength = LessFlashing.pick(strength, strength * 0.45)
         let d = domes[f.rawValue]
         if d.level < 0.2 || strength >= d.level { tint(d, color) }
         d.level = max(d.level, min(1, strength))

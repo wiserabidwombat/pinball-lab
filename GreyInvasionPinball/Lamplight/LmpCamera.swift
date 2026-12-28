@@ -20,7 +20,7 @@ final class LmpCameraRig {
 
     /// `strength` is the largest offset in SCREEN points. Skipped with Reduce Motion.
     func shake(strength: CGFloat, duration: TimeInterval = 0.3) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, !LessFlashing.on else { return }
         let current = shakeDuration > 0 ? shakeStrength * CGFloat(shakeLeft / shakeDuration) : 0
         guard strength >= current else { return }
         shakeStrength = strength

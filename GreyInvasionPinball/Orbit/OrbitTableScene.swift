@@ -745,7 +745,7 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
     private func updateLanes(_ now: TimeInterval) {
         guard let due = lanesResetAt else { return }
         // Blink while complete, then clear.
-        let blinkOn = Int((due - now) * 10) % 2 == 0
+        let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
         rollovers.forEach { $0.isLit = blinkOn }
         if now >= due {
             lanesResetAt = nil

@@ -61,6 +61,11 @@ final class GameSettings {
         didSet { UserDefaults.standard.set(artDimming.rawValue, forKey: ArtDimming.key) }
     }
 
+    /// Softer flashes, slower blinking lamps and no camera shake on every table (2026-12-27).
+    var lessFlashing: Bool {
+        didSet { UserDefaults.standard.set(lessFlashing, forKey: LessFlashing.key); LessFlashing.on = lessFlashing }
+    }
+
     init() {
         let d = UserDefaults.standard
         cameraMode = CameraMode(rawValue: d.string(forKey: cameraModeKey) ?? "") ?? .flying
@@ -72,6 +77,7 @@ final class GameSettings {
         improveOn = d.object(forKey: improveOnKey) as? Bool ?? false
         ballHighlight = .current
         artDimming = .current
+        lessFlashing = LessFlashing.on
         Haptic.enabled = hapticsOn
     }
 }

@@ -80,7 +80,7 @@ final class NtaGymRoom: NlRoom {
         let open = !beltRunning
         if open != stairs.isOpen { stairs.setOpen(open) }
         for (i, c) in chevrons.enumerated() {      // chasing chevrons while it runs
-            c.alpha = beltRunning ? (Int(beltClock * 10) % 3 == i % 3 ? 1 : 0.25) : 0.12
+            c.alpha = beltRunning ? (Int(beltClock * LessFlashing.blink(10)) % 3 == i % 3 ? 1 : 0.25) : 0.12
         }
         coolLabel?.isHidden = coolLeft == 0
         coolLabel?.text = "COOL DOWN \(Int(coolLeft.rounded(.up)))"

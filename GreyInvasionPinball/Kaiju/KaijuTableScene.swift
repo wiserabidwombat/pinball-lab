@@ -1751,7 +1751,7 @@ final class KaijuTableScene: SKScene, RendererHostedScene {
             game.hexShieldUp = false
         }
         if let due = defResetAt {
-            let blinkOn = Int((due - now) * 10) % 2 == 0
+            let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
             defLanes.forEach { $0.isLit = blinkOn }
             if now >= due {
                 defResetAt = nil

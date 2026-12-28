@@ -76,7 +76,7 @@ final class TourLamp: SKNode {
         case .off: lit.alpha = 0
         case .on: lit.alpha = 1
         case .blink, .blinkFast:
-            let half: TimeInterval = m == .blink ? 0.38 : 0.12
+            let half: TimeInterval = m == .blink ? LessFlashing.pick(0.38, 0.6) : LessFlashing.pick(0.12, 0.22)
             lit.alpha = 1
             lit.run(.repeatForever(.sequence([.wait(forDuration: half), .fadeAlpha(to: 0, duration: 0.04),
                                               .wait(forDuration: half), .fadeAlpha(to: 1, duration: 0.04)])),

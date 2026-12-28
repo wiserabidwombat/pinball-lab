@@ -190,8 +190,8 @@ nonisolated enum PlayLabWindows {
             "feeds": ("1d28bbd7e5", "14ce190+", "2026-12-24"),
         ],
         "Quest & Flipper": [
-            "cradle": ("71a1338cc8", "419168b+", "2026-12-27"),
-            "inlane": ("71a1338cc8", "419168b+", "2026-12-27"),
+            "cradle": ("2d1962c2b9", "02d96f4", "2026-12-27"),
+            "inlane": ("2d1962c2b9", "02d96f4", "2026-12-27"),
         ],
         "The Lamplight": [
             "cradle": ("d5fd22606a", "bb2dfc9", "2026-12-07"),

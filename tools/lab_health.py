@@ -18,10 +18,14 @@ Environment: FAST (default 8), DROPS (80), GAMES (2 per skill), DEVICE, DERIVED,
 Every run's summary is kept in ShotLab/health-<table>-<stamp>.json; the accepted one lives in tools/lab_accepted/
 (in git, so it moves with the project). Exit code 1 if anything failed.
 """
-import argparse, collections, concurrent.futures, glob, json, math, os, queue, statistics, subprocess, sys, threading, time
+import argparse, collections, concurrent.futures, glob, json, math, os, queue, re, statistics, subprocess, sys, threading, time
 import lab_reports
 
 PRINT_LOCK = threading.Lock()
+
+# Neon's maze starts in one room (NL_ROOM, the Vault by default); these scripts play another one: script → room.
+RULES_ROOMS = {"neon": {"bumper": "Bumper", "lock": "Lock", "stream": "Stream", "toll": "Toll", "word": "Word"}}
+
 
 def log(msg):
     with PRINT_LOCK:
@@ -39,10 +43,25 @@ SKILLS = ["beginner", "intermediate", "advanced", "expert"]
 # The file-name slug of each runner name (others are their own slug): only this table's results are read, since other
 # sessions may be running other tables' labs at the same time.
 SLUGS = {"greyinvasion": "grey-invasion", "cthulhu": "cthulhu-rising", "lamplight": "the-lamplight",
-         "grandtour": "grand-tour", "quest": "quest---flipper"}
-ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest", "kaiju", "alive")
+         "grandtour": "grand-tour", "quest": "quest---flipper", "midnight": "midnight-coaster"}
+ALL_TABLES = ("greyinvasion", "lamplight", "cthulhu", "monsoon", "grandtour", "chomp", "neon", "quest", "kaiju", "alive", "kaijucut")
 RULES_TABLES = {"chomp", "quest", "monsoon", "lamplight", "cthulhu", "greyinvasion", "grandtour", "neon", "kaiju", "alive", "kaijucut"}
-RULES_ONLY = {"kaijucut"}      # tables with a Rules Lab and no Shot Lab or robots yet: the other steps are left out
+# Where a table holds a ball in play on purpose, longer than the robots' watch allows a ball to lie still: table → (file, the name of
+# the spot in it). Chomp's flip-lock keeps one on the raised pier flipper for 20 s.
+HOLDS = {"Chomp": ("Chomp/ChompTableScene.swift", "flipLockSpot")}
+
+
+def held_on_purpose(table, incident):
+    if incident["kind"] != "atRest" or table not in HOLDS:
+        return False
+    f, name = HOLDS[table]
+    with open(os.path.join(ROOT, "GreyInvasionPinball", f)) as src:
+        m = re.search(rf"static let {name} = CGPoint\(x: ([\d.]+), y: ([\d.]+)\)", src.read())
+    return bool(m) and math.hypot(incident["x"] - float(m[1]), incident["y"] - float(m[2])) < 24
+
+
+MAC_TABLES = {"midnight"}      # run on the Mac without a simulator (tools/lab_mac): no rules or robot games yet
+RULES_ONLY = set()             # tables with a Rules Lab and no Shot Lab or robots yet: the other steps are left out
 
 
 # ---------------------------------------------------------------- running the labs
@@ -113,7 +132,7 @@ def stuck_summary(d):
     spots = []
     # 2026-12-08: a ball that rolls back into the shooter lane and sits on the plunger is waiting to be plunged, not
     # stuck (it was 8–9 of 80 drops on five tables, accepted as "stuck" at the same spot on each). Counted apart.
-    plunger = plunger_rest(d.get("table"))
+    plunger = d.get("plunger") or plunger_rest(d.get("table"))
     shooter = 0
     for t in trials:
         if t.get("outcome") == "stuck" and t.get("rest"):
@@ -145,7 +164,10 @@ def windows_summary(d):
     for (fl, shot), ds in by.items():
         res[fl][shot] = dict(trials=len(ds), mid=round(statistics.median(ds), 3), lo=round(min(ds), 3), hi=round(max(ds), 3))
     drains = collections.Counter(t.get("flipper", "?") for t in d.get("trials", []) if t.get("outcome") == "drain")
-    return dict(trials=len(d.get("trials", [])), shots=res, drains=dict(drains))
+    out = dict(trials=len(d.get("trials", [])), shots=res, drains=dict(drains))
+    if d.get("cradles"):
+        out["cradles"] = d["cradles"]
+    return out
 
 
 def play_summary(d):
@@ -176,7 +198,7 @@ def play_summary(d):
             intent[k] += v
     unreached = [o for o in objectives if o not in reached] if len(aim_games) >= 2 else []
     return dict(games=len(games), drains_per_min=round(rate, 2), lo=round(lo, 2), hi=round(hi, 2), skills=skills,
-                incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s) for _, s, i in a["incidents"]],
+                incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s) for _, s, i in a["incidents"] if not held_on_purpose(d["table"], i)],
                 objectives=objectives, reached=reached, unreached=unreached, aims=aims, intent=dict(intent), flags=a["flags"])
 
 
@@ -392,6 +414,8 @@ def run_table(table, steps, args, env, games, prefix=""):
     summary = dict(table=table, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), fast=env["FAST"], seed=env["SEED"])
     name = None
     slug = SLUGS.get(table, table)
+    if table in MAC_TABLES:
+        steps = set(steps) - {"play", "rules", "layout"}
     if table in RULES_ONLY:
         steps = steps & {"rules"}
         if not steps:
@@ -488,6 +512,11 @@ def run_table(table, steps, args, env, games, prefix=""):
         out = run(["tools/shotlab_run.sh", table, "ruleslab"], rules_env, prefix=prefix)
         env["SKIP_BUILD"] = "1"
         out = out.rsplit("▶ Retrying launch", 1)[-1]        # a first try that broke off printed its lines too
+        if rules_env["RULES_SCRIPT"] == "all":
+            for script, room in RULES_ROOMS.get(table, {}).items():     # these again, in the room they are about
+                more = run(["tools/shotlab_run.sh", table, "ruleslab"], dict(rules_env, RULES_SCRIPT=script, SKIP_BUILD="1", NL_ROOM=room, SIMCTL_CHILD_NL_ROOM=room), prefix=prefix)
+                keep = [l for l in out.splitlines() if f"[{script}]" not in l and not l.startswith(f"RULES SCRIPT {script}:")]
+                out = "\n".join(keep + more.rsplit("▶ Retrying launch", 1)[-1].splitlines())
         passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
         fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
         scripts = {}
@@ -636,7 +665,7 @@ def main():
     if "HEADLESS" not in env:
         env["HEADLESS"] = "0" if args.gui else "1"
     problem = lab_device.find(env.get("DEVICE", "iPhone 18 Pro Max"))[1]
-    if problem:
+    if problem and not set(tables) <= MAC_TABLES:
         sys.exit(problem)
     drops, games = env.get("DROPS", "80"), env.get("GAMES", "2")
     env["DROPS"] = drops

@@ -1,0 +1,538 @@
+diff -ru wt/GreyInvasionPinball/QuestFlipper/QfLoot.swift wt2/GreyInvasionPinball/QuestFlipper/QfLoot.swift
+--- a/GreyInvasionPinball/QuestFlipper/QfLoot.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/QuestFlipper/QfLoot.swift	2026-12-28 09:41:21
+@@ -24,13 +24,13 @@
+     static func search(_ spot: QfSearchSpot, run: inout QfRunState) -> String {
+         switch spot {
+         case .log:
+-            return Bool.random() ? heal(5, &run) : gold(10, &run)
++            return Bool.random(using: &labRandom) ? heal(5, &run) : gold(10, &run)
+         case .graveyard:
+-            return Bool.random() ? heal(10, &run) : gold(25, &run)
++            return Bool.random(using: &labRandom) ? heal(10, &run) : gold(25, &run)
+         case .well:
+             var gear = [barkShield, lanternBall, ironRing, mothCharm].filter { !run.loot.contains($0) }
+             if run.lightBall { gear.removeAll { $0 == lanternBall } }
+-            guard let pick = gear.randomElement() else { return gold(40, &run) }
++            guard let pick = gear.randomElement(using: &labRandom) else { return gold(40, &run) }
+             run.loot.append(pick)
+             switch pick {
+             case barkShield: run.armour += 1
+diff -ru wt/GreyInvasionPinball/QuestFlipper/QfPerks.swift wt2/GreyInvasionPinball/QuestFlipper/QfPerks.swift
+--- a/GreyInvasionPinball/QuestFlipper/QfPerks.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/QuestFlipper/QfPerks.swift	2026-12-28 09:41:21
+@@ -33,7 +33,7 @@
+ 
+     /// Three different perks the run can still take.
+     static func offer(for run: QfRunState) -> [String] {
+-        Array(all.filter { $0.stacks || !run.loot.contains($0.name) }.shuffled().prefix(3)).map(\.id)
++        Array(all.filter { $0.stacks || !run.loot.contains($0.name) }.shuffled(using: &labRandom).prefix(3)).map(\.id)
+     }
+ 
+     static func apply(_ id: String, to run: inout QfRunState) {
+diff -ru wt/GreyInvasionPinball/QuestFlipper/QfRunMap.swift wt2/GreyInvasionPinball/QuestFlipper/QfRunMap.swift
+--- a/GreyInvasionPinball/QuestFlipper/QfRunMap.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/QuestFlipper/QfRunMap.swift	2026-12-28 09:41:21
+@@ -117,17 +117,17 @@
+         t[start] = .camp
+         // the forest in the top three rows; the Haunted Grove in rows 1–3, away from it; the other places in the middle
+         // rows, spread out where there's room
+-        let forest = Self.index(col: Int.random(in: 0..<Self.columns), row: Int.random(in: 0...2))
++        let forest = Self.index(col: Int.random(in: 0..<Self.columns, using: &labRandom), row: Int.random(in: 0...2, using: &labRandom))
+         t[forest] = .forest
+         if let g = (0..<count).filter({ (1...3).contains($0 / Self.columns) && t[$0] == .wilds
+-                                        && Self.distance($0, forest) >= 3 }).randomElement() {
++                                        && Self.distance($0, forest) >= 3 }).randomElement(using: &labRandom) {
+             t[g] = .grove
+         }
+         var placed: [Int] = []
+         for kind in [QfTileKind.merchant, .rest, .shrine, .mystery] {
+             let free = (0..<count).filter { let r = $0 / Self.columns; return r >= 2 && r <= 5 && t[$0] == .wilds }
+             let apart = free.filter { i in placed.allSatisfy { Self.distance($0, i) >= 2 } }
+-            guard let i = (apart.isEmpty ? free : apart).randomElement() else { continue }
++            guard let i = (apart.isEmpty ? free : apart).randomElement(using: &labRandom) else { continue }
+             t[i] = kind
+             placed.append(i)
+         }
+@@ -180,7 +180,7 @@
+     /// T9 M8: the shrine's blessing, one of three at random.
+     func pray() {
+         guard here == .shrine, !hereUsed, !isOver else { return }
+-        switch Int.random(in: 0..<3) {
++        switch Int.random(in: 0..<3, using: &labRandom) {
+         case 0:
+             run.maxHP += 5
+             run.hp = min(run.maxHP, run.hp + 5)
+@@ -206,10 +206,10 @@
+         let hurt = { (n: Int) in self.run.hp = max(1, self.run.hp - n) }       // a mystery never ends the run
+         switch position % QfMysteries.all.count {
+         case 0:
+-            if Double.random(in: 0..<1) < 0.6 { run.gold += 30; lastVisit = "Inside the stump: 30 gold." }
++            if Double.random(in: 0..<1, using: &labRandom) < 0.6 { run.gold += 30; lastVisit = "Inside the stump: 30 gold." }
+             else { hurt(5); lastVisit = "Something in the stump bites: −5 HP." }
+         case 1:
+-            if Bool.random() { run.ballStrength += 0.15; lastVisit = "The mirror's strength is yours: the ball hits 15% harder." }
++            if Bool.random(using: &labRandom) { run.ballStrength += 0.15; lastVisit = "The mirror's strength is yours: the ball hits 15% harder." }
+             else { hurt(8); lastVisit = "The glass cuts deep: −8 HP." }
+         default:
+             run.gold -= 15
+diff -ru wt/GreyInvasionPinball/QuestFlipper/QfTableScene.swift wt2/GreyInvasionPinball/QuestFlipper/QfTableScene.swift
+--- a/GreyInvasionPinball/QuestFlipper/QfTableScene.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/QuestFlipper/QfTableScene.swift	2026-12-28 10:06:48
+@@ -642,7 +642,7 @@
+             body.contactTestBitMask = 0
+             node.physicsBody = body
+             Self.hideShape(node)
+-            let start = Int.random(in: 0..<8)
++            let start = Int.random(in: 0..<8, using: &labRandom)
+             let frames = Array(Self.wispFrames[start...] + Self.wispFrames[..<start])
+             let flame = addSprite("qf_wisp", to: node, height: 52)
+             flame.texture = frames[0]
+@@ -1120,7 +1120,7 @@
+         setWitchLook(hurt: false)
+         witch.hp = mhp(QfMonsterHP.witch)                       // T9 M8: tougher on an elite visit
+         witch.active = true
+-        witch.lantern = Int.random(in: 0..<3)
++        witch.lantern = Int.random(in: 0..<3, using: &labRandom)
+         witch.moveAt = gameTime + QfTableLayout.witchMoveEvery
+         for lamp in lanternLamps { lamp.removeAllActions(); lamp.alpha = 1 }          // M3 v7: the lanterns grow up
+         for ls in lanternStacks { ls.grow(to: 1, duration: 0.45) }
+@@ -1204,7 +1204,7 @@
+ 
+     private func moveWitch(_ now: TimeInterval, quiet: Bool = false) {
+         let others = [0, 1, 2].filter { $0 != witch.lantern }
+-        witch.lantern = others.randomElement() ?? 0
++        witch.lantern = others.randomElement(using: &labRandom) ?? 0
+         witch.moveAt = now + QfTableLayout.witchMoveEvery
+         placeWitchMarker()
+         if !quiet { showBanner("THE WITCH FLITS TO THE \(Self.lanternNames[witch.lantern])") }
+@@ -3310,7 +3310,7 @@
+             .shot("trunk"), .expect("TRUNK −"),
+             .shot("trunk"), .expect("TRUNK −"),
+             .shot("trunk"), .expect("TREANT FELLED"),
+-            .wait(1.4), .assertFlag("exitLit", false), .assertScoreDelta(25_000),   // T9 M8 v3: the Witch holds the gate
++            .wait(1.4), .assertFlag("exitLit", false), .assertScoreExact(3 * 500 + 1_000 + 3 * 500 + 25_000),   // T9 M8 v3: the Witch holds the gate
+             .expect("HIT HER TO OPEN THE GATE"), .shot("witchLit"), .expect("WITCH −"),
+             .wait(1.4), .expect("THE FOREST GATE OPENS"), .assertFlag("exitLit", true)
+         ]
+@@ -3331,12 +3331,12 @@
+         ]
+         s["wisps"] = [
+             .markScore, .wait(0.4), .shot("wisp0"), .expect("WISP · +"),
+-            .assertScoreDelta(500)
++            .assertScoreExact(500)
+         ]
+         s["witchBanish"] = [
+             .markScore, .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"),
+             .act("weakWitch"), .shot("witchLit"), .expect("LANTERN WITCH BANISHED"),
+-            .assertScoreDelta(150_000)
++            .assertScoreExact(150_000, besides: [1_000, 3_000])
+         ]
+         s["moons"] = [                                          // T9 M9 v1: three moon lanes = a full moon
+             .wait(0.4), .shot("moonLane0"), .expect("MOON LANE · 1/3"), .shot("moonLane1"), .expect("MOON LANE · 2/3"),
+diff -ru wt/GreyInvasionPinball/NineToAlive/NtaColumn.swift wt2/GreyInvasionPinball/NineToAlive/NtaColumn.swift
+--- a/GreyInvasionPinball/NineToAlive/NtaColumn.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NineToAlive/NtaColumn.swift	2026-12-28 09:41:21
+@@ -86,7 +86,7 @@
+ 
+     /// A run's column: the Lobby, six shuffled middle floors, the Roof. A new shuffle every game.
+     static func test(horde: NtaHorde) -> NlColumn {
+-        let seed = UInt64.random(in: 1...999_999)
++        let seed = UInt64.random(in: 1...999_999, using: &labRandom)
+         #if DEBUG
+         // T10 B1: a Rules Lab launch plays one tall column with every floor in a fixed order (NtaRules).
+         let rules: NtaRulesBox? = NtaRules.usesTallColumn ? NtaRulesBox(horde: horde) : nil   // T10 H1: How to Play too
+diff -ru wt/GreyInvasionPinball/NineToAlive/NtaExecRoom.swift wt2/GreyInvasionPinball/NineToAlive/NtaExecRoom.swift
+--- a/GreyInvasionPinball/NineToAlive/NtaExecRoom.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NineToAlive/NtaExecRoom.swift	2026-12-28 09:41:21
+@@ -49,7 +49,7 @@
+ 
+     func newGame() {
+         horde?.reset()
+-        combo = Array([1, 2, 3, 4].shuffled().prefix(Self.comboLength))
++        combo = Array([1, 2, 3, 4].shuffled(using: &labRandom).prefix(Self.comboLength))
+         progress = 0
+         wrongs = 0
+         stairs.setOpen(false)
+diff -ru wt/GreyInvasionPinball/NineToAlive/NtaHrRoom.swift wt2/GreyInvasionPinball/NineToAlive/NtaHrRoom.swift
+--- a/GreyInvasionPinball/NineToAlive/NtaHrRoom.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NineToAlive/NtaHrRoom.swift	2026-12-28 09:41:21
+@@ -62,8 +62,8 @@
+ 
+     func newGame() {
+         horde?.reset()
+-        word = Self.words.randomElement() ?? "FAX"
+-        let shuffled = Array(word).shuffled()
++        word = Self.words.randomElement(using: &labRandom) ?? "FAX"
++        let shuffled = Array(word).shuffled(using: &labRandom)
+         letters = [:]
+         for (w, l) in zip(CUB.walls, shuffled) { letters[w.name] = l }
+         dropped = []
+diff -ru wt/GreyInvasionPinball/NineToAlive/NtaMailroomRoom.swift wt2/GreyInvasionPinball/NineToAlive/NtaMailroomRoom.swift
+--- a/GreyInvasionPinball/NineToAlive/NtaMailroomRoom.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NineToAlive/NtaMailroomRoom.swift	2026-12-28 09:41:21
+@@ -67,7 +67,7 @@
+         sorted = 0
+         wrongs = 0
+         busy = []
+-        packageLeft = Bool.random()
++        packageLeft = Bool.random(using: &labRandom)
+         stairs.setOpen(false)
+         refreshLook()
+     }
+@@ -117,7 +117,7 @@
+                 cell.labEvent("stairsOpen")
+                 cell.showBanner("ALL SORTED! FREIGHT LIFT OPEN")
+             } else {
+-                packageLeft = Bool.random()
++                packageLeft = Bool.random(using: &labRandom)
+                 cell.showBanner("SORTED! \(sorted) OF \(Self.packagesNeeded) · NEXT: \(packageLeft ? "◀ ACCOUNTING" : "MARKETING ▶")")
+             }
+         } else {
+diff -ru wt/GreyInvasionPinball/NineToAlive/NtaRules.swift wt2/GreyInvasionPinball/NineToAlive/NtaRules.swift
+--- a/GreyInvasionPinball/NineToAlive/NtaRules.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NineToAlive/NtaRules.swift	2026-12-28 10:00:26
+@@ -226,16 +226,16 @@
+                       .assertFlag("stairsOpen", true)],
+         "upstairs": [.wait(0.6), .act("room:open"), .markScore, .shot("stairs"), .expect("event:exitTop"),
+                      .expect("UPSTAIRS!"), .wait(1.5), .assertValue("floor", 1...1), .assertValue("ballFloor", 1...1),
+-                     .assertScoreDelta(5000)],
++                     .assertScoreExact(5000)],
+         "barricade": [.wait(0.6)] + hit("B", "deskB") + hit("A", "deskA") + [.markScore] + hit("R", "deskR")
+             + [.expect("event:barricade"), .expect("BARRICADE! HORDE STALLED"), .assertValue("stall", 19...20),
+-               .assertScoreDelta(10_000), .assertFlag("hordeStalled", true)]
++               .assertScoreExact(10_000 + 500), .assertFlag("hordeStalled", true)]
+             + bar("desk") + [.assertValue("stall", 34...40)],
+-        "zombies": [.wait(0.6), .markScore] + hit("GARY", "zombieGary") + [.expect("BONK! GARY"), .assertScoreDelta(2500),
+-                    .markScore] + hit("PAM", "zombiePam") + [.expect("BONK! PAM"), .assertScoreDelta(2500)],
++        "zombies": [.wait(0.6), .markScore] + hit("GARY", "zombieGary") + [.expect("BONK! GARY"), .assertScoreExact(2500 + 500),
++                    .markScore] + hit("PAM", "zombiePam") + [.expect("BONK! PAM"), .assertScoreExact(2500 + 500)],
+         "zombiesBlock": [.wait(0.6), .wait(21), .forbid("BLOCKS THE", 0.1), .act("building:1"), .wait(30),
+                          .expect("GARY BLOCKS THE DOOR!"), .markScore] + hit("GARY", "garyCleared")
+-            + [.expect("BONK! DOOR CLEAR"), .assertScoreDelta(7500)],
++            + [.expect("BONK! DOOR CLEAR"), .assertScoreExact(7500 + 500)],
+         // ---- The horde
+         "lobbyDrain": [.wait(0.6), .drain, .wait(1.5), .assertValue("ballsLeft", 2...2), .assertValue("floor", 0...0)],
+         "floorDrop": [.act("go:server"), .wait(0.8), .drain, .expect("event:floorDown"), .wait(2.5),
+@@ -255,7 +255,7 @@
+                .act("room:congaOn"), .wait(13), .expect("event:congaCross"), .expect("SOMEONE PUT A CUBICLE BACK!"),
+                .assertValue("wallsDown", 0...0), .markScore,
+                .shot("conga"), .expect("BONK! THE CONGA LINE SCATTERS"),
+-               .assertScoreDelta(2500)],
++               .assertScoreExact(2500)],
+         "cubicleAlarm": [.act("go:cubicle"), .act("room:congaOff"), .wait(0.8)] + hit("ALARM", "alarm")
+             + [.expect("FIRE ALARM! SPRINKLERS ON"), .wait(0.3), .assertValue("wallsDown", 3...3),
+                .assertFlag("stairsOpen", true)],
+@@ -270,7 +270,7 @@
+                .wait(25.5), .expect("BACK TO THE MEETING!"),
+                .assertFlag("meeting", true), .assertValue("slides", 0...0)],
+         "breakCoolers": [.act("go:break"), .wait(0.8), .markScore, .shot("cooler1"), .expect("event:cooler"),
+-                         .assertScoreDelta(250), .act("room:pops=19"), .shot("cooler2"), .expect("CLUNK! THE STAIRWELL KEY"),
++                         .assertScoreExact(250), .act("room:pops=19"), .shot("cooler2"), .expect("CLUNK! THE STAIRWELL KEY"),
+                          .assertFlag("stairsOpen", true), .shot("stairs"), .expect("event:exitTop")],
+         "copyJam": [.act("go:copy"), .wait(0.8), .shot("lane"), .expect("COPYING… 1 OF 2"), .act("room:idle"),
+                     .shot("lane"), .expect("PAPER JAM"), .assertFlag("jammed", true), .act("room:idle"),
+@@ -322,9 +322,9 @@
+             + hit("E", "flareE") + hit("L", "flareL") + hit("P", "flareP") + [.expect("event:help"),
+                .wait(11.5), .shot("ladder"), .expect("event:escape"),
+                .assertFlag("escaping", true), .wait(1.5), .assertBalls(2...3),
+-               .markScore] + hit("H", "jackpot") + [.assertScoreDelta(100_000)]
++               .markScore] + hit("H", "jackpot") + [.assertScoreExact(100_000 + 500)]
+             + hit("E", "jackpot") + hit("L", "jackpot") + [.shot("P"), .expect("JACKPOTS RELIT")]
+-            + [.markScore] + hit("H", "jackpot") + [.assertScoreDelta(150_000),
++            + [.markScore] + hit("H", "jackpot") + [.assertScoreExact(150_000 + 500),
+                .drain, .expect("event:nextBuilding"), .wait(2.5), .assertValue("building", 1...1),
+                .assertValue("hordeFloorSeconds", 65...65), .assertValue("ballsLeft", 3...3),
+                .assertValue("floor", 0...0)],
+diff -ru wt/GreyInvasionPinball/Chomp/ChompBiscuit.swift wt2/GreyInvasionPinball/Chomp/ChompBiscuit.swift
+--- a/GreyInvasionPinball/Chomp/ChompBiscuit.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompBiscuit.swift	2026-12-28 09:41:21
+@@ -31,7 +31,7 @@
+ 
+     /// The Fish Phone bank completed (single-ball play): throw a stick.
+     func bankComplete() -> [Effect] {
+-        guard stick == nil, let s = ChompShot.beach.randomElement() else { return [] }
++        guard stick == nil, let s = ChompShot.beach.randomElement(using: &labRandom) else { return [] }
+         stick = s
+         left = Self.seconds
+         return [.score(0, "BISCUIT'S STICK · \(s.label) · \(Int(Self.seconds))s")]
+diff -ru wt/GreyInvasionPinball/Chomp/ChompCameos.swift wt2/GreyInvasionPinball/Chomp/ChompCameos.swift
+--- a/GreyInvasionPinball/Chomp/ChompCameos.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompCameos.swift	2026-12-28 09:41:21
+@@ -458,7 +458,7 @@
+ 
+     private func lightNightSwimPhase1(except made: ChompShot?) {
+         lit = [:]
+-        let choices = ChompShot.beach.filter { $0 != made }.shuffled()
++        let choices = ChompShot.beach.filter { $0 != made }.shuffled(using: &labRandom)
+         lit[choices[0]] = .blueFast
+         lit[choices[1]] = .blue
+     }
+@@ -472,7 +472,7 @@
+     private func relightBeachPanic() {
+         lit = [:]
+         for b in ChompShot.beach where b != lastMade { lit[b] = .blue }
+-        if let fast = ChompShot.beach.filter({ $0 != lastMade }).randomElement() { lit[fast] = .blueFast }
++        if let fast = ChompShot.beach.filter({ $0 != lastMade }).randomElement(using: &labRandom) { lit[fast] = .blueFast }
+     }
+ 
+     private func lightScars() {
+diff -ru wt/GreyInvasionPinball/Chomp/ChompCelebration.swift wt2/GreyInvasionPinball/Chomp/ChompCelebration.swift
+--- a/GreyInvasionPinball/Chomp/ChompCelebration.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompCelebration.swift	2026-12-28 09:41:21
+@@ -100,7 +100,7 @@
+         guard superLit else { return [] }
+         let pay = jackpotValue * (unlit + 1 + bonusX)
+         total += pay
+-        if let back = ChompShot.beach.filter({ !lit.contains($0) }).randomElement() { lit.insert(back) }
++        if let back = ChompShot.beach.filter({ !lit.contains($0) }).randomElement(using: &labRandom) { lit.insert(back) }
+         return [.score(pay, "SUPER JACKPOT · \(ChompCameos.millions(pay))")]
+     }
+ 
+diff -ru wt/GreyInvasionPinball/Chomp/ChompKevin.swift wt2/GreyInvasionPinball/Chomp/ChompKevin.swift
+--- a/GreyInvasionPinball/Chomp/ChompKevin.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompKevin.swift	2026-12-28 09:41:21
+@@ -314,7 +314,7 @@
+             }
+             awards += 1
+             if awards >= Self.awardsBeforeJackpot {
+-                jackpotShot = ChompShot.beach.filter { !reds.contains($0) }.randomElement()
++                jackpotShot = ChompShot.beach.filter { !reds.contains($0) }.randomElement(using: &labRandom)
+                 return [.score(Self.redValue, "JACKPOT LIT · \(ChompCameos.millions(jackpotValue))")]
+             }
+             return [.score(Self.redValue, nil)]
+@@ -369,6 +369,6 @@
+     /// Two red shots lit at all times (never the jackpot shot), so three beach shots are always free for a jackpot.
+     private func topUpReds() {
+         while reds.count < Self.redsLit,
+-              let s = ChompShot.beach.filter({ !reds.contains($0) && $0 != jackpotShot }).randomElement() { reds.insert(s) }
++              let s = ChompShot.beach.filter({ !reds.contains($0) && $0 != jackpotShot }).randomElement(using: &labRandom) { reds.insert(s) }
+     }
+ }
+diff -ru wt/GreyInvasionPinball/Chomp/ChompKnots.swift wt2/GreyInvasionPinball/Chomp/ChompKnots.swift
+--- a/GreyInvasionPinball/Chomp/ChompKnots.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompKnots.swift	2026-12-28 09:41:21
+@@ -69,7 +69,7 @@
+         guard lit, !running else { return [] }
+         lit = false
+         running = true
+-        sequence = Self.sequences[level].randomElement()!
++        sequence = Self.sequences[level].randomElement(using: &labRandom)!
+         step = 0
+         timeLeft = level >= 2 ? Self.firstShotSeconds : 0     // knots 3–4: a clock for the first shot too
+         let names = sequence.map { Self.labels[$0] ?? $0 }.joined(separator: " → ")
+diff -ru wt/GreyInvasionPinball/Chomp/ChompRescue.swift wt2/GreyInvasionPinball/Chomp/ChompRescue.swift
+--- a/GreyInvasionPinball/Chomp/ChompRescue.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompRescue.swift	2026-12-28 09:41:21
+@@ -67,7 +67,7 @@
+     private func moveShark() {
+         let open = ChompShot.beach.filter { (waiting[$0] ?? 0) > 0 }
+         let others = open.filter { $0 != sharkShot }
+-        sharkShot = (others.isEmpty ? open : others).randomElement()
++        sharkShot = (others.isEmpty ? open : others).randomElement(using: &labRandom)
+         sharkLeft = Self.sharkSeconds
+     }
+ 
+diff -ru wt/GreyInvasionPinball/Chomp/ChompShack.swift wt2/GreyInvasionPinball/Chomp/ChompShack.swift
+--- a/GreyInvasionPinball/Chomp/ChompShack.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompShack.swift	2026-12-28 09:41:21
+@@ -49,7 +49,7 @@
+         guard lit else { return [] }
+         lit = false
+         visits += 1
+-        var a: Award = huntCanLight ? .lightHunt : (free.filter { $0 != .lightHunt }.randomElement() ?? .points5M)
++        var a: Award = huntCanLight ? .lightHunt : (free.filter { $0 != .lightHunt }.randomElement(using: &labRandom) ?? .points5M)
+         if !huntCanLight, let p = debugPick, free.contains(p) { a = p }   // M6 v22: the Rules Lab's pick
+         debugPick = nil
+         return [.score(a == .points5M ? 5_000_000 : 0, "SALTY'S BAIT, TACKLE & THERAPY · \(a.title)"), .award(a)]
+diff -ru wt/GreyInvasionPinball/Chomp/ChompTableScene.swift wt2/GreyInvasionPinball/Chomp/ChompTableScene.swift
+--- a/GreyInvasionPinball/Chomp/ChompTableScene.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompTableScene.swift	2026-12-28 10:06:49
+@@ -1118,8 +1118,8 @@
+                 switch a {
+                 case .lightHunt: applyHunts(hunts.lightFromShack())
+                 case .tourists:
+-                    for _ in 0..<Int.random(in: 1...2) {
+-                        applyBeaches(beaches.towerHit(Int.random(in: 0...2), modeRunning: cameos.isRunning))
++                    for _ in 0..<Int.random(in: 1...2, using: &labRandom) {
++                        applyBeaches(beaches.towerHit(Int.random(in: 0...2, using: &labRandom), modeRunning: cameos.isRunning))
+                     }
+                 case .fishPhone: _ = fish.lightFromShack()
+                 case .junk: game.beachJunkLit += 1
+@@ -1420,7 +1420,7 @@
+             queueMultiball(search: s)
+             showBanner(s ? ChompSearch.title : ChompRescue.title, hold: true)
+         } else if game.isRobot || shotLabRunning {
+-            queueMultiball(search: Bool.random())
++            queueMultiball(search: Bool.random(using: &labRandom))
+         } else {
+             choicePending = true                                      // v11b: asked in updateCameos
+         }
+@@ -2612,7 +2612,7 @@
+         ballSaveBonus = 0
+         skillPeakY = 0
+         let lit = bankDown.indices.filter { !bankDown[$0] }
+-        skillTarget = lit.randomElement()
++        skillTarget = lit.randomElement(using: &labRandom)
+         if let i = skillTarget, i < bankTargets.count {
+             let t = bankTargets[i]
+             t.run(.repeatForever(.sequence([.run { t.fillColor = .white }, .wait(forDuration: LessFlashing.pick(0.15, 0.4)),
+@@ -4931,7 +4931,7 @@
+                          .expect("SAY CHEESE, KEVIN! RELIT"),
+                          .shot("centerRamp"), .expect("SAY CHEESE, KEVIN! · SALTY")]
+         s["cameo"] = [.markScore, .shot("boat"), .expect("CAMEO LIT"),
+-                      .shot("boat"), .expect("event:boat"), .assertScoreDelta(5_000_000)]
++                      .shot("boat"), .expect("event:boat"), .assertScoreExact(2 * 5_000_000)]
+         s["kmb"] = [.markScore,
+                     .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"),
+                     .expect("STINK LINE FULL"),
+@@ -4949,7 +4949,7 @@
+         s["skillShots"] = [.markScore, .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1 · 5M"),
+                            .wait(1.6), .act("armSkill2"), .shot("miniLane"), .expect("SKILL SHOT 2 · 10M"),
+                            .wait(1.6), .act("armSkill3"), .shot("fishPhone1"), .expect("SKILL SHOT 3 · 15M"),
+-                           .assertScoreDelta(30_000_000)]
++                           .assertScoreExact(30_000_000 + 50_000 + 250_000 + 100_000)]
+         s["touristsAndFlipLock"] = [.wait(0.4),
+                                     .shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2"),
+                                     .shot("beachLit"), .expect("TOURIST"),
+@@ -4958,7 +4958,7 @@
+         s["victoryAndBonus"] = [.markScore, .wait(0.4), .shot("centerRamp"), .expect("event:centerRamp"),
+                                 .act("victory"), .expect("VICTORY"),
+                                 .act("expireBallSave"), .drain, .wait(1.5),
+-                                .assertScoreDelta(750_000)]
++                                .assertScoreExact(750_000)]
+         s["innerTubeAndTilt"] = [.wait(0.4), .shot("buoy"), .expect("INNER TUBE · HIT THE BUOY AGAIN"),
+                                  .shot("buoy"), .expect("INNER TUBE LIT"), .assertFlag("kickbackLit", true),
+                                  .action, .drain, .expect("BALL SAVED"),
+diff -ru wt/GreyInvasionPinball/Chomp/ChompVideo.swift wt2/GreyInvasionPinball/Chomp/ChompVideo.swift
+--- a/GreyInvasionPinball/Chomp/ChompVideo.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompVideo.swift	2026-12-28 09:41:21
+@@ -131,14 +131,14 @@
+     }
+ 
+     private func spawn() {
+-        var kind: Kind = [.float, .float, .float, .flamingo, .buoy, .buoy].randomElement()!
++        var kind: Kind = [.float, .float, .float, .flamingo, .buoy, .buoy].randomElement(using: &labRandom)!
+         if !extraBallSpawned, Self.seconds - timeLeft >= 12 { kind = .extraBall; extraBallSpawned = true }
+-        let x = CGFloat.random(in: -Self.fieldW / 2 + 20 ... Self.fieldW / 2 - 20)
++        let x = CGFloat.random(in: -Self.fieldW / 2 + 20 ... Self.fieldW / 2 - 20, using: &labRandom)
+         let node = makeItem(kind)
+         let y = Self.fieldH / 2 - 10
+         node.position = CGPoint(x: x, y: y)
+         addChild(node)
+-        let speed = CGFloat.random(in: 90...160) * (kind == .buoy ? 1.15 : 1)
++        let speed = CGFloat.random(in: 90...160, using: &labRandom) * (kind == .buoy ? 1.15 : 1)
+         items.append(Item(node: node, kind: kind, y: y, x: x, speed: speed))
+     }
+ 
+diff -ru wt/GreyInvasionPinball/Chomp/ChompWizard.swift wt2/GreyInvasionPinball/Chomp/ChompWizard.swift
+--- a/GreyInvasionPinball/Chomp/ChompWizard.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Chomp/ChompWizard.swift	2026-12-28 09:41:21
+@@ -163,7 +163,7 @@
+ 
+     private func lightTower() {
+         let choices: [Int] = [0, 1, 2].filter { $0 != lastTower }
+-        towerLit = choices.randomElement()
++        towerLit = choices.randomElement(using: &labRandom)
+     }
+ 
+     /// Phase 2: the Fish Phone 3-bank completed lights the center ramp.
+diff -ru wt/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift wt2/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift
+--- a/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift	2026-12-28 10:03:36
+@@ -161,7 +161,7 @@
+             case .left: return cell % w == 0 || !open.contains([cell - 1, NlExit.right.rawValue])
+             }
+         }
+-        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
++        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom),
+                                                             width: neonGridSize, height: neonGridSize)) }
+         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlSentinelRoom(), NlLockRoom(),
+                                  NlBumperRoom(), NlWhackRoom(), NlWordRoom(), NlTollRoom(), NlStreamRoom(), NlCoreRoom()] }
+@@ -201,7 +201,7 @@
+         column.width = maze.width
+         column.mazeSeed = maze.seed
+         column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
+-        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
++        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom),
+                                                             width: neonGridSize, height: neonGridSize)) }
+         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlSentinelRoom(), NlLockRoom(),
+                                  NlBumperRoom(), NlWhackRoom(), NlWordRoom(), NlTollRoom(), NlStreamRoom(), NlCoreRoom()] }
+@@ -210,7 +210,7 @@
+ 
+     /// T8 M7 v1: the first game's maze (built with the table, so pressing Play doesn't rebuild it).
+     static func neonFirstMaze() -> NlColumn {
+-        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: neonGridSize, height: neonGridSize))
++        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom), width: neonGridSize, height: neonGridSize))
+     }
+ 
+     /// T8 M7 v3 (Aaron 2026-12-02: "For now it's 3x3. When they beat that, they unlock 4 x 4."): the size of the
+@@ -2317,7 +2317,7 @@
+             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+             "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
+                        .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
+-                       .assertScoreDelta(1)],
++                       .assertScoreExact(4 * 500 + 10_000, besides: [10])],
+             "switchyard": [.act("goSwitchyard"), .wait(0.6),
+                            .shot("switchLeft"), .expect("event:switchLeft"),
+                            .shot("ramp"), .expect("event:ramp")],
+@@ -2326,7 +2326,7 @@
+                      .shot("core"), .expect("event:coreHit"),
+                      .shot("core"), .expect("event:coreBreach"),
+                      .wait(0.8), .assertBalls(2...4), .assertFlag("multiball", true),
+-                     .assertScoreDelta(500_000)],
++                     .assertScoreExact(2 * (3 * (25_000 + 500) + 500_000))],   // at 2X
+             "kickback": [.wait(0.6), .assertFlag("kickbackLit", true),
+                          .shot("leftOutlane"), .expect("event:kickback"),
+                          .assertFlag("kickbackLit", false)],
+@@ -2344,7 +2344,7 @@
+             "climbMultiplier": [.wait(0.6), .assertMultiplier(1),
+                                 .act("testExitTop"), .expect("event:multiplier"), .wait(2.4), .assertMultiplier(2),
+                                 .act("goBottom"), .act("goA1"), .wait(1.0), .act("noBallSave"), .markScore, .drain,
+-                                .expect("event:bonus"), .assertScoreDelta(2 * NlTableScene.bonusPerSector),
++                                .expect("event:bonus"), .assertScoreExact(2 * NlTableScene.bonusPerSector),
+                                 .wait(1.0), .assertMultiplier(1)],
+             "tiltForfeitsBonus": [.wait(0.6), .act("testExitTop"), .wait(2.4), .act("goA1"), .wait(1.0),
+                                   .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"),
+@@ -2361,7 +2361,7 @@
+             "word": [.act("goA1"), .wait(1.2), .markScore,
+                      .shot("lane1"), .expect("event:letter"), .shot("lane2"), .expect("event:letter"),
+                      .shot("lane3"), .expect("event:letter"), .shot("lane4"), .expect("event:hack"),
+-                     .assertScoreDelta(4 * NlWordRoom.letterPoints + NlWordRoom.wordPoints),
++                     .assertScoreExact(4 * (NlWordRoom.rolloverPoints + NlWordRoom.letterPoints) + NlWordRoom.wordPoints, besides: [10]),
+                      .shot("lane2"), .expect("event:exitRight")],
+             // (a passing expect parks the ball, so a shot's LAST event is expected first, then the earlier ones from the log)
+             "toll": [.act("goA1"), .wait(1.2), .shot("booth"), .expect("event:short"), .expect("event:booth"),
+diff -ru wt/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift wt2/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift
+--- a/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift	2026-12-28 07:50:00
++++ b/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift	2026-12-28 09:41:21
+@@ -264,7 +264,7 @@
+         let free = Self.pillars.indices.filter { k in
+             k != lastPick && (lastBallAt.map { hypot($0.x - Self.pillars[k].x, $0.y - Self.pillars[k].y - Self.depth / 2) > 45 } ?? true)
+         }
+-        guard let i = free.randomElement() else { gapLeft = 0.2; return }   // the ball is on them: try again shortly
++        guard let i = free.randomElement(using: &labRandom) else { gapLeft = 0.2; return }   // the ball is on them: try again shortly
+         lastPick = i
+         up = i
+         upLeft = Self.upTime
+diff -ru wt/GreyInvasionPinball/Kaiju/KaijuTableScene.swift wt2/GreyInvasionPinball/Kaiju/KaijuTableScene.swift
+--- a/GreyInvasionPinball/Kaiju/KaijuTableScene.swift	2026-12-28 07:49:59
++++ b/GreyInvasionPinball/Kaiju/KaijuTableScene.swift	2026-12-28 10:00:26
+@@ -2862,7 +2862,7 @@
+                 .shot("lane1"), .expect("SKILL SHOT!"), .assertMultiplier(2),
+                 .shot("lane0"), .expect("event:lane0"),
+                 .shot("lane2"), .expect("D-E-F COMPLETE · 3X"),
+-                .assertMultiplier(3), .assertScoreDelta(40_000),
++                .assertMultiplier(3), .assertScoreExact(25_000 + 2 * 1_500 + 2 * 2 * 5_000 + 15_000),
+             ],
+ 
+             "towersAndSubway": [
+@@ -2888,7 +2888,7 @@
+                 .assertFlag("hexShieldUp", true),
+                 .shot("hexShield"), .expect("HEX-SHIELD SAVE!"),
+                 .wait(0.8), .assertFlag("hexShieldUp", false),
+-                .assertScoreDelta(40_000),
++                .assertScoreExact(2 * 7_500 + 25_000 + 3 * 5_000 + 20_000 + 10_000),
+             ],
+ 
+             "kaijuBattleTrackA": [

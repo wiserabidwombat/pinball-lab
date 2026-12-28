@@ -149,7 +149,7 @@ extension LabTable {
                 LabStat(label: "Not like for like", value: "Table 12 lights Omega after 3 Kaiju, or 2 plus both multiballs; Table 13 needs all 3 Kaiju. 40 of Table 12's 48 expert Omegas came after 2"),
                 LabStat(label: "Time per ball", value: "Median 28 / 60 / 132 s on Table 13, 35 / 57 / 103 s on Table 12 (robot games on T13 T1 v9)"),
                 LabStat(label: "Shot windows", value: "Timing windows from a held ball: ramps 25 ms on Table 13 (T1 v9), 17 ms on Table 12; scoop 28 ms (T1 v12), 17 ms"),
-                LabStat(label: "Testing", value: "The same Shot Lab, Play Lab and Rules Lab. Table 13: no stuck balls in 180 robot games (T1 v9), 410 / 410 rule checks (T1 v12). Table 12: no stuck balls, 75 / 75"),
+                LabStat(label: "Testing", value: "The same Shot Lab, Play Lab and Rules Lab. Table 13: no stuck balls in 180 robot games (T1 v9), 410 / 410 rule checks (T1 v12). Table 12: 1 stuck ball in 240 robot games (left as Gemini built it; the labs' 28 Dec run), 75 / 75"),
             ]
         case .alive:
             // T10 M1: the Lobby in grey box, on Neon Labyrinth's cells.

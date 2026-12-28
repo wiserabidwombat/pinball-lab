@@ -2862,7 +2862,7 @@ extension KaijuTableScene: RulesLabHost {
                 .shot("lane1"), .expect("SKILL SHOT!"), .assertMultiplier(2),
                 .shot("lane0"), .expect("event:lane0"),
                 .shot("lane2"), .expect("D-E-F COMPLETE · 3X"),
-                .assertMultiplier(3), .assertScoreDelta(40_000),
+                .assertMultiplier(3), .assertScoreExact(25_000 + 2 * 1_500 + 2 * 2 * 5_000 + 15_000),
             ],
 
             "towersAndSubway": [
@@ -2888,7 +2888,7 @@ extension KaijuTableScene: RulesLabHost {
                 .assertFlag("hexShieldUp", true),
                 .shot("hexShield"), .expect("HEX-SHIELD SAVE!"),
                 .wait(0.8), .assertFlag("hexShieldUp", false),
-                .assertScoreDelta(40_000),
+                .assertScoreExact(2 * 7_500 + 25_000 + 3 * 5_000 + 20_000 + 10_000),
             ],
 
             "kaijuBattleTrackA": [

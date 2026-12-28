@@ -977,3 +977,13 @@ Shot Lab inlane sweep: each ramp 4 flip points (2 direct), unchanged; outcome co
 - Aaron: "I didn't see a table image for Kaiju on its card."
 - kc_lab_thumb (Assets.xcassets/KcArt, 420×750 PNG, the same spec as neon_lab_thumb and nta_lab_thumb): the whole table from a `-kcPose map` capture in the Top-Down camera (build/kc_t1v13), cropped to the screen's full width, world y 146–1302.
 - LabHome.swift, Table 13's lines only: thumbnail "kc_lab_thumb"; the blurb and tags no longer say it is being built (tags: Same brief as Table 12, Built by Claude, Toppling towers, Three Kaiju, Rules Lab).
+
+### Running builds and labs on the shared Mac (2026-12-28)
+
+The Mac froze on 28 Dec from too many runs at once. Every later round follows these rules:
+- Start nothing new while the load average (`uptime`) is above 8. Check memory (`memory_pressure`) before each run, run at most 2 games at once, and shut down any simulator you start.
+- Simulator build: put `python3 tools/lab_load.py build` straight in front of the xcodebuild command, from the repo root, with no quotes and no `cd … &&` inside it. If a build is already running, let it finish; never start extra builds in parallel.
+- Mac-runner build: `tools/play_mac/build.sh build/<your folder>/mac`, with nothing in front, because it takes the lock itself. Then run with `PLAY_MAC=<that folder> SKIP_BUILD=1`, plus `ON_MAC=1` for the Shot, Stuck, Sling, rules and readiness tools.
+- shotlab_run.sh, playlab_run.sh and lab_health.py don't lock the builds they start: build first as above, then run them with `SKIP_BUILD=1`.
+- "Not started: <reason>" from the lock means try again later. Don't work around it.
+- Table 12's Rules Lab on the Mac: `ON_MAC=1 PLAY_MAC=<folder> SKIP_BUILD=1 RULES_SCRIPT=all tools/shotlab_run.sh kaiju ruleslab` (without RULES_SCRIPT=all it runs only calibrate).

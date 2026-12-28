@@ -430,7 +430,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         glow.alpha = 0
         crop.addChild(glow)
         let a = 0.75 * strength
-        glow.run(.sequence([
+        glow.run(LessFlashing.on ? .sequence([.fadeAlpha(to: a * 0.35, duration: 0.5), .fadeAlpha(to: 0, duration: 0.9), .removeFromParent()]) : .sequence([
             .fadeAlpha(to: a, duration: 0.03), .fadeAlpha(to: a * 0.25, duration: 0.07),
             .fadeAlpha(to: a * 0.9, duration: 0.03), .fadeAlpha(to: 0, duration: 0.45), .removeFromParent(),
         ]))
@@ -491,7 +491,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
         }
         node.alpha = 0
         parent.addChild(node)
-        node.run(.sequence([
+        node.run(LessFlashing.on ? .sequence([.fadeAlpha(to: 0.5, duration: 0.15), .fadeOut(withDuration: 0.4), .removeFromParent()]) : .sequence([
             .fadeIn(withDuration: 0.02), .fadeAlpha(to: 0.2, duration: 0.06), .fadeIn(withDuration: 0.02),
             .wait(forDuration: 0.06), .fadeOut(withDuration: 0.3), .removeFromParent(),
         ]))
@@ -1192,7 +1192,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
 
     private func updateLanes(_ now: TimeInterval) {
         guard let due = lanesResetAt else { return }
-        let blinkOn = Int((due - now) * 10) % 2 == 0
+        let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
         rollovers.forEach { $0.isLit = blinkOn }
         if now >= due {
             lanesResetAt = nil
@@ -1291,7 +1291,7 @@ final class MonTableScene: SKScene, RendererHostedScene {
     private func dimTable() {
         dimmer.removeAllActions()
         dimmer.run(.sequence([
-            .fadeAlpha(to: 0.5, duration: 0.08),
+            .fadeAlpha(to: LessFlashing.pick(0.5, 0.3), duration: LessFlashing.pick(0.08, 0.4)),
             .wait(forDuration: 0.35),
             .fadeAlpha(to: 0, duration: 0.45),
         ]))

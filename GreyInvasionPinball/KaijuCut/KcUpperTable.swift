@@ -1530,7 +1530,7 @@ final class KcUpperTable {
         // the skill shot's lane pulses
         if let k = skillLane, k < laneNodes.count {
             let on = SKColor(red: 1, green: 0.83, blue: 0.3, alpha: 1), off = SKColor(red: 0.25, green: 0.2, blue: 0.06, alpha: 1)
-            laneNodes[k].fillColor = Int(now * 6) % 2 == 0 ? on : off
+            laneNodes[k].fillColor = Int(now * LessFlashing.blink(6)) % 2 == 0 ? on : off
         }
 
         kaijuClock = now

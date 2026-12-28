@@ -759,10 +759,11 @@ struct LabSettingsView: View {
                         .pickerStyle(.segmented)
                     }
                     .padding(.vertical, 4)
+                    Toggle("Less flashing", isOn: $settings.lessFlashing)
                 } header: {
                     Text("Easier to see")
                 } footer: {
-                    Text("The highlight is a bright ring round the ball. Dimming darkens the painted table, so the ball, flippers and lit lamps stand out. Both work on every table.")
+                    Text("The highlight is a bright ring round the ball. Dimming darkens the painted table, so the ball, flippers and lit lamps stand out. Less flashing softens the big light flashes, slows fast-blinking lamps and stops the screen shaking. They all work on every table.")
                 }
                 Section {
                     Text("Grey Invasion's camera, tips and bonus settings are in its own Settings menu.")

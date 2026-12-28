@@ -150,8 +150,8 @@ final class KcInserts {
             switch l.state {
             case .off: want = 0
             case .lit: want = 1
-            case .flash(let rate): want = Int(clock * rate * 2) % 2 == 0 ? 1 : 0
-            case .chase(let rate): want = Int(clock * rate) % l.slots == l.slot ? 1 : 0
+            case .flash(let rate): want = Int(clock * LessFlashing.blink(rate * 2)) % 2 == 0 ? 1 : 0
+            case .chase(let rate): want = Int(clock * LessFlashing.blink(rate)) % l.slots == l.slot ? 1 : 0
             }
             l.level += (want - l.level) * (want > l.level ? rise : fall)
             if abs(want - l.level) < 0.002 { l.level = want }

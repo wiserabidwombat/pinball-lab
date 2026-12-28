@@ -1284,3 +1284,14 @@ Tags: Grey Invasion **Lab v12**, Cthulhu **T3 M11 v7**, Monsoon **T4 M11 v10**. 
 - LabStory.swift's Less flashing toggle (A3) was left out of this commit.
 - **Uploaded 2026-12-27 as 1.0 (12)** on Aaron's yes, from the working tree: 06f0f39 plus the uncommitted Less flashing (A3) and small Play Lab edits, without the size work. App Store Connect refused 8 because 11 was already used; nothing in the repo or this Mac's archives records builds 8 to 11. The project now says 12; the next upload needs 13 or higher.
 - Checked: Release build for iPhone (manifest and build 8 are in the app) and a Debug Simulator build. Not checked: a device, the Credits screen on screen, an archive or upload.
+
+## All tables · Accessibility A3 v1: less flashing (2026-12-27, committed on Aaron's OK, not pushed; in TestFlight build 12; Simulator checks only, no device feedback yet)
+- Why: Aaron 12-27, "That sounds like a great idea! Let's do it." For people sensitive to big flashes and screen shake.
+- Home › gear › Easier to see › Less flashing (a switch). Until the player touches it, it follows iOS's Dim Flashing Lights setting; otherwise off. Saved as `lessFlashing`. Test launch argument: `-lessFlashing YES`.
+- LessFlashing.swift (new): `on`, `blink(n)` = changes a second for a blinking lamp (half speed, at most 5, so 2.5 blinks a second), `pick(normal, calm)`. New flashes and fast blinks should go through these.
+- Camera: `shake` does nothing in every camera rig, and in Table X, Table Y and Window Seat. The nudge's jolt stays.
+- Big flashes become one soft swell: Tour and Kaiju flashers and lights-out, Claude Cut flashers (dimmer), Tour's finale flash, planet lightning and rocket glow, Monsoon lightning and bolts, Window Seat's flashes, lightning and block-party colours, the lost-ball dip (Grey Invasion, Cthulhu, Monsoon).
+- Lamps: the jackpot show on Grey Invasion, Cthulhu, Monsoon and Lamplight holds steady instead of 6 flashes a second. Fast blinks slowed there and on Orbit, Tour, Chomp, Kaiju, Claude Cut, Quest, 9 to Alive and Window Seat.
+- Left alone: small hit effects (bumpers, targets, sparks) and Neon's and the Naturalist's lamps, which already blink slowly.
+- Checked: Simulator build; all 16 tables open with it on (Orbit and Naturalist only to their menus); recordings of Tour's liftoff and Claude Cut's flasher test, on and off.
+- Not checked: tapping the switch in Settings, a phone or iPad, and the other tables' big moments (Monsoon storm, Kaiju multiball, Window Seat storm, Tour finale).

@@ -157,7 +157,7 @@ final class MonLampController {
         case .flash:
             showEnd = now + 0.7
             showPattern = { _, t in
-                Int(t * 12) % 2 == 0 ? 1 : 0                    // 6 flashes a second, all lamps
+                LessFlashing.on || Int(t * 12) % 2 == 0 ? 1 : 0                    // 6 flashes a second, all lamps
             }
         }
     }
@@ -181,8 +181,8 @@ final class MonLampController {
 
     func update(time: TimeInterval) {
         if showPattern != nil, time >= showEnd { showPattern = nil }
-        let slowOn = Int(time * 4) % 2 == 0     // 2 blinks a second
-        let fastOn = Int(time * 10) % 2 == 0    // 5 blinks a second
+        let slowOn = Int(time * LessFlashing.blink(4)) % 2 == 0     // 2 blinks a second
+        let fastOn = Int(time * LessFlashing.blink(10)) % 2 == 0    // 5 blinks a second
         let showTime = time - showStart
         for lamp in lamps.values {
             var b: CGFloat

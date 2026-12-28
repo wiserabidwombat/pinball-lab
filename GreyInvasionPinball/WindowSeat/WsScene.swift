@@ -585,7 +585,7 @@ final class WsScene: SKScene, RendererHostedScene {
                    "spin": Float((spinAt * 2).truncatingRemainder(dividingBy: 1)),
                    "ring0": Float(ringDown[0]), "ring1": Float(ringDown[1]), "ring2": Float(ringDown[2]), "slingL": Float(slung[0]), "slingR": Float(slung[1])]
         if !UIAccessibility.isReduceMotionEnabled, !frozen, !isPaused {
-            let a = shake * 0.0007
+            let a = LessFlashing.on ? 0 : shake * 0.0007
             p.shake = SIMD2(Float(.random(in: -1...1) * a + jolt.dx * 0.0009), Float(.random(in: -1...1) * a + jolt.dy * 0.0009))
         }
         return p

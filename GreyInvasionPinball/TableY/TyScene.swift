@@ -779,7 +779,7 @@ final class TyScene: SKScene, RendererHostedScene {
     }
 
     private func moveCamera(_ dt: CGFloat) {
-        shake = max(0, shake - dt * 24)
+        shake = LessFlashing.on ? 0 : max(0, shake - dt * 24)
         jolt.dx *= max(0, 1 - dt * 14); jolt.dy *= max(0, 1 - dt * 14)
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         let s = cam.xScale

@@ -1278,7 +1278,7 @@ final class TableScene: SKScene, RendererHostedScene {
     private func dimTable() {
         dimmer.removeAllActions()
         dimmer.run(.sequence([
-            .fadeAlpha(to: 0.5, duration: 0.08),
+            .fadeAlpha(to: LessFlashing.pick(0.5, 0.3), duration: LessFlashing.pick(0.08, 0.4)),
             .wait(forDuration: 0.35),
             .fadeAlpha(to: 0, duration: 0.45),
         ]))
@@ -1542,7 +1542,7 @@ final class TableScene: SKScene, RendererHostedScene {
 
     private func updateLanes(_ now: TimeInterval) {
         guard let due = lanesResetAt else { return }
-        let blinkOn = Int((due - now) * 10) % 2 == 0
+        let blinkOn = Int((due - now) * LessFlashing.blink(10)) % 2 == 0
         rollovers.forEach { $0.isLit = blinkOn }
         if now >= due {
             lanesResetAt = nil

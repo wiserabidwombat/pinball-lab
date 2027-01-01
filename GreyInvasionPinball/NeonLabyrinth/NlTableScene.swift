@@ -161,7 +161,7 @@ struct NlColumn {
             case .left: return cell % w == 0 || !open.contains([cell - 1, NlExit.right.rawValue])
             }
         }
-        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
+        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom),
                                                             width: neonGridSize, height: neonGridSize)) }
         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlSentinelRoom(), NlLockRoom(),
                                  NlBumperRoom(), NlWhackRoom(), NlWordRoom(), NlTollRoom(), NlStreamRoom(), NlCoreRoom()] }
@@ -201,7 +201,7 @@ struct NlColumn {
         column.width = maze.width
         column.mazeSeed = maze.seed
         column.isWalled = { cell, exit in !maze.opens(cell).contains(exit) }
-        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999),
+        column.nextMaze = { NlColumn.neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom),
                                                             width: neonGridSize, height: neonGridSize)) }
         column.labRooms = { [NlVaultRoom(), NlSwitchyardRoom(), NlGravityWellRoom(), NlPowerRingRoom(), NlSentinelRoom(), NlLockRoom(),
                                  NlBumperRoom(), NlWhackRoom(), NlWordRoom(), NlTollRoom(), NlStreamRoom(), NlCoreRoom()] }
@@ -210,7 +210,7 @@ struct NlColumn {
 
     /// T8 M7 v1: the first game's maze (built with the table, so pressing Play doesn't rebuild it).
     static func neonFirstMaze() -> NlColumn {
-        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999), width: neonGridSize, height: neonGridSize))
+        neonMaze(NlMaze.generate(seed: UInt64.random(in: 1...999_999, using: &labRandom), width: neonGridSize, height: neonGridSize))
     }
 
     /// T8 M7 v3 (Aaron 2026-12-02: "For now it's 3x3. When they beat that, they unlock 4 x 4."): the size of the
@@ -433,6 +433,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     private var robotRight = false
     #if DEBUG
     private var rulesLab: RulesLab?
+    private var rulesReleaseUntil: TimeInterval = -1
     private var rulesHold = false
     #endif
 
@@ -489,7 +490,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
     static let entryColor = SKColor(red: 0.25, green: 0.80, blue: 1.0, alpha: 1)
     static let exitColor = SKColor(red: 1.0, green: 0.30, blue: 0.85, alpha: 1)
     static let targetColor = SKColor(red: 1.0, green: 0.90, blue: 0.50, alpha: 1)
-    static let buildTagText = "T8 M9 v3"
+    static let buildTagText = "T8 M10 v2"
 
     /// `column`: the table's column of cells (nil = Neon's test column).
     init(game: NlGameState, settings: GameSettings, column: NlColumn? = nil) {
@@ -692,8 +693,11 @@ final class NlTableScene: SKScene, RendererHostedScene {
     /// Whether the table is tilted (dead flippers until the next ball).
     var isTilted: Bool { nudge.tilted }
 
-    /// Points for the room (the multiplier applies).
+    /// Every point the table and its rooms pay (the multiplier applies); only the end-of-ball bonus, which has its own
+    /// tilt check, goes round it. T8 M10 v2: on Neon a tilted ball scores nothing (NL-NEG-01; Aaron 2026-12-28), checked
+    /// here so no room or target can miss it. 9 to Alive's rule only stops the floor's goals, so it still pays there.
     func score(_ points: Int) {
+        if column.neon, isTilted { return }
         game.add(points)
     }
 
@@ -1717,7 +1721,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
             // The kicking face is a child of the slingshot node.
             if let sling = node.parent as? NlSlingshot, sling.hit(ball: ballBody, at: gameTime) {
                 labEvent("sling")
-                game.add(NlPoints.slingshot)
+                score(NlPoints.slingshot)
                 hitHaptic.impactOccurred(intensity: 0.6)
                 sparkBurst(in: ballNode.parent ?? self, at: ballNode.position,
                            color: column.neon ? NlNeon.cyan : cellColors((ballNode.parent as? NlCellFloor)?.index ?? 0).wall)
@@ -1741,7 +1745,7 @@ final class NlTableScene: SKScene, RendererHostedScene {
                 }
             }
             labEvent(tf.room.targetEvents[t.name] ?? "target")
-            game.add(NlPoints.target)
+            score(NlPoints.target)
             showBanner(tf.room.targetHit(t.name))
             sfx(.standup)
             hitHaptic.impactOccurred(intensity: 0.7)
@@ -1972,6 +1976,23 @@ extension NlTableScene: ShotLabHost {
         refreshCamera()
     }
 
+    /// T8 M10 v1: the lab's balls all belong to A1, in the whole grid's coordinates, and nothing drains them. One that
+    /// went down an upper cell's chute landed on the roof of the cell below and counted as stuck there ((995, 2236), 22
+    /// of 80 drops). In a game it is taken at the drain line, so the lab takes it there too.
+    private func labDrainUpperCells() {
+        typealias C = NlCellLayout
+        guard floor.index == 0 else { return }
+        let across = C.cellSize.width + column.floorGap, up = C.cellSize.height + column.floorGap
+        let chute = C.outerWall[0].x...C.outerWall[C.outerWall.count - 1].x
+        for ball in balls {
+            let p = ball.position
+            let x = p.x - (p.x / across).rounded(.down) * across
+            // From the roof below (one gap under the cell) up to the cell's drain line.
+            let y = p.y - ((p.y + column.floorGap) / up).rounded(.down) * up
+            if p.y > C.cellSize.height, chute.contains(x), y < C.drainLineY { removeBall(ball) }
+        }
+    }
+
     /// The robot's frame: only what the physics and shot detection need (no arrivals, drains or banners).
     fileprivate func updateShotLab(_ realDt: CGFloat) {
         guard let lab = shotLab else { return }
@@ -1981,12 +2002,17 @@ extension NlTableScene: ShotLabHost {
         shotLabTime += TimeInterval(dt)
         let now = shotLabTime
         lastStep = dt
-        leftFlipper.step(dt: dt)
-        rightFlipper.step(dt: dt)
+        // T8 M10 v1: every cell's flippers, as in a game. The others hung loose from their pivots, and one that had swung
+        // right round held a ball up on the inlane's slant (the Sling Lab's stopped balls, here and on 9 to Alive).
+        for f in floors {
+            f.leftFlipper.step(dt: dt)
+            f.rightFlipper.step(dt: dt)
+        }
         handBallsToSwingingFlippers()
-        floor.slingshots.forEach { $0.settle() }
+        floors.forEach { f in f.slingshots.forEach { $0.settle() } }
         governInlanes()
         traceFlips(now)
+        labDrainUpperCells()
         if lab.update(now: now) {
             game.banner = lab.progressText
         } else {
@@ -2313,11 +2339,11 @@ extension NlTableScene: RulesLabHost {
             ("block3", "block3"), ("block4", "block4"),
             ("uplink", "uplink")
         ]
-        return [
+        var s: [String: [RulesStep]] = [
             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
             "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
                        .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
-                       .assertScoreDelta(1)],
+                       .assertScoreExact(4 * 500 + 10_000, besides: [10])],
             "switchyard": [.act("goSwitchyard"), .wait(0.6),
                            .shot("switchLeft"), .expect("event:switchLeft"),
                            .shot("ramp"), .expect("event:ramp")],
@@ -2326,7 +2352,7 @@ extension NlTableScene: RulesLabHost {
                      .shot("core"), .expect("event:coreHit"),
                      .shot("core"), .expect("event:coreBreach"),
                      .wait(0.8), .assertBalls(2...4), .assertFlag("multiball", true),
-                     .assertScoreDelta(500_000)],
+                     .assertScoreExact(2 * (3 * (25_000 + 500) + 500_000))],   // at 2X
             "kickback": [.wait(0.6), .assertFlag("kickbackLit", true),
                          .shot("leftOutlane"), .expect("event:kickback"),
                          .assertFlag("kickbackLit", false)],
@@ -2344,7 +2370,7 @@ extension NlTableScene: RulesLabHost {
             "climbMultiplier": [.wait(0.6), .assertMultiplier(1),
                                 .act("testExitTop"), .expect("event:multiplier"), .wait(2.4), .assertMultiplier(2),
                                 .act("goBottom"), .act("goA1"), .wait(1.0), .act("noBallSave"), .markScore, .drain,
-                                .expect("event:bonus"), .assertScoreDelta(2 * NlTableScene.bonusPerSector),
+                                .expect("event:bonus"), .assertScoreExact(2 * NlTableScene.bonusPerSector),
                                 .wait(1.0), .assertMultiplier(1)],
             "tiltForfeitsBonus": [.wait(0.6), .act("testExitTop"), .wait(2.4), .act("goA1"), .wait(1.0),
                                   .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"),
@@ -2361,7 +2387,7 @@ extension NlTableScene: RulesLabHost {
             "word": [.act("goA1"), .wait(1.2), .markScore,
                      .shot("lane1"), .expect("event:letter"), .shot("lane2"), .expect("event:letter"),
                      .shot("lane3"), .expect("event:letter"), .shot("lane4"), .expect("event:hack"),
-                     .assertScoreDelta(4 * NlWordRoom.letterPoints + NlWordRoom.wordPoints),
+                     .assertScoreExact(4 * (NlWordRoom.rolloverPoints + NlWordRoom.letterPoints) + NlWordRoom.wordPoints, besides: [10]),
                      .shot("lane2"), .expect("event:exitRight")],
             // (a passing expect parks the ball, so a shot's LAST event is expected first, then the earlier ones from the log)
             "toll": [.act("goA1"), .wait(1.2), .shot("booth"), .expect("event:short"), .expect("event:booth"),
@@ -2378,6 +2404,135 @@ extension NlTableScene: RulesLabHost {
             "lock": [.act("goA1"), .wait(1.2), .shot("switchLeft"), .expect("event:lockRight"),
                      .shot("ramp"), .expect("event:exitRight"), .expect("event:ramp")],
         ]
+        // NL-SKL-01, NL-SAV-02
+        s["newBallFull"] = [
+            .act("popLeftNext"), .wait(7.5), .drain, .expect("BALL SAVED"), .expect("event:fromBelow"),
+            .assertValue("ballsLeft", 3...3), .wait(1.5), .assertValue("ballSide", 0...0), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 2...2),
+            .wait(3), .assertValue("ballSide", 1...1), .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 1...1),
+        ]                                                                       // (never to game over: that builds another maze, and the next scripts play in it)
+        s["saveTooLate"] = [
+            .wait(12), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 2...2),
+        ]
+        // NL-PRG-01, NL-PRG-03
+        s["vaultFull"] = [
+            .wait(0.6), .assertFlag("vault 0/4", true), .shot("uplink"), .forbid("event:uplink", 1), .markScore, .shot("block1"), .expect("DATA BLOCK 1/4"), .assertScoreExact(500, besides: [10]),
+            .shot("block2"), .expect("DATA BLOCK 2/4"), .shot("block3"), .expect("DATA BLOCK 3/4"), .markScore, .shot("block4"), .expect("SECTOR BREACHED"), .assertScoreExact(500 + 10_000, besides: [10]),
+            .markScore, .shot("uplink"), .expect("event:cellRight"), .expect("event:uplink"), .expect("EXIT ►"), .assertScoreExact(5_000, besides: [10]), .expect("event:fromLeft"), .assertValue("cell", 1...1),
+        ]
+        s["wayOnFull"] = [                                                      // top first; never back the way it came
+            .wait(0.6), .act("goA2"), .wait(1.2), .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"), .shot("uplink"), .expect("event:floorUp"), .expect("EXIT ▲"),
+            .wait(3), .act("goB3fromLeft"), .wait(2.5), .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"), .shot("uplink"), .expect("event:cellRight"), .expect("EXIT ►"),
+        ]
+        // NL-PRG-02
+        s["switchyardFull"] = [
+            .act("goSwitchyard"), .wait(1.2), .assertFlag("▲≠◄", true), .markScore, .shot("ramp"), .expect("DERAIL"), .expect("event:ramp"), .assertScoreExact(1_000, besides: [10]), .assertValue("cell", 1...1),
+            .shot("rails"), .expect("ROUTE OPEN ▲"), .assertFlag("▲=▲", true), .shot("switchRight"), .expect("TURNTABLE ►"), .shot("switchLeft"), .expect("ROUTE OPEN ▲"),
+            .shot("ramp"), .expect("event:exitTop"), .expect("event:floorUp"),
+        ]
+        // NL-PRG-04
+        s["dropFull"] = [
+            .wait(0.6), .shot("block1"), .expect("DATA BLOCK 1/4"), .act("goA2"), .wait(1.2), .drain, .expect("FROM ABOVE"), .expect("event:floorDown"), .assertValue("cell", 0...0), .assertValue("ballsLeft", 3...3),
+            .assertFlag("vault 1/4", true),
+        ]
+        // NL-PRG-05
+        s["wordFull"] = [
+            .act("goA1"), .wait(1.2), .markScore, .shot("lane1"), .expect("event:letter"), .assertScoreExact(500 + 1_000, besides: [10]), .markScore, .shot("lane1"), .expect("event:lane"), .assertScoreExact(500, besides: [10]),
+            .shot("lane2"), .expect("event:letter"), .shot("lane3"), .expect("event:letter"), .markScore, .shot("lane4"), .expect("event:hack"), .assertScoreExact(500 + 1_000 + 10_000, besides: [10]),
+            .shot("lane1"), .expect("event:exitRight"), .expect("ACCESS GRANTED"),
+        ]
+        s["wordShift"] = [
+            .act("goA1"), .wait(1.2), .shot("lane2"), .expect("event:letter"), .assertFlag("word ·A··", true), .act("flipLeft"), .wait(0.8), .assertFlag("word H···", true),
+            .act("flipRight"), .wait(0.8), .assertFlag("word ·A··", true), .act("flipRight"), .wait(0.8), .assertFlag("word ··C·", true),
+        ]
+        // NL-PRG-06
+        s["tollFull"] = [
+            .act("goA1"), .wait(1.2), .markScore, .shot("switchLeft"), .expect("event:token"), .assertScoreExact(500 + 1_000, besides: [10]), .shot("switchRight"), .expect("event:token"), .assertValue("tokens", 2...2),
+            .shot("booth"), .expect("TOLL 3 · YOU HAVE 2"), .assertValue("tokens", 2...2), .assertValue("cell", 0...0), .shot("switchRight"), .expect("event:token"), .assertValue("tokens", 3...3),
+            .markScore, .shot("booth"), .expect("event:exitRight"), .expect("TOLL PAID"), .assertScoreExact(5_000 + 5_000, besides: [10]), .assertValue("tokens", 1...1),
+        ]
+        // NL-PRG-07: A1 has one way out, so its current can't turn there; the maze's own Switchyards sit where two are open
+        s["streamFull"] = [
+            .act("goA1"), .wait(1.2), .assertFlag("flow ►", true), .markScore, .shot("switchLeft"), .expect("FLOW ►"), .assertScoreExact(500 + 1_000, besides: [10]),
+            .markScore, .shot("ramp"), .expect("event:exitRight"), .expect("STREAM ►"), .assertScoreExact(1_000 + 5_000, besides: [10]),
+        ]
+        // NL-PRG-08
+        s["bumperFull"] = [.act("goA1"), .wait(1.2), .markScore]
+            + Array(repeating: [RulesStep.shot("bumper"), .expect("event:bumper"), .wait(0.25)], count: 24).flatMap { $0 }
+            + [.assertFlag("pops 25/25", false), .shot("bumper"), .expect("CLUSTER OVERLOAD"), .shot("bumper"), .expect("event:exitRight"), .expect("OVERLOAD · EXIT ►")]
+        // NL-PRG-09
+        s["lockFull"] = [
+            .act("goA1"), .wait(1.2), .assertFlag("lock -", true), .shot("ramp"), .expect("NOT LOCKED"), .assertValue("cell", 0...0), .wait(1.5), .markScore, .shot("switchRight"), .expect("LOCKED ►"),
+            .assertScoreExact(500 + 2_000, besides: [10]), .shot("ramp"), .expect("event:exitRight"),
+        ]
+        // NL-PRG-10
+        s["wellFull"] = [
+            .act("goA1"), .wait(1.2), .shot("well"), .forbid("event:wellCatch", 1), .markScore, .shot("coilL"), .expect("COIL 1/3"), .assertScoreExact(500, besides: [10]), .shot("coilL"), .expect("COIL 1/3"),
+            .shot("coilR"), .expect("COIL 2/3"), .markScore, .shot("coilB"), .expect("GRAVITY WELL CHARGED"), .assertScoreExact(500 + 10_000, besides: [10]),
+            .markScore, .shot("well"), .assertFlag("well 3/3 on held", true), .act("flip"), .expect("event:exitRight"), .expect("FLING ►"), .assertScoreExact(5_000 + 5_000, besides: [10]),
+        ]
+        s["wellByItself"] = [
+            .act("goA1"), .wait(1.2), .shot("coilL"), .shot("coilR"), .shot("coilB"), .expect("GRAVITY WELL CHARGED"), .wait(1.7), .act("rollIntoWell"), .assertFlag("well 3/3 on held", true), .forbid("FLING", 5), .expect("FLING ►"),
+        ]
+        // NL-PRG-11
+        s["ringFull"] = [
+            .act("goA1"), .wait(1.2), .markScore, .shot("laneL"), .expect("event:laneL"), .assertFlag("ring 8/40", true), .wait(1), .assertFlag("ring 8/40", true), .assertScoreExact(0, besides: [10, 100, 200]),
+            .wait(2.5), .assertFlag("ring 7/40", true), .act("ringNearlyFull"), .assertFlag("ring 36/40", true), .markScore, .shot("laneR"), .expect("RING CHARGED"), .assertScoreExact(10_000 + 100, besides: [10, 100, 200]),
+            .shot("laneL"), .expect("event:exitRight"), .expect("POWER RING · EXIT ►"),
+        ]
+        // NL-PRG-12
+        s["sentinelFull"] = [
+            .act("goA1"), .wait(1.2), .act("sentinelFromTheMiddle"), .assertValue("sentinelX", 395...430), .wait(0.6), .assertValue("sentinelX", 170...205), .act("dodgeSentinel"), .markScore, .shot("ramp"), .expect("MISSED"), .assertScoreExact(1_000, besides: [10]),
+            .act("aimSentinel"), .markScore, .shot("ramp"), .expect("SENTINEL HIT 1/3"), .assertScoreExact(1_000 + 5_000, besides: [10]), .shot("ramp"), .expect("SENTINEL HIT 2/3"),
+            .markScore, .shot("ramp"), .expect("SENTINEL DOWN"), .assertScoreExact(1_000 + 5_000 + 10_000, besides: [10]), .shot("ramp"), .expect("event:exitRight"),
+        ]
+        // NL-PRG-13
+        s["whackFull"] = [
+            .act("goA1"), .wait(1.2), .assertValue("moleUp", 1...5), .markScore, .shot("mole"), .expect("WHACK 1/5"), .assertScoreExact(500 + 2_500, besides: [10]),
+            .wait(0.6), .shot("mole"), .expect("WHACK 2/5"), .wait(0.6), .shot("mole"), .expect("WHACK 3/5"), .wait(0.6), .shot("mole"), .expect("WHACK 4/5"),
+            .wait(0.6), .markScore, .shot("mole"), .expect("SECTOR CLEAR"), .assertScoreExact(500 + 2_500 + 10_000, besides: [10]), .shot("well"), .expect("event:exitRight"), .expect("event:uplink"),
+        ]
+        s["whackPurge"] = [
+            .act("goA1"), .act("noBallSave"), .wait(4.2), .assertValue("moleUp", 1...5), .shot("mole"), .expect("WHACK 1/5"), .forbid("TIME OUT", 58), .expect("TIME OUT · PURGE"), .wait(1.5), .assertValue("ballsLeft", 2...2),
+        ]
+        // NL-MB-01, NL-WIZ-01
+        s["coreFull"] = [
+            .markScore, .act("goCore"), .expect("CORE LOCATED"), .assertScoreExact(2 * 250_000, besides: [10, 20]), .act("goCore"), .forbid("CORE LOCATED", 1), .assertFlag("core 0/3 ×0 1r", true), .shot("fromBehind"), .forbid("event:coreHit", 0.35),
+            .wait(1.5), .markScore, .shot("core"), .expect("CORE HIT 1/3"), .assertScoreExact(2 * 25_500, besides: [20]), .shot("core"), .expect("CORE HIT 2/3"), .assertBalls(1...1),
+            .markScore, .shot("core"), .expect("CORE BREACHED"), .assertScoreExact(2 * 525_500, besides: [20]), .assertBalls(2...2), .act("loseOneBall"), .expect("NEW FIREWALL"), .assertFlag("core 0/3 ×1 2r", true),
+            .shot("core"), .expect("CORE HIT 1/3"), .shot("core"), .expect("CORE HIT 2/3"), .shot("core"), .expect("CORE BREACHED"), .assertBalls(2...2), .act("loseOneBall"), .expect("FIREWALLS FASTER"),
+        ]
+        // NL-SAV-01
+        s["outlanesFull"] = [
+            .wait(0.6), .act("noBallSave"), .assertFlag("allKickbacksLit", true), .assertFlag("saveLit", false), .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
+            .shot("block1"), .shot("block2"), .shot("block3"), .assertFlag("saveLit", false), .shot("block4"), .expect("OUTLANE SAVE LIT"), .assertFlag("saveLit", true),
+            .shot("rightOutlane"), .expect("OUTLANE SAVE"), .assertFlag("saveLit", false), .shot("leftOutlane"), .forbid("KICKBACK", 1.4), .drain, .wait(2.2), .assertFlag("allKickbacksLit", true),
+        ]
+        // NL-BON-01, NL-BON-02
+        s["bonusFull"] = [
+            .wait(0.6), .act("testExitTop"), .expect("event:multiplier"), .assertMultiplier(2), .act("goA1"), .act("goA2"), .wait(1), .assertMultiplier(2),           // the same row again: no more
+            .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .assertMultiplier(6), .act("goA1"), .wait(1), .act("testExitTop"), .wait(2.4), .assertValue("sectors", 2...2),
+            .act("goA1"), .wait(1), .act("noBallSave"), .markScore, .drain, .expect("BONUS 2 SECTORS · 30,000"), .assertScoreExact(30_000), .wait(2), .assertMultiplier(1), .assertValue("sectors", 0...0),
+        ]
+        // NL-NEG-01
+        s["tiltFull"] = [
+            .wait(0.6), .assertFlag("flippersUp", true), .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false), .nudge(.up), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
+            .markScore, .shot("block1"), .expect("DATA BLOCK 1/4"), .assertScoreExact(0), .act("testExitTop"), .wait(2.4), .assertFlag("tilted", false), .assertMultiplier(1),
+            .act("goA1"), .wait(1), .drain, .forbid("event:bonus", 1.5),
+        ]
+        // T8 M10 v2: a whole sector breached, and the Core breached, on a tilted ball: nothing. The flippers are dead, so the ball
+        // would drain in the 1.5 s a .shot takes, and the next one ends the tilt: "fire" shoots again at once.
+        s["tiltVault"] = [
+            .wait(0.6), .act("noBallSave"), .nudge(.left), .nudge(.right), .nudge(.up), .assertFlag("tilted", true), .markScore,
+            .act("fire block1"), .expect("DATA BLOCK 1/4"), .act("fire block2"), .expect("DATA BLOCK 2/4"), .act("fire block3"), .expect("DATA BLOCK 3/4"),
+            .act("fire block4"), .expect("event:breach"), .assertFlag("tilted", true), .assertScoreExact(0),
+            .act("fire uplink"), .expect("event:uplink"), .assertFlag("tilted", true), .assertScoreExact(0), .assertValue("ballsLeft", 3...3),
+        ]
+        s["tiltCore"] = [
+            .act("goCore"), .wait(1.5), .nudge(.left), .nudge(.right), .nudge(.up), .assertFlag("tilted", true), .markScore,
+            .act("fire core"), .expect("CORE HIT 1/3"), .wait(0.2), .act("fire core"), .expect("CORE HIT 2/3"), .wait(0.2),
+            .act("fire core"), .expect("CORE BREACHED"), .assertFlag("tilted", true), .assertScoreExact(0),
+        ]
+        return s
     }()
 
     /// T8 M9: the labs measure Neon's hand-made test maze (its room in A1). At launch the Menu builds a generated maze
@@ -2410,6 +2565,10 @@ extension NlTableScene: RulesLabHost {
         if nudge.tilted { f.insert("tilted") }
         if game.isGameOver { f.insert("gameOver") }
         if let h = column.rulesHooks { f.formUnion(h.flags(self)) }
+        if let f0 = floor { f.insert(f0.room.tagText) }                 // the room's own count: "vault 2/4", "ring 8/40", "sentinel 1/3"
+        if floor?.saveLit == true { f.insert("saveLit") }
+        if floors.allSatisfy({ $0.kickbackLit }) { f.insert("allKickbacksLit") }
+        if leftFlipper.isPressed || rightFlipper.isPressed { f.insert("flippersUp") }
         return f
     }
     func rulesLabValue(_ key: String) -> Int? {
@@ -2417,6 +2576,11 @@ extension NlTableScene: RulesLabHost {
         switch key {
         case "tokens": return tokens
         case "ballsLeft": return game.ballsLeft
+        case "cell": return activeFloor
+        case "sectors": return sectorsThisBall
+        case "ballSide": return balls.first.map { $0.position.x < 300 ? 0 : 1 }          // 0 left flipper, 1 right
+        case "sentinelX": return (room as? NlSentinelRoom).map { Int($0.sentinelX) }
+        case "moleUp": return (room as? NlWhackRoom)?.rulesUp.map { $0 + 1 } ?? 0
         default: return nil
         }
     }
@@ -2498,6 +2662,23 @@ extension NlTableScene: RulesLabHost {
         case "leftOutlane":
             return (CGPoint(x: NlTableLayout.kickFromLeft.x, y: NlTableLayout.outlaneTriggerY + 30),
                     CGVector(dx: 0, dy: -600))
+        case "switchRight": return (CGPoint(x: 386, y: 540), CGVector(dx: 0, dy: 1400))
+        case "rightOutlane":
+            return (CGPoint(x: NlTableLayout.mirrorSum - NlTableLayout.kickFromLeft.x, y: NlTableLayout.outlaneTriggerY + 30), CGVector(dx: 0, dy: -600))
+        case "rails":
+            let a = NlSwitchyardLayout.railsFace.0, b = NlSwitchyardLayout.railsFace.1, n = NlSwitchyardLayout.railsNormal
+            return (CGPoint(x: (a.x + b.x) / 2 + n.dx * 60, y: (a.y + b.y) / 2 + n.dy * 60), CGVector(dx: -n.dx * 1100, dy: -n.dy * 1100))
+        case "coilL", "coilB", "coilR":
+            guard let c = NlGravityWellRoom.coils.first(where: { "coil" + $0.name == name }) else { return nil }
+            return (CGPoint(x: c.x, y: c.y - 55), CGVector(dx: 0, dy: 1200))
+        case "well": return (CGPoint(x: 300, y: 735), CGVector(dx: 0, dy: 450))
+        case "laneL": return (CGPoint(x: 182.8, y: 627.8), CGVector(dx: -524, dy: 1298))
+        case "laneR": return (CGPoint(x: 417.2, y: 627.8), CGVector(dx: 524, dy: 1298))
+        case "mole":
+            guard let i = (room as? NlWhackRoom)?.rulesUp else { return nil }
+            let p = NlWhackRoom.pillars[i]
+            return (CGPoint(x: p.x, y: p.y - 55), CGVector(dx: 0, dy: 1200))
+        case "fromBehind": return (CGPoint(x: 300, y: 925), CGVector(dx: 0, dy: -900))   // at the Core's firewall, away from its gap
         default: return nil
         }
     }
@@ -2523,6 +2704,7 @@ extension NlTableScene: RulesLabHost {
     }
 
     func rulesLabSetHold(_ hold: Bool) {
+        let hold = hold && gameTime >= rulesReleaseUntil                    // an act lets the flippers go for one press
         if rulesHold != hold { rulesHold = hold; updateFlippers() }
     }
 
@@ -2553,6 +2735,25 @@ extension NlTableScene: RulesLabHost {
             game.ballSaved()
         case "goBottom":
             setActiveFloor(0)
+        case "flip", "flipLeft", "flipRight":                  // let go, then one fresh press (the lab holds both flippers up)
+            rulesReleaseUntil = gameTime + 0.6
+            updateFlippers()
+            run(.sequence([.wait(forDuration: 0.2),
+                           .run { [weak self] in self?.robotLeft = action != "flipRight"; self?.robotRight = action == "flipRight"; self?.updateFlippers() },
+                           .wait(forDuration: 0.2),
+                           .run { [weak self] in self?.robotLeft = false; self?.robotRight = false; self?.updateFlippers() }]))
+        case "goA2": rulesLabGo(toCell: 3)
+        case "goB3fromLeft": removeAllBalls(); arrive(.fromLeft, on: 7)
+        case "rollIntoWell":                                    // no .shot: the lab parks a shot ball after 1.5 s, and the well holds it for 6
+            if let (p, v) = rulesLabCannon("well") { _ = rulesLabFireShot(at: p, velocity: v) }
+        case "popLeftNext": nextBelowLeft = true
+        case "sentinelFromTheMiddle": floor?.room.newGame()
+        case "aimSentinel": (room as? NlSentinelRoom)?.rulesX = 300
+        case "dodgeSentinel": (room as? NlSentinelRoom)?.rulesX = 400
+        case "loseOneBall": if balls.count > 1, let b = balls.last { removeBall(b) }
+        case "ringNearlyFull": (room as? NlPowerRingRoom)?.rulesCharge(36)
+        case _ where action.hasPrefix("fire "):                 // a shot with no wait before it and no parking after
+            if let (p, v) = rulesLabCannon(String(action.dropFirst(5))) { _ = rulesLabFireShot(at: p, velocity: v) }
         default:
             print("RULES unknown act \(action)")
         }

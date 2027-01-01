@@ -90,7 +90,7 @@ enum NlCellLayout {
     ]
     /// Left sling: top, corner, tip (the kicking face is tip → top).
     static let slingLeft: [CGPoint] = [
-        CGPoint(x: 132.0, y: 445.0), CGPoint(x: 132.0, y: 300.0), CGPoint(x: 192.1, y: 278.1),
+        CGPoint(x: 132.0, y: 445.0), CGPoint(x: 132.0, y: 312.5), CGPoint(x: 187.6, y: 290.7),
     ]
     /// Left return wire centreline (rail layer, scripted ride): top lane → arch → side wall → inlane.
     static let returnWireLeft: [CGPoint] = [
@@ -128,7 +128,7 @@ enum NlCellLayout {
     ]
     /// Right sling: top, corner, tip (the kicking face is tip → top).
     static let slingRight: [CGPoint] = [
-        CGPoint(x: 468.0, y: 445.0), CGPoint(x: 468.0, y: 300.0), CGPoint(x: 407.9, y: 278.1),
+        CGPoint(x: 468.0, y: 445.0), CGPoint(x: 468.0, y: 312.5), CGPoint(x: 412.4, y: 290.7),
     ]
     /// Right return wire centreline (rail layer, scripted ride): top lane → arch → side wall → inlane.
     static let returnWireRight: [CGPoint] = [

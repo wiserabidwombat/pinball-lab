@@ -289,6 +289,7 @@ final class NlPowerRingRoom: NlRoom {
     // MARK: Labs
 
     #if DEBUG
+    func rulesCharge(_ n: Int) { charge = n; full = false; sinceSpin = 0; leakClock = 0; refreshRing() }
     var shotLabMajorEvents: Set<String> { ["laneL", "laneR"] }
     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "lanes", y: 600)] }
     func shotLabReset() { newGame() }

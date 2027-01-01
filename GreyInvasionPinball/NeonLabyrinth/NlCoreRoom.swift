@@ -225,6 +225,7 @@ final class NlCoreRoom: NlRoom {
         cell.labEvent("coreBreach")
         cell.coreBreached()                                // T8 M7 v3: the 4 × 4 unlock
         pendingExtraBall = true
+        if cell.isTilted { return "CORE BREACHED · MULTIBALL" }   // T8 M10 v2: a tilted ball is paid nothing
         return "CORE BREACHED · JACKPOT \(Self.breachPoints.formatted()) · MULTIBALL"
     }
 

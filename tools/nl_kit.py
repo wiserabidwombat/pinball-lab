@@ -116,6 +116,11 @@ SLING_TIP_L = add(SLING_CORNER_L, _u, 64.0)        # short of the swinging flipp
 SLING_CORNER_L = (SLING_X, 300.0)   # T11 M1 r2: the lowest corner keeping the inlane 50 clear
 SLING_TIP_L = add(SLING_CORNER_L, _u, 64.0)
 SLING_TOP_L = (SLING_X, 445.0)
+# T8 M10 v1 (robot games 2026-12-28: two balls wedged for good at the inlane's bend, one on the guide's slant and one
+# hung between it and the sling's corner post, only 21 pt apart): the inlane under the sling is 60 clear all the way (was 50), so
+# two balls fit side by side and can't brace each other. The corner goes up; the tip slides up its own face, so the kick's line is the same.
+SLING_CORNER_L = (SLING_X, 312.5)
+SLING_TIP_L = add(SLING_TIP_L, unit(SLING_TIP_L, SLING_TOP_L), 13.4)
 
 # ---------------------------------------------------------------- KIT: return wires (every arrival ends in an inlane)
 # One light-rail per side, ridden as a scripted ride (the Lamplight's), released heading down inside the inlane:

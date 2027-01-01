@@ -264,7 +264,7 @@ final class NlWhackRoom: NlRoom {
         let free = Self.pillars.indices.filter { k in
             k != lastPick && (lastBallAt.map { hypot($0.x - Self.pillars[k].x, $0.y - Self.pillars[k].y - Self.depth / 2) > 45 } ?? true)
         }
-        guard let i = free.randomElement() else { gapLeft = 0.2; return }   // the ball is on them: try again shortly
+        guard let i = free.randomElement(using: &labRandom) else { gapLeft = 0.2; return }   // the ball is on them: try again shortly
         lastPick = i
         up = i
         upLeft = Self.upTime
@@ -316,6 +316,7 @@ final class NlWhackRoom: NlRoom {
     // MARK: Labs
 
     #if DEBUG
+    var rulesUp: Int? { up }
     var shotLabMajorEvents: Set<String> { Set(Self.pillars.indices.map { "mole\($0 + 1)" } + ["uplink"]) }
     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "pillars", y: 690)] }
     /// T8 M9: the Shot Lab measures every pillar, so all five stand up and stay up (in play one is up at a time, at

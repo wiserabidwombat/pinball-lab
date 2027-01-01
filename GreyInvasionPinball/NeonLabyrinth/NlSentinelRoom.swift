@@ -51,7 +51,15 @@ final class NlSentinelRoom: NlRoom {
     let solidBlocks: [[CGPoint]] = []
     let targetEvents: [String: String] = [:]
 
-    var sentinelX: CGFloat { C.centerX + Self.patrolHalf * sin(2 * .pi * clock / Self.period) }
+    #if DEBUG
+    var rulesX: CGFloat?                                       // Rules Lab: the Sentinel held here
+    #endif
+    var sentinelX: CGFloat {
+        #if DEBUG
+        if let x = rulesX { return x }
+        #endif
+        return C.centerX + Self.patrolHalf * sin(2 * .pi * clock / Self.period)
+    }
 
     func build(in cell: NlCellFloor) {
         self.cell = cell

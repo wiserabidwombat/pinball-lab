@@ -19,7 +19,11 @@ struct NatTableView: View {
 
     init(onExit: @escaping () -> Void = {}) {
         self.onExit = onExit
+        #if DEBUG
+        let game = NatGame(journal: NatLab.journal), settings = GameSettings()
+        #else
         let game = NatGame(journal: .shared), settings = GameSettings()
+        #endif
         let scene = NatTableScene(game: game, settings: settings)
         scene.isAttractMode = true
         _game = State(initialValue: game)
@@ -60,6 +64,7 @@ struct NatTableView: View {
             #if DEBUG
             showLabScreen()
             NatRobot.startIfRequested(scene: scene, game: game)
+            NatLab.startIfLaunched(scene) { screen = .playing; setPaused(false) }
             #endif
         }
         .onDisappear {

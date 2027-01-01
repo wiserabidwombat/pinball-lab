@@ -117,6 +117,9 @@ final class NatTableScene: SKScene, RendererHostedScene {
     #if DEBUG
     /// The lab's bench: one ball put down where the robot asks, no rules about losing it.
     var isBench = false
+    /// The Shot Lab (NatLab.swift): called every frame while it runs, and how fast its table time goes.
+    var labStep: ((TimeInterval) -> Void)?
+    var labSpeed: (() -> Double)?
     #endif
 
     /// The menu: physics stopped, touches ignored.
@@ -950,7 +953,12 @@ final class NatTableScene: SKScene, RendererHostedScene {
     }
 
     override func update(_ realTime: TimeInterval) {
-        let step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        let frame = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        #if DEBUG
+        let step = frame * (labSpeed?() ?? 1)
+        #else
+        let step = frame
+        #endif
         lastRealTime = realTime
         gameTime += step
         let now = gameTime
@@ -984,6 +992,9 @@ final class NatTableScene: SKScene, RendererHostedScene {
         stepBanners()
         serveBalls()
         freeInlaneJam()
+        #if DEBUG
+        if let labStep { labStep(now); return }                // the lab's ball is its own: no push, no drain, no new ball
+        #endif
         freeStuckBalls()
 
         for ball in balls where ball.isOnFloor && ball.position.y < F.drainLineY && ball.position.x < F.laneWallX { lose(ball) }

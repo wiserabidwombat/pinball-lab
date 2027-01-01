@@ -13,3 +13,5 @@ enum CameraTuning {
     static let followRate: CGFloat = 6, deadZone: CGFloat = 6, margin: CGFloat = 12, hudHeight: CGFloat = 56
 }
 nonisolated(unsafe) var labRandom = SystemRandomNumberGenerator()
+/// The Shot Lab's host needs the whole app (GreyInvasionPinball/Naturalist/NatLab.swift).
+@MainActor enum NatLab { static var journal: FieldJournal { .shared }; static func startIfLaunched(_ scene: NatTableScene, open: @escaping () -> Void) {} }

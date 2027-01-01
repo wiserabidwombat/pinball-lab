@@ -634,6 +634,8 @@ final class NatGame {
     static var isTesting = false
 
     #if DEBUG
+    /// A fresh game with nothing to save a ball: the net is off (the Shot Lab).
+    func labBare() { reset(); isNetLit = false }
     /// Game over, with a few catches, for a picture.
     func labFinish() {
         nettedThisGame = ["lanternFrog", "emberBat", "vaneCrane", "drumBee", "lanternFrog"].compactMap { journal.creature($0) }

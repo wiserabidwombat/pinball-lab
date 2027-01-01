@@ -16,7 +16,7 @@ fi
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Nat</string><key>CFBundleIdentifier</key><string>com.aarontilley.pinballlab.naturalist.mac</string><key>CFBundleName</key><string>Naturalist test</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>27.0</string><key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer><integer>6</integer></array><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
 P
-T=$R/tools/nat_mac; F=($G/Naturalist/*.swift); CORE=(${F:#*/Nat(TableView|Journal|Guide|Hud).swift})
+T=$R/tools/nat_mac; F=($G/Naturalist/*.swift); F=(${F:#*/NatLab.swift}); CORE=(${F:#*/Nat(TableView|Journal|Guide|Hud).swift})
 xcrun swiftc -O -wmo $FLAGS -o $A/MacOS/nat_mac $T/main.swift $T/NatPoses.swift $T/stubs.swift $CORE $SHARED 2>&1 | grep -E "error|Undefined|ld:" | sort -u | head -40 || true
 if [[ $1 == art || $1 == app ]]; then
   xcrun swiftc -Onone $FLAGS -parse-as-library -o $A/MacOS/Nat $T/App.swift $T/stubs.swift $F $SHARED 2>&1 | grep -E "error|Undefined|ld:" | sort -u | head -40 || true

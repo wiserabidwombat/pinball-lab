@@ -34,7 +34,7 @@ struct WsTableView: View {
         let game = WsGame()
         let settings = GameSettings()
         #if DEBUG
-        let silent = WsRobot.mode != nil && !UserDefaults.standard.bool(forKey: "wsShow")
+        let silent = WsLab.isLaunched || WsRobot.mode != nil && !UserDefaults.standard.bool(forKey: "wsShow")
         #else
         let silent = false
         #endif
@@ -63,6 +63,7 @@ struct WsTableView: View {
             LabGamepad.shared.claim("windowSeat", onA: { padA() }, onMenu: { if screen == .playing, !game.isGameOver { setPaused(!isPaused) } })
             #if DEBUG
             WsRobot.startIfRequested(scene: scene, game: game) { screen = .playing }
+            WsLab.startIfLaunched(scene) { screen = .playing; setPaused(false) }
             if WsRobot.mode == "guide" { showGuide = true }
             if WsRobot.mode == "pose", screen != .playing {
                 let p = UserDefaults.standard.string(forKey: "wsPose") ?? ""

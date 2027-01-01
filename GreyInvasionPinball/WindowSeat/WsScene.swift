@@ -22,6 +22,13 @@ final class WsScene: SKScene, RendererHostedScene {
     let silent: Bool
     /// The shot sweep: no drains, no rules.
     var labMode = false
+    /// While `labMode` is on: whether an outlane throws the ball back up (the Shot Lab switches it off).
+    var labKicks = true
+    #if DEBUG
+    /// The Shot Lab (WsLab.swift): called every frame while it runs, and how fast its table time goes.
+    var labStep: ((TimeInterval) -> Void)?
+    var labSpeed: (() -> Double)?
+    #endif
     var robotLog: ((String) -> Void)?
 
     private(set) var balls: [WsBall] = []
@@ -515,7 +522,12 @@ final class WsScene: SKScene, RendererHostedScene {
     // MARK: - The frame
 
     override func update(_ realTime: TimeInterval) {
-        let step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        let frame = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        #if DEBUG
+        let step = frame * (labSpeed?() ?? 1)
+        #else
+        let step = frame
+        #endif
         lastRealTime = realTime
         gameTime += step
         let now = gameTime, dt = CGFloat(step)
@@ -540,6 +552,9 @@ final class WsScene: SKScene, RendererHostedScene {
         }
         slingshots.forEach { $0.settle() }
         stepSpinner(dt)
+        #if DEBUG
+        if let labStep { stepPhone(now); labStep(now); return }   // the lab's ball is its own: no push, no drain, no new ball
+        #endif
         if labMode { stepKicks(now); stepPhone(now); rescueStuck(now); drain(now); return }
         switch mode {
         case .ready: rescueStuck(now)
@@ -732,7 +747,7 @@ final class WsScene: SKScene, RendererHostedScene {
         // outlanes
         if p1.y < 330, p0.y >= 330, kickHeld[id] == nil {
             let side = p1.x < 74 ? 0 : p1.x > 494 && p1.x < 548 ? 1 : -1
-            if side >= 0, labMode || game.useKick(side) { kickHeld[id] = (side, gameTime + 0.35) }
+            if side >= 0, labMode ? labKicks : game.useKick(side) { kickHeld[id] = (side, gameTime + 0.35) }
         }
         if p0.y >= 420, p1.y < 420, (p1.x > 75 && p1.x < 132) || (p1.x > 436 && p1.x < 493), once("inlane", 0.3) { mech(.rollover, 0.4) }
         // into the telephone
@@ -911,6 +926,17 @@ final class WsScene: SKScene, RendererHostedScene {
         return b
     }
     func labClear() { removeAllBalls() }
+    /// One more ball, beside those already there.
+    func labAdd(at p: CGPoint, v: CGVector = .zero) {
+        let b = WsBall(at: p); addChild(b); balls.append(b); b.physicsBody?.velocity = v
+    }
+    /// The Shot Lab's table: no ball, no kickbacks, nothing left over from the last try.
+    func labBare() {
+        removeAllBalls()
+        labKicks = false
+        lastHit = [:]; slowSince = [:]
+        spin = 0; spinTurned = 0; phoneShut = 0
+    }
     func labStart() { labMode = true; mode = .live; removeAllBalls() }
 
     /// Pictures: the table in some state, with everything hanging still. `-tableWs pose -wsPose <name>`

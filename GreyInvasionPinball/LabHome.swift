@@ -197,6 +197,7 @@ struct PinballLabRoot: View {
         case "neon": return .neon                    // Table 08 (opens the table; no labs yet)
         case "quest": return .quest                  // Table 09 (opens the table; no labs yet)
         case "alive": return .alive                  // Table 10 (opens the table; -playlab / -shotlab alive start the labs)
+        case "windowseat": return .windowSeat        // Table 16 (its view starts the Shot Lab on -shotlab windowseat)
         case "naturalist": return .naturalist        // Table 11 (its view starts the Shot Lab on -shotlab naturalist)
         case "kaiju": return .kaiju                  // Table 12 (Kaiju Protocol)
         case "kaijucut": return .kaijuCut            // Table 13 (Kaiju Protocol: Claude Cut)

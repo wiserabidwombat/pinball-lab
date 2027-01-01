@@ -33,7 +33,7 @@ def can(key):
     """The checks there is a lab for on this table."""
     if key in H.RULES_ONLY:
         return ("rules",)
-    if key in H.MAC_TABLES:
+    if key in H.MAC_TABLES | H.SHOTS_ONLY:
         return ("stuck", "walls", "windows", "slings")
     return R.STEPS if key in H.ALL_TABLES else ()
 
@@ -71,6 +71,12 @@ def newest(key):
     return now, dates, pages
 
 
+def reason(whys):
+    """The commonest reason for these stuck balls, in a few words."""
+    known = collections.Counter(w["title"] for w in whys if w and w["kind"] != "unknown").most_common(1)
+    return f": {known[0][0].lower()}" if known else ""
+
+
 def short(step, now):
     d = now.get(step)
     if not d:
@@ -79,7 +85,7 @@ def short(step, now):
         stale = [k for k in H.stale_kinds(d) if k != "feeds"]
         return "older layout" if stale else "up to date"
     if step == "stuck":
-        return f"{d['stuck']} of {d['drops']} stuck"
+        return f"{d['stuck']} of {d['drops']} stuck" + reason([w for w in d.get("why", [])])
     if step == "walls":
         return f"{d['offTable']} off the table"
     if step == "windows":
@@ -88,7 +94,8 @@ def short(step, now):
         s = d.get("sheet")
         return f"{d['fail']} failed" if d["fail"] or not d["done"] else f"{d['pass']} passed, {s['passing']} of {s['total']} rules in full" if s else f"{d['pass']} passed"
     if step == "play":
-        return f"{len(d['summary']['games'])} games"
+        found = [i for part in (d, d.get("second") or {}) for i in (part.get("health") or {}).get("incidents", [])]
+        return f"{len(d['summary']['games']) + len(((d.get('second') or {}).get('summary') or {}).get('games', []))} games" + (f", {len(found)} stuck or lost" + reason([i.get("why") for i in found]) if found else "")
     k = [s for s in d["pairs"] if s["kicked"]]
     return "/".join(f"{100 * s['kickedLost'] / s['kicked']:.0f}%" for s in k) + " lost"
 
@@ -119,6 +126,132 @@ def history(key, most=8):
                 if v is not None:
                     out[name].append((d["date"][:10], form.format(v), v))
     return [(name, out[name][-most:], worse) for _, name, _, _, worse in TRENDS if len(out[name]) > 1]
+
+
+def spots_of(places):
+    once = []
+    for p in places:
+        if apart([p], once):
+            once.append(p)
+    places = once
+    return ", ".join(f"({round(x)}, {round(y)})" for x, y, *_ in places[:4]) + (f" and {len(places) - 4} more" if len(places) > 4 else "")
+
+
+def apart(new, old, near=25):
+    """The places in `new` that aren't in `old`."""
+    return [p for p in new if not any(abs(p[0] - q[0]) < near and abs(p[1] - q[1]) < near for q in old)]
+
+
+def share(a, n, b, m):
+    """Whether two shares differ by more than luck (3 standard errors)."""
+    mid = (a + b) / max(1, n + m)
+    return n and m and abs(a / n - b / m) > 3 * (max(mid * (1 - mid), 0.002) * (1 / n + 1 / m)) ** 0.5
+
+
+def against(step, now, was):
+    """What one check found this time and not the time before: [("worse" | "better" | "changed", text)]. Luck is left out."""
+    out = []
+    add = lambda word, text: out.append((word, text))
+    if step == "timings":
+        if now["hash"] != was["hash"]:
+            add("changed", "the layout is another one")
+        a, b = set(H.stale_kinds(now)) - {"feeds"}, set(H.stale_kinds(was)) - {"feeds"}
+        if a - b:
+            add("worse", f"timings now from an older layout: {', '.join(sorted(a - b))}")
+        if b - a:
+            add("better", f"timings measured again: {', '.join(sorted(b - a))}")
+    elif step == "stuck":
+        a, b = apart(now["spots"], was["spots"]), apart(was["spots"], now["spots"])
+        if a:
+            add("worse", f"stuck at {spots_of(a)}, not before")
+        if b:
+            add("better", f"nothing stuck at {spots_of(b)} any more")
+        if not a and not b and share(now["stuck"], now["drops"], was["stuck"], was["drops"]):
+            add("worse" if now["stuck"] / now["drops"] > was["stuck"] / was["drops"] else "better", f"{was['stuck']} of {was['drops']} stuck before, {now['stuck']} of {now['drops']} now")
+    elif step == "walls":
+        if now["offTable"] != was["offTable"]:
+            add("worse" if now["offTable"] > was["offTable"] else "better", f"{was['offTable']} balls off the table before, {now['offTable']} now")
+        real = lambda d, n: [g["at"] for g in d["leakSpots"] if g["inGameSpeed"] >= n]
+        a, b = apart(real(now, 3), real(was, 1)), apart(real(was, 3), real(now, 1))
+        if a:
+            add("worse", f"balls get through at {spots_of(a)}, not before")
+        if b:
+            add("better", f"nothing gets through at {spots_of(b)} any more")
+        a, b = ([g["at"] for g in d["stuckSpots"]] for d in (now, was))
+        if apart(a, b):
+            add("worse", f"fast balls stuck at {spots_of(apart(a, b))}, not before")
+        if apart(b, a):
+            add("better", f"no fast ball stuck at {spots_of(apart(b, a))} any more")
+    elif step == "windows":
+        a, b = ({(f, s) for f, shots in d["shots"].items() for s, v in shots.items() if v["trials"] >= 2} for d in (now, was))
+        a1, b1 = ({(f, s) for f, shots in d["shots"].items() for s in shots} for d in (now, was))
+        if b - a1:
+            add("worse", "can't be made any more: " + ", ".join(f"{s} ({f})" for f, s in sorted(b - a1)))
+        if a - b1:
+            add("better", "can be made now: " + ", ".join(f"{s} ({f})" for f, s in sorted(a - b1)))
+    elif step == "rules":
+        if (now["fail"], now["done"]) != (was["fail"], was["done"]):
+            add("worse" if now["fail"] > was["fail"] or was["done"] and not now["done"] else "better", f"{was['fail']} failed before, {now['fail']} now" + ("" if now["done"] else ", and the run didn't finish"))
+        if now["pass"] != was["pass"]:
+            add("worse" if now["pass"] < was["pass"] else "better", f"{was['pass']} checks passed before, {now['pass']} now")
+        a, b = ((d.get("sheet") or {}).get("passing") for d in (now, was))
+        if a is not None and b is not None and a != b:
+            add("worse" if a < b else "better", f"{b} rules fully tested before, {a} now")
+    elif step == "play":
+        a, b = now["health"], was["health"]
+        if a["drains_per_min"] and (a["lo"] > b["hi"] or a["hi"] < b["lo"]):
+            add("changed", f"{b['drains_per_min']:.2f} drains a minute before, {a['drains_per_min']:.2f} now")
+        a, b = ([(i["x"], i["y"]) for part in (d, d.get("second") or {}) for i in (part.get("health") or {}).get("incidents", [])] for d in (now, was))
+        if apart(a, b):
+            add("worse", f"balls stuck or lost at {spots_of(apart(a, b))}, not before")
+        if apart(b, a):
+            add("better", f"no ball stuck or lost at {spots_of(apart(b, a))} this time")
+    elif step == "slings" and len(now["pairs"]) == len(was["pairs"]):
+        for i, (a, b) in enumerate(zip(now["pairs"], was["pairs"])):
+            if share(a["kickedLost"], a["kicked"], b["kickedLost"], b["kicked"]):
+                x, y = 100 * a["kickedLost"] / a["kicked"], 100 * b["kickedLost"] / b["kicked"]
+                add("worse" if x > y else "better", (f"slings {i + 1}: " if len(now["pairs"]) > 1 else "") + f"{y:.0f}% of kicked balls lost before, {x:.0f}% now")
+    return out
+
+
+def since_last(key):
+    """{check: (the day of the run before, against(…))}: each check's newest run beside the one before it."""
+    two = {}
+    for f in sorted(glob.glob(os.path.join(LAB, f"ready-{key}-2*.json")), reverse=True):
+        if all(len(two.get(s, ())) == 2 for s in can(key)):
+            break
+        with open(f) as src:
+            d = json.load(src)
+        for s in can(key):
+            if d.get(s) and len(two.setdefault(s, [])) < 2:
+                two[s].append((d["date"][:10], d[s]))
+    out = {}
+    for s, runs in two.items():
+        if len(runs) == 2:
+            try:
+                out[s] = (runs[1][0], against(s, runs[0][1], runs[1][1]))
+            except (KeyError, TypeError, ZeroDivisionError):      # the run before is from when less was kept
+                continue
+    return out
+
+
+SPEEDS = (("tall", "iPad screen, upright"), ("wide", "iPad screen, on its side"), ("iphone", "iPhone frames"), ("ipad", "iPad frames"))
+SPEED_CHECKS = dict(stuck="stuck balls", windows="shots", rules="rules")
+
+
+def at_speed(row):
+    """The newest tools/lab_speed.py run of a table: {way: (state, words, [what differs], [what differed once])}, its day and whether the table changed since."""
+    files = sorted(glob.glob(os.path.join(LAB, f"speed-{row.key}-2*.json")))
+    if not files:
+        return None
+    with open(files[-1]) as f:
+        d = json.load(f)
+    broken = [f"the lab's own {SPEED_CHECKS[c]} run gave nothing: {x['error']}" for c, x in d["differences"].get("lab", {}).items()]
+    ways = {}
+    for w, _ in SPEEDS:
+        real, luck = ([f"{SPEED_CHECKS[c]}: {x}" for c, by in d[k].get(w, {}).items() for x in by.values()] for k in ("differences", "luck"))
+        ways[w] = ("LOOK" if real and w in ("iphone", "ipad") and set(d["differences"][w]) == {"windows"} else "FAIL" if real else "missing" if broken else "PASS", f"{len(real)} differ{'s' if len(real) == 1 else ''}" if real else "nothing to compare with" if broken else "the same", real + broken * (w == "tall"), luck)
+    return dict(ways=ways, date=d["date"][:10], old=when(d["date"]) < changed(row))
 
 
 def turned(points, worse):
@@ -152,6 +285,9 @@ def build():
                 continue
             state = "FAIL" if any(x[1] == "FAIL" for x in c) else "LOOK" if any(x[1] == "WARN" for x in c) else "PASS" if any(x[1] == "PASS" for x in c) else "SEEN"
             cells[s] = dict(state=state, text=short(s, now), old=when(dates[s]) < last, date=dates[s][:10], page=pages[s], notes=[(x[1], x[2]) for x in c])
+        for s, (day, found) in since_last(row.key).items():
+            if "date" in cells[s]:
+                cells[s].update(before=day, found=found)
         got = [c for c in cells.values() if "date" in c]
         fails = [R.TITLES[s] for s, c in cells.items() if c["state"] == "FAIL"]
         missing = [s for s in checks if cells[s]["state"] == "missing"]
@@ -170,7 +306,7 @@ def build():
             word, level = "Ready", "PASS"
         else:
             word, level = "No reference yet", "SEEN"
-        rows.append(dict(row=row, cells=cells, word=word, level=level, history=history(row.key)))
+        rows.append(dict(row=row, cells=cells, word=word, level=level, history=history(row.key), speed=at_speed(row)))
     return rows
 
 
@@ -201,11 +337,31 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
         out.append(f"<tr><td class='t'>{t.number} · {e(t.title)}<td class='{r['level']}'>{r['word']}")
         for s, c in r["cells"].items():
             body = f"{MARK[c['state']]} {e(c['text'])}" + (f"<small>{day(c['date'])}{', table changed since' if c['old'] else ''}</small>" if "date" in c else "")
+            words = [w for w, _ in c.get("found", ())]
+            if words:
+                w = "worse" if "worse" in words else "better" if "better" in words else "changed"
+                body += f"<small><b class='{dict(worse='FAIL', better='PASS', changed='LOOK')[w]}'>{dict(worse='▼ worse', better='▲ better', changed='◆ changed')[w]}</b> than the run before</small>".replace("changed</b> than", "changed</b> since")
             if "page" in c:
                 body = f"<a href='{c['page']}'>{body}</a>"
             out.append(f"<td class='{c['state']}{' old' if c.get('old') else ''}'>{body}")
         out.append("</tr>")
-    out.append("</table></div><h2>What each table needs</h2>")
+    out.append("</table></div><h2>What changed since the run before</h2><p class='dim'>Each check's newest run beside the one before it. Shares that differ only by luck are left out, but one ball at a new place can still be luck.</p>")
+    quiet, alone = [], []
+    for r in rows:
+        name = f"{r['row'].number} · {e(r['row'].title)}"
+        found = [(s, c["before"], w, x) for s, c in r["cells"].items() for w, x in c.get("found", ())]
+        if found:
+            found.sort(key=lambda f: ("worse", "changed", "better").index(f[2]))
+            out.append(f"<details open><summary>{name}</summary><ul>" + "".join(f"<li><b class='{dict(worse='FAIL', better='PASS', changed='LOOK')[w]}'>{w.capitalize()}</b> · {R.TITLES[s]}: {e(x)} <span class='dim'>(before: {day(d)})</span></li>" for s, d, w, x in found) + "</ul></details>")
+        elif any("before" in c for c in r["cells"].values()):
+            quiet.append(name)
+        elif any("date" in c for c in r["cells"].values()):
+            alone.append(name)
+    if quiet:
+        out.append(f"<p>Nothing changed: {', '.join(quiet)}.</p>")
+    if alone:
+        out.append(f"<p>Only one run so far: {', '.join(alone)}.</p>")
+    out.append("<h2>What each table needs</h2>")
     for r in rows:
         notes = [(s, lv, x) for s, c in r["cells"].items() for lv, x in c["notes"] if lv in ("FAIL", "WARN")]
         rest = [(s, lv, x) for s, c in r["cells"].items() for lv, x in c["notes"] if lv not in ("FAIL", "WARN")]
@@ -214,6 +370,23 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
         li = lambda s, lv, x: f"<li>{'<b class=FAIL>Fails:</b> ' if lv == 'FAIL' else '<b class=LOOK>Look:</b> ' if lv == 'WARN' else ''}{R.TITLES[s]}: {e(x)}</li>"
         out.append(f"<details{' open' if any(lv == 'FAIL' for _, lv, _ in notes) else ''}><summary>{r['row'].number} · {e(r['row'].title)}: {r['word'].lower()}</summary><ul>"
                    + "".join(li(*x) for x in notes) + "</ul>" + (f"<details><summary class='dim'>Everything else that was found</summary><ul>{''.join(li(*x) for x in rest)}</ul></details>" if rest else "") + "</details>")
+    fast = [r for r in rows if r["speed"]]
+    if fast:
+        out.append("<h2>In a device's frames, and on an iPad</h2><p class='dim'>The labs play in even steps. Here stuck balls, shots and rules were played again on an iPad's screen, and in uneven frames with some dropped, as on a device, "
+                   "and set beside the lab's own answers. In uneven frames, only what comes back in more runs, and not in control runs with even frames, counts. It says nothing about how smooth a real device is, or whether something is cut off at the screen's edge.</p>"
+                   "<div class='wide'><table><tr><th>Table" + "".join(f"<th>{t}" for _, t in SPEEDS) + "</tr>")
+        for r in fast:
+            v = r["speed"]
+            out.append(f"<tr><td class='t'>{r['row'].number} · {e(r['row'].title)}<small>{day(v['date'])}{', table changed since' if v['old'] else ''}</small>"
+                       + "".join(f"<td class='{v['ways'][w][0]}{' old' if v['old'] else ''}'>{MARK[v['ways'][w][0]]} {e(v['ways'][w][1])}" for w, _ in SPEEDS) + "</tr>")
+        out.append("</table></div>")
+        for r in fast:
+            real = [(t, x) for w, t in SPEEDS for x in r["speed"]["ways"][w][2]]
+            luck = [(t, x) for w, t in SPEEDS for x in r["speed"]["ways"][w][3]]
+            if real or luck:
+                li = lambda found: "".join(f"<li>{t} · {e(x)}</li>" for t, x in found)
+                out.append(f"<details{' open' if real else ''}><summary>{r['row'].number} · {e(r['row'].title)}</summary>" + (f"<ul>{li(real)}</ul>" if real else "")
+                           + (f"<p class='dim'>Luck: not seen again, or about as often in even frames:</p><ul class='dim'>{li(luck)}</ul>" if luck else "") + "</details>")
     out.append("<h2>How the numbers have moved</h2><p class='dim'>Each check's last runs, oldest first. A different setting or more balls can move a number a little.</p>")
     for r in rows:
         if not r["history"]:
@@ -231,6 +404,14 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
     print(f"{'Table':24}{'Now':18}" + "".join(f"{R.TITLES[s][:16]:18}" for s in R.STEPS))
     for r in rows:
         print(f"{str(r['row'].number) + ' ' + r['row'].title:24}{r['word']:18}" + "".join(f"{MARK[c['state']] + ' ' + c['text'] + ('*' if c.get('old') else ''):18}" for c in r["cells"].values()))
+    for r in rows:
+        for s, c in r["cells"].items():
+            for w, x in c.get("found", ()):
+                print(f"{r['row'].title}: {w}: {R.TITLES[s].lower()}: {x}")
+    for r in fast:
+        for w, t in SPEEDS:
+            for x in r["speed"]["ways"][w][2]:
+                print(f"{r['row'].title}: differs: {t}: {x}")
     print("* the table has changed since\nREADINESS PAGE: " + path)
 
 

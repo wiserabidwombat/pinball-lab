@@ -1104,6 +1104,7 @@ nonisolated struct PlayIncident: Codable {
     let upper: Bool
     let time: Double        // seconds into the game
     var flightFile: String? = nil   // 5-second 120 Hz flight-recorder dump beside the report
+    var stop: LabStop? = nil        // what held the ball there (tools/lab_why.py says it in words)
 }
 
 /// One of a table's goals, as its How to Play describes it. The host reports `objective(name)` when it happens.
@@ -1860,7 +1861,7 @@ final class PlayLab {
             r.last = view.now
             if before < Self.restLimit, r.still >= Self.restLimit {
                 current?.incidents.append(PlayIncident(kind: "atRest", x: Double(r.at.x).rounded(), y: Double(r.at.y).rounded(),
-                                                       upper: b.isUpper, time: (r.since - gameStart).rounded()))
+                                                       upper: b.isUpper, time: (r.since - gameStart).rounded(), stop: LabStop.look(at: b.position, in: host)))
                 requestCapture("incident:atRest", now: view.now)
             }
             now[b.id] = r
@@ -2243,6 +2244,8 @@ final class PlayLab {
     func incident(_ i: PlayIncident) {
         var copy = i
         copy.flightFile = dumpFlight(reason: "incident-\(i.kind)", at: i.time)
+        // Now, before the table's watchdog moves the ball.
+        if i.kind == "stuck" || i.kind == "heldTooLong" { copy.stop = copy.stop ?? LabStop.look(at: CGPoint(x: i.x, y: i.y), in: host) }
         current?.incidents.append(copy)
         requestCapture("incident:" + i.kind, now: gameStart + i.time)
     }

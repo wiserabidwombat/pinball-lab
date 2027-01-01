@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import lab_health  # noqa: E402
 import lab_reports  # noqa: E402
+import lab_why as Y  # noqa: E402
 import playlab_brief as B  # noqa: E402
 
 LAB = os.path.join(ROOT, "ShotLab")
@@ -38,11 +39,11 @@ GRID = 4.0
 STEP = 1 / 120
 FALLBACK_LIMIT = 2460.0
 # table → the folder of its layout file, for its speed limit
-LAYOUTS = {"greyinvasion": "TableLayout.swift", "cthulhu": "Cthulhu/CthTableLayout.swift", "monsoon": "Monsoon/MonTableLayout.swift",
+LAYOUTS = {"orbit": "Orbit/OrbitTableLayout.swift", "greyinvasion": "TableLayout.swift", "cthulhu": "Cthulhu/CthTableLayout.swift", "monsoon": "Monsoon/MonTableLayout.swift",
            "lamplight": "Lamplight/LmpTableLayout.swift", "grandtour": "Tour/TourTableLayout.swift", "chomp": "Chomp/ChompTableLayout.swift",
            "neon": "NeonLabyrinth/NlTableLayout.swift", "quest": "QuestFlipper/QfTableLayout.swift", "kaiju": "Kaiju/KaijuTableLayout.swift",
            "kaijucut": "KaijuCut/KcTableLayout.swift",
-           "midnight": "Midnight/McTune.swift"}
+           "windowseat": "WindowSeat/WsTableLayout.swift", "midnight": "Midnight/McTune.swift"}
 
 
 def slug_of(name):
@@ -286,7 +287,7 @@ def read(walls, trials, shots, limit):
         if found:
             leaks.append(found)
         if t["outcome"] == "stuck" and t.get("rest"):
-            stuck.append(dict(at=t["rest"], shot=[round(s[k], 2) for k in ("x", "y", "vx", "vy")]))
+            stuck.append(dict(at=t["rest"], why=Y.explain_trial(t, walls.table)[0], shot=[round(s[k], 2) for k in ("x", "y", "vx", "vy")]))
     return leaks, stuck, outcomes
 
 
@@ -339,7 +340,7 @@ def report(walls, shots, trials, meta):
                    leakSpots=[dict(at=g["at"], balls=len(g["items"]), off=sum(i["off"] for i in g["items"]),
                                    outer=any(i["outer"] for i in g["items"]), slowest=min(i["fired"] for i in g["items"]),
                                    inGameSpeed=sum(not i["onlyAtLimit"] for i in g["items"]), example=g["items"][0]["shot"]) for g in groups],
-                   stuckSpots=[dict(at=g["at"], balls=len(g["items"]), example=g["items"][0]["shot"]) for g in rests])
+                   stuckSpots=[dict(at=g["at"], balls=len(g["items"]), why=max((i["why"] for i in g["items"]), key=lambda w: w["kind"] != "unknown"), example=g["items"][0]["shot"]) for g in rests])
     stem = os.path.join(LAB, f"leaks-{slug_of(walls.table)}-{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H-%M-%SZ}")
     json.dump(summary, open(stem + ".json", "w"), indent=1)
     svg(walls, groups, rests, stem + ".svg")
@@ -353,7 +354,7 @@ def report(walls, shots, trials, meta):
         lines += ["| Spot | Balls | Off the table | Slowest | Try it again (PATHS) |", "|---|---|---|---|---|"]
         lines += [f"| {g['at'][0]}, {g['at'][1]}{' (outer wall)' if g['outer'] else ''} | {g['balls']} | {g['off']} | {g['slowest']} | `{','.join(map(str, g['example']))}` |" for g in summary["leakSpots"]]
     for g in summary["stuckSpots"]:
-        lines.append(f"- Stuck at ({g['at'][0]}, {g['at'][1]}): {g['balls']}, e.g. `{','.join(map(str, g['example']))}`")
+        lines.append(f"- Stuck at ({g['at'][0]}, {g['at'][1]}): {g['balls']}, e.g. `{','.join(map(str, g['example']))}`. {g['why']['title']}. {g['why']['text']}")
     open(stem + ".md", "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
     print(f"LEAKS: {stem}.json")

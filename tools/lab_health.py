@@ -24,7 +24,10 @@ import lab_reports
 PRINT_LOCK = threading.Lock()
 
 # Neon's maze starts in one room (NL_ROOM, the Vault by default); these scripts play another one: script → room.
-RULES_ROOMS = {"neon": {"bumper": "Bumper", "lock": "Lock", "stream": "Stream", "toll": "Toll", "word": "Word"}}
+RULES_ROOMS = {"neon": {"bumper": "Bumper", "lock": "Lock", "stream": "Stream", "toll": "Toll", "word": "Word",
+                        "bumperFull": "Bumper", "lockFull": "Lock", "ringFull": "PowerRing", "sentinelFull": "Sentinel",
+                        "streamFull": "Stream", "tollFull": "Toll", "wellByItself": "GravityWell", "wellFull": "GravityWell",
+                        "whackFull": "Whack", "whackPurge": "Whack", "wordFull": "Word", "wordShift": "Word"}}
 
 
 def log(msg):
@@ -34,6 +37,7 @@ def log(msg):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import lab_device  # noqa: E402
+import lab_why as Y  # noqa: E402
 import playlab_report as R  # noqa: E402
 import rules_doc as RD  # noqa: E402
 import shotlab_windows as W  # noqa: E402
@@ -60,6 +64,7 @@ def held_on_purpose(table, incident):
     return bool(m) and math.hypot(incident["x"] - float(m[1]), incident["y"] - float(m[2])) < 24
 
 
+SHOTS_ONLY = {"orbit", "windowseat"}   # a Shot Lab, but no rules or robot games in the shared labs
 MAC_TABLES = {"midnight"}      # run on the Mac without a simulator (tools/lab_mac): no rules or robot games yet
 RULES_ONLY = set()             # tables with a Rules Lab and no Shot Lab or robots yet: the other steps are left out
 
@@ -126,6 +131,21 @@ def plunger_rest(table):
     return spot
 
 
+def waiting(rests, plunger, r=9, near=25):
+    """Which of the balls lying still wait in the shooter lane: the one on the plunger, and every ball stacked on one that waits
+    (touching it, higher up, still in the lane). Their places in `rests`."""
+    if not plunger:
+        return set()
+    out = {i for i, p in enumerate(rests) if math.dist(p[:2], plunger) < near}
+    grew = bool(out)
+    while grew:
+        more = {i for i, p in enumerate(rests) if i not in out and abs(p[0] - plunger[0]) < 2 * r
+                and any(p[1] > rests[j][1] and math.dist(p[:2], rests[j][:2]) < 2 * r + 4 for j in out)}
+        out |= more
+        grew = bool(more)
+    return out
+
+
 def stuck_summary(d):
     trials = d.get("trials", [])
     out = collections.Counter(t.get("outcome", "?") for t in trials)
@@ -133,7 +153,7 @@ def stuck_summary(d):
     # 2026-12-08: a ball that rolls back into the shooter lane and sits on the plunger is waiting to be plunged, not
     # stuck (it was 8–9 of 80 drops on five tables, accepted as "stuck" at the same spot on each). Counted apart.
     plunger = d.get("plunger") or plunger_rest(d.get("table"))
-    shooter = 0
+    shooter, stops = 0, collections.defaultdict(list)
     for t in trials:
         if t.get("outcome") == "stuck" and t.get("rest"):
             x, y = t["rest"][:2]
@@ -149,9 +169,12 @@ def stuck_summary(d):
                     s[3] = max(s[3], far)
                     break
             else:
-                spots.append([round(x), round(y), 1, far])
+                s = [round(x), round(y), 1, far]
+                spots.append(s)
+            stops[s[0], s[1]] += [(k, None) for k in t.get("stops") or [t.get("stop")]]
     return dict(drops=len(trials), stuck=out.get("stuck", 0) - shooter, shooter_lane=shooter, moving=out.get("moving", 0),
-                freed=sum(1 for t in trials if t.get("flipFreed")), spots=sorted(spots, key=lambda s: -s[2]))
+                freed=sum(1 for t in trials if t.get("flipFreed")), spots=sorted(spots, key=lambda s: -s[2]),
+                why=[dict(Y.spot(v, d.get("table", "")), at=list(k)) for k, v in stops.items()])
 
 
 def windows_summary(d):
@@ -197,8 +220,9 @@ def play_summary(d):
         for k, v in g.get("intent", {}).items():
             intent[k] += v
     unreached = [o for o in objectives if o not in reached] if len(aim_games) >= 2 else []
+    whys = {id(i): w for _, i, w in Y.explain_games(d)}
     return dict(games=len(games), drains_per_min=round(rate, 2), lo=round(lo, 2), hi=round(hi, 2), skills=skills,
-                incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s) for _, s, i in a["incidents"] if not held_on_purpose(d["table"], i)],
+                incidents=[dict(kind=i["kind"], x=round(i["x"]), y=round(i["y"]), skill=s, why=whys.get(id(i))) for _, s, i in a["incidents"] if not held_on_purpose(d["table"], i)],
                 objectives=objectives, reached=reached, unreached=unreached, aims=aims, intent=dict(intent), flags=a["flags"])
 
 
@@ -516,7 +540,10 @@ def run_table(table, steps, args, env, games, prefix=""):
             for script, room in RULES_ROOMS.get(table, {}).items():     # these again, in the room they are about
                 more = run(["tools/shotlab_run.sh", table, "ruleslab"], dict(rules_env, RULES_SCRIPT=script, SKIP_BUILD="1", NL_ROOM=room, SIMCTL_CHILD_NL_ROOM=room), prefix=prefix)
                 keep = [l for l in out.splitlines() if f"[{script}]" not in l and not l.startswith(f"RULES SCRIPT {script}:")]
-                out = "\n".join(keep + more.rsplit("▶ Retrying launch", 1)[-1].splitlines())
+                again = more.rsplit("▶ Retrying launch", 1)[-1].splitlines()
+                # A script played alone prints no "RULES SCRIPT" line, only its "RULES DONE": it counts as one.
+                again += [re.sub(r" \(\d+ scripts?\)$", "", l.strip()).replace("RULES DONE", "RULES SCRIPT", 1) for l in again if l.startswith(f"RULES DONE {script}:")]
+                out = "\n".join(keep + again)
         passes = sum(1 for l in out.splitlines() if l.startswith("RULES PASS "))
         fails = [l[len("RULES FAIL "):].strip() for l in out.splitlines() if l.startswith("RULES FAIL ")]
         scripts = {}

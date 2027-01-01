@@ -10,7 +10,8 @@ What it drops, only where a ball can be (tools/shotlab_drops.py):
   fast     as many, up to the fastest ball of the table's robot games
   three    a third as many times three balls together
 and on a table with a ride test, what got stuck in the ramps and loops. A ball counts as stuck when it lies still for 4 s and one flip
-of every flipper doesn't move it, and as going in circles when it keeps moving inside 60 pt for 6 s. A ball on the plunger is waiting.
+of every flipper doesn't move it, and as going in circles when it keeps moving inside 60 pt for 6 s. A ball on the plunger is
+waiting, and so is one stacked on a ball that waits.
 
 Each spot's ball is then dropped again REPLAYS times (200), a little differently each time (± 5 pt, ± 3°, ± 10 % speed). Ending there one
 time in ten or more: a trap. Less often: rare. Never again: luck. Whether the robots' balls come near it says if it matters in play.
@@ -22,6 +23,8 @@ import argparse, collections, html, json, math, os, re, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import lab_health as H  # noqa: E402
+import lab_reports  # noqa: E402
+import lab_why as Y  # noqa: E402
 import shotlab_leaks as L  # noqa: E402
 import shotlab_stuck as S  # noqa: E402
 
@@ -41,18 +44,20 @@ def lab(table, start, env, scenario="", **more):
     return m[-1]
 
 
-def found(d, way, plunger):
+def found(d, way, plunger, r):
     """The stuck and circling balls of one run: [dict(at, way, drop, touching, path, events, circle)]."""
     out, waiting = [], 0
     for t in d["trials"]:
         if t["outcome"] not in ("stuck", "circling"):
             continue
-        for at in t.get("rests") or [t["rest"]]:
-            if plunger and math.dist(at[:2], plunger) < 25:
-                waiting += 1
+        rests = t.get("rests") or [t["rest"]]
+        lane = H.waiting(rests, plunger, r)
+        waiting += len(lane)
+        for n, at in enumerate(rests):
+            if n in lane:
                 continue
             out.append(dict(at=at[:2], way=way, drop=t.get("drops") or [t["drop"]], touching=t.get("touching") or [], path=t.get("path"),
-                            events=t["events"][-4:], circle=t["outcome"] == "circling"))
+                            events=t["events"][-4:], circle=t["outcome"] == "circling", stop=(t.get("stops") or [t.get("stop")] * 9)[n]))
     return out, waiting
 
 
@@ -69,6 +74,9 @@ SETUPS = {"lamplight": dict(booksdown="the bookshelf down", catmantel="the cat o
           "monsoon": dict(devilraging="the dust devil raging"), "greyinvasion": dict(bankdown="the fighter bank down"), "neon": dict(breached="the blocks down"), "kaijucut": dict(towersdown="the towers down")}
 
 
+ONE_BALL = {"orbit"}           # tables that never have two balls: nothing to drop together
+
+
 def study(table, scenario, env):
     drops, replays = int(env.get("DROPS", "300")), int(env.get("REPLAYS", "200"))
     walls = json.load(open(lab(table, "walls", env, scenario)))
@@ -78,10 +86,10 @@ def study(table, scenario, env):
     top, _ = L.fastest_in_play(slug)
     top = min(top or 0.9 * L.limit_of(table), L.limit_of(table))
     items, runs = [], {}
-    for way, more in (("calm", dict(DROPS=drops, FASTEST=600)), ("fast", dict(DROPS=drops, FASTEST=round(top))), ("three", dict(DROPS=drops // 3, FASTEST=round(top), BALLS=3))):
+    for way, more in [x for x in (("calm", dict(DROPS=drops, FASTEST=600)), ("fast", dict(DROPS=drops, FASTEST=round(top))), ("three", dict(DROPS=drops // 3, FASTEST=round(top), BALLS=3))) if x[0] != "three" or table not in ONE_BALL]:
         f = lab(table, "scatter", env, scenario, **more)
         d = json.load(open(f))
-        got, waiting = found(d, way, plunger)
+        got, waiting = found(d, way, plunger, w.radius)
         items += got
         runs[way] = dict(file=os.path.basename(f), tries=len(d["trials"]), stuck=len(got), waiting=waiting, moving=sum(t["outcome"] == "moving" for t in d["trials"]))
         print(f"  {WAYS[way]}: {len(d['trials'])} tries, {len(got)} stuck", flush=True)
@@ -89,7 +97,7 @@ def study(table, scenario, env):
         WAYS[setup] = "with " + words
         f = lab(table, "scatter", env, setup, DROPS=drops, FASTEST=round(top))
         d = json.load(open(f))
-        got, waiting = found(d, setup, plunger)
+        got, waiting = found(d, setup, plunger, w.radius)
         items += got
         runs[setup] = dict(file=os.path.basename(f), tries=len(d["trials"]), stuck=len(got), waiting=waiting, moving=sum(t["outcome"] == "moving" for t in d["trials"]))
         print(f"  {WAYS[setup]}: {len(d['trials'])} tries, {len(got)} stuck", flush=True)
@@ -109,12 +117,14 @@ def study(table, scenario, env):
         else:
             s["items"].append(it)
     grid, used = S.replay_grid(LAB, slug, 4)
+    robots = [lab_reports.load(os.path.join(LAB, f)) for f in used]
     for s in sorted(spots, key=lambda s: -len(s["items"])):
         s["played"] = S.seen(grid, *s["at"]) if used else None
         s["count"], s["ways"] = len(s["items"]), dict(collections.Counter(i["way"] for i in s["items"]))
         s["circle"] = all(i["circle"] for i in s["items"])
         s["touching"] = [k for k, _ in collections.Counter(k for i in s["items"] for k in i["touching"]).most_common(4)]
         s["speed"] = next((v for v in (entry_speed(i["path"]) for i in s["items"]) if v), None)
+        s["why"] = Y.spot([(i.get("stop"), None) for i in s["items"]], walls["table"], max((Y.longest_stay(d, s["at"]) for d in robots), default=None))
         s["path"] = next((i["path"] for i in s["items"] if i["path"]), None)
         one = next((i for i in s["items"] if len(i["drop"]) == 1 and i["way"] != "rides"), None)
         if one:
@@ -127,7 +137,7 @@ def study(table, scenario, env):
             s["again"], s["replays"] = None, 0
             s["verdict"] = "trap" if s["count"] > 1 else "rare"
         s["items"] = s["items"][:6]
-        print(f"  ({s['at'][0]:.0f}, {s['at'][1]:.0f}): {s['count']} stuck; " + (f"{s['again']} of {s['replays']} replays end there" if s["replays"] else "not replayed") + f": {s['verdict']}", flush=True)
+        print(f"  ({s['at'][0]:.0f}, {s['at'][1]:.0f}): {s['count']} stuck; " + (f"{s['again']} of {s['replays']} replays end there" if s["replays"] else "not replayed") + f": {s['verdict']}{Y.short(s['why'])}", flush=True)
     return dict(table=table, name=walls["table"], scenario=scenario, date=time.strftime("%Y-%m-%dT%H-%M-%SZ", time.gmtime()), layout=walls["layout"], top=round(top),
                 runs=runs, spots=sorted(spots, key=lambda s: ("trap", "circle", "rare", "luck").index(s["verdict"])), games=len(used), walls=os.path.basename(f"walls-{walls['layout']}.json"))
 
@@ -154,8 +164,8 @@ def page(r, path):
     for i, s in enumerate(r["spots"], 1):
         play = "No robot games to compare with" if s["played"] is None else f"Robots' balls come here ({s['played']} frames)" if s["played"] else "No robot's ball came near it"
         rows.append(f"<li><b class='{s['verdict']}'>{i}. {VERDICT[s['verdict']]}</b> at ({s['at'][0]:.0f}, {s['at'][1]:.0f}): {s['count']} ball{'s' if s['count'] != 1 else ''} ({', '.join(f'{v} {WAYS[w]}' for w, v in s['ways'].items())}). "
-                    + (f"Dropped again, {s['again']} of {s['replays']} ended there. " if s["replays"] else "") + (f"It lay against: {e(', '.join(s['touching']))}. " if s["touching"] else "")
-                    + (f"It came at up to {s['speed']} pt/s. " if s["speed"] else "") + play + ".</li>")
+                    + (f"Dropped again, {s['again']} of {s['replays']} ended there. " if s["replays"] else "") + (f"<b>{e(s['why']['title'])}.</b> {e(s['why']['text'])} " if s.get("why") else (f"It lay against: {e(', '.join(s['touching']))}. " if s["touching"] else "")
+                    + (f"It came at up to {s['speed']} pt/s. " if s["speed"] else "")) + play + ".</li>")
     tries = "".join(f"<tr><td>{WAYS[w].capitalize()}<td>{v['tries']}<td>{v['stuck']}<td>{v['waiting']}<td>{v['moving']}</tr>" for w, v in r["runs"].items())
     open(path, "w").write(f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(r['name'])}: where balls get stuck</title><style>
 :root{{color-scheme:light dark;--bg:#fff;--fg:#1c1c1e;--soft:#66666c;--line:#dedee2;--wall:#aeb2bc;--trap:#c62828;--circle:#8e3fb5;--rare:#b26a00;--luck:#5f6672;--path:#1f6fd1}}
@@ -165,7 +175,7 @@ main{{display:flex;flex-wrap:wrap;gap:24px;margin-top:16px}}main>svg{{width:380p
 circle.trap{{fill:var(--trap)}}circle.circle{{fill:var(--circle)}}circle.rare{{fill:var(--rare)}}circle.luck{{fill:var(--luck)}}text{{fill:var(--bg);text-anchor:middle;font-weight:700}}b.trap{{color:var(--trap)}}b.circle{{color:var(--circle)}}b.rare{{color:var(--rare)}}b.luck{{color:var(--luck)}}
 ul{{list-style:none;padding:0}}li{{margin:10px 0}}table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;border-top:1px solid var(--line);padding:6px 10px 6px 0;font-size:14px}}</style>
 <h1>{e(r['name'])}: {lead}</h1><p class="soft">{r['date'][:10]}{' · set up as ' + e(r['scenario']) if r['scenario'] else ''} · layout {r['layout']} · fast means up to {r['top']} pt/s</p><main>{''.join(svg)}</svg><section>
-<ul>{''.join(rows) or '<li>No ball got stuck anywhere.</li>'}</ul><table><tr><th>Drops<th>Tries<th>Stuck<th>Waiting on the plunger<th>Still moving at the end</tr>{tries}</table>
+<ul>{''.join(rows) or '<li>No ball got stuck anywhere.</li>'}</ul><table><tr><th>Drops<th>Tries<th>Stuck<th>Waiting in the shooter lane<th>Still moving at the end</tr>{tries}</table>
 <p class="soft">A trap catches one in ten or more of nearly the same balls, a rare spot fewer, and luck means none of them. Blue lines are the last three seconds of the ball.</p></section></main></html>
 """)
 

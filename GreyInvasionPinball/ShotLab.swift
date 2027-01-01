@@ -220,6 +220,8 @@ final class ShotLab {
         var rests: [[Double]]?           // scatter with several balls: where each one that stuck sat
         var drops: [[Double]]?           // … and where each was dropped
         var touching: [String]?          // scatter: what a stuck ball lay against
+        var stop: LabStop?               // scatter, leak: what held a stuck ball there
+        var stops: [LabStop]?            // … each of several balls
         var flipFreed: Bool?             // scatter: it sat still until the flip test moved it
         var ride: RideRun?               // rides: what the ball did at the ramp; a sweep: the first ramp a flip got into
         var path: String?                // fine sweep: the ball from the flip to the shot, "x,y;…", every fourth step; scatter: a stuck ball's last 3 s
@@ -369,6 +371,7 @@ final class ShotLab {
     static let fineStep = 1.0 / 120
     private var fineRange: ClosedRange<Double> = 0...0
     private var refined = false, finePath: [String] = []
+    private var speeds: [Int] = [], wayIn: (speeds: [Int], path: [String]) = ([], [])     // a dropped ball's, and as they were when it lay still
     private var varies: Bool { fine > 0 && (refined || index % 2 == 1) }
     /// Scatter, `-shotlab-balls 3` (BALLS=3 tools/shotlab_run.sh): that many balls dropped together.
     private let together = max(1, UserDefaults.standard.integer(forKey: "shotlab-balls"))
@@ -931,6 +934,7 @@ final class ShotLab {
         let p = ball.position
         let here = [(Double(p.x) * 10).rounded() / 10, (Double(p.y) * 10).rounded() / 10]
         if p.y < Self.drainY { finishTrial("drain", now: now, seconds: now - at); return }
+        if frames % 12 == 0 { speeds.append(Int(hypot(ball.velocity.dx, ball.velocity.dy))); if speeds.count > 50 { speeds.removeFirst() } }
         if startKind == .scatter {
             if frames % 4 == 0 { finePath.append("\(Int(p.x)),\(Int(p.y))"); if finePath.count > 90 { finePath.removeFirst() } }
             // Moving, but going nowhere: six seconds inside a square of 60 pt without lying still.
@@ -938,8 +942,8 @@ final class ShotLab {
             if max(wider.width, wider.height) > Self.circleSize { box = CGRect(origin: p, size: .zero); boxSince = now } else { box = wider }
             if flipTestAt == nil, now - boxSince > Self.circleTime, restSince.map({ now - $0 < 1 }) ?? true {
                 current?.rest = here
-                current?.touching = touched(ballNode(near: p))
-                current?.path = finePath.joined(separator: ";")
+                wayIn = (speeds, finePath)
+                noteStuck(p)
                 finishTrial("circling", now: now, seconds: now - at)
                 return
             }
@@ -982,6 +986,7 @@ final class ShotLab {
         } else {
             restSince = now
             restPoint = p
+            wayIn = (speeds, finePath)
         }
     }
 
@@ -1021,9 +1026,11 @@ final class ShotLab {
     }
 
     private func noteStuck(_ p: CGPoint) {
+        current?.stop = LabStop.look(at: p, in: host)
+        current?.stop?.way = wayIn.speeds
         guard startKind == .scatter else { return }
         current?.touching = touched(ballNode(near: p))
-        current?.path = finePath.joined(separator: ";")
+        current?.path = wayIn.path.joined(separator: ";")
     }
 
     /// The ball the table put (or has) at a point: the nearest moving round body.
@@ -1069,6 +1076,7 @@ final class ShotLab {
                 current?.rests = rests
                 current?.rest = rests.first
                 current?.touching = still.flatMap { touched($0.node) ?? [] }
+                if let scene = host as? SKScene { current?.stops = still.map { LabStop.look(at: $0.node, in: scene) } }
                 finishTrial("stuck", now: now, seconds: now - at)
             }
             return
@@ -1127,6 +1135,7 @@ final class ShotLab {
             if let seconds { trial.seconds = seconds }
             if fine > 0, !["none", "drain", "invalid"].contains(outcome) { trial.path = finePath.joined(separator: ";") }
             finePath.removeAll()
+            speeds.removeAll()
             lateDrain = (startKind == .cradle || startKind == .pass)
                 && trial.plannedDelay >= 0.55 && outcome == "drain"
                 && trial.crossings.isEmpty && trial.events.isEmpty && fine == 0

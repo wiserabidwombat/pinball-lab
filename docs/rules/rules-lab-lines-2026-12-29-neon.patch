@@ -1,0 +1,323 @@
+--- a/GreyInvasionPinball/NeonLabyrinth/NlPowerRingRoom.swift
++++ b/GreyInvasionPinball/NeonLabyrinth/NlPowerRingRoom.swift
+@@ -289,6 +289,7 @@
+     // MARK: Labs
+ 
+     #if DEBUG
++    func rulesCharge(_ n: Int) { charge = n; full = false; sinceSpin = 0; leakClock = 0; refreshRing() }
+     var shotLabMajorEvents: Set<String> { ["laneL", "laneR"] }
+     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "lanes", y: 600)] }
+     func shotLabReset() { newGame() }
+--- a/GreyInvasionPinball/NeonLabyrinth/NlSentinelRoom.swift
++++ b/GreyInvasionPinball/NeonLabyrinth/NlSentinelRoom.swift
+@@ -51,7 +51,15 @@
+     let solidBlocks: [[CGPoint]] = []
+     let targetEvents: [String: String] = [:]
+ 
+-    var sentinelX: CGFloat { C.centerX + Self.patrolHalf * sin(2 * .pi * clock / Self.period) }
++    #if DEBUG
++    var rulesX: CGFloat?                                       // Rules Lab: the Sentinel held here
++    #endif
++    var sentinelX: CGFloat {
++        #if DEBUG
++        if let x = rulesX { return x }
++        #endif
++        return C.centerX + Self.patrolHalf * sin(2 * .pi * clock / Self.period)
++    }
+ 
+     func build(in cell: NlCellFloor) {
+         self.cell = cell
+--- a/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift
++++ b/GreyInvasionPinball/NeonLabyrinth/NlTableScene.swift
+@@ -433,6 +433,7 @@
+     private var robotRight = false
+     #if DEBUG
+     private var rulesLab: RulesLab?
++    private var rulesReleaseUntil: TimeInterval = -1
+     private var rulesHold = false
+     #endif
+ 
+@@ -2335,7 +2336,7 @@
+             ("block3", "block3"), ("block4", "block4"),
+             ("uplink", "uplink")
+         ]
+-        return [
++        var s: [String: [RulesStep]] = [
+             "calibrate": cal.flatMap { [.wait(0.5), .shot($0.0), .expect("event:" + $0.1)] },
+             "breach": [.markScore, .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"),
+                        .expect("event:breach"), .shot("uplink"), .expect("event:uplink"),
+@@ -2400,6 +2401,122 @@
+             "lock": [.act("goA1"), .wait(1.2), .shot("switchLeft"), .expect("event:lockRight"),
+                      .shot("ramp"), .expect("event:exitRight"), .expect("event:ramp")],
+         ]
++        // NL-SKL-01, NL-SAV-02
++        s["newBallFull"] = [
++            .act("popLeftNext"), .wait(7.5), .drain, .expect("BALL SAVED"), .expect("event:fromBelow"),
++            .assertValue("ballsLeft", 3...3), .wait(1.5), .assertValue("ballSide", 0...0), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 2...2),
++            .wait(3), .assertValue("ballSide", 1...1), .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 1...1),
++        ]                                                                       // (never to game over: that builds another maze, and the next scripts play in it)
++        s["saveTooLate"] = [
++            .wait(12), .drain, .forbid("BALL SAVED", 0.6), .assertValue("ballsLeft", 2...2),
++        ]
++        // NL-PRG-01, NL-PRG-03
++        s["vaultFull"] = [
++            .wait(0.6), .assertFlag("vault 0/4", true), .shot("uplink"), .forbid("event:uplink", 1), .markScore, .shot("block1"), .expect("DATA BLOCK 1/4"), .assertScoreExact(500, besides: [10]),
++            .shot("block2"), .expect("DATA BLOCK 2/4"), .shot("block3"), .expect("DATA BLOCK 3/4"), .markScore, .shot("block4"), .expect("SECTOR BREACHED"), .assertScoreExact(500 + 10_000, besides: [10]),
++            .markScore, .shot("uplink"), .expect("event:cellRight"), .expect("event:uplink"), .expect("EXIT ►"), .assertScoreExact(5_000, besides: [10]), .expect("event:fromLeft"), .assertValue("cell", 1...1),
++        ]
++        s["wayOnFull"] = [                                                      // top first; never back the way it came
++            .wait(0.6), .act("goA2"), .wait(1.2), .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"), .shot("uplink"), .expect("event:floorUp"), .expect("EXIT ▲"),
++            .wait(3), .act("goB3fromLeft"), .wait(2.5), .shot("block1"), .shot("block2"), .shot("block3"), .shot("block4"), .shot("uplink"), .expect("event:cellRight"), .expect("EXIT ►"),
++        ]
++        // NL-PRG-02
++        s["switchyardFull"] = [
++            .act("goSwitchyard"), .wait(1.2), .assertFlag("▲≠◄", true), .markScore, .shot("ramp"), .expect("DERAIL"), .expect("event:ramp"), .assertScoreExact(1_000, besides: [10]), .assertValue("cell", 1...1),
++            .shot("rails"), .expect("ROUTE OPEN ▲"), .assertFlag("▲=▲", true), .shot("switchRight"), .expect("TURNTABLE ►"), .shot("switchLeft"), .expect("ROUTE OPEN ▲"),
++            .shot("ramp"), .expect("event:exitTop"), .expect("event:floorUp"),
++        ]
++        // NL-PRG-04
++        s["dropFull"] = [
++            .wait(0.6), .shot("block1"), .expect("DATA BLOCK 1/4"), .act("goA2"), .wait(1.2), .drain, .expect("FROM ABOVE"), .expect("event:floorDown"), .assertValue("cell", 0...0), .assertValue("ballsLeft", 3...3),
++            .assertFlag("vault 1/4", true),
++        ]
++        // NL-PRG-05
++        s["wordFull"] = [
++            .act("goA1"), .wait(1.2), .markScore, .shot("lane1"), .expect("event:letter"), .assertScoreExact(500 + 1_000, besides: [10]), .markScore, .shot("lane1"), .expect("event:lane"), .assertScoreExact(500, besides: [10]),
++            .shot("lane2"), .expect("event:letter"), .shot("lane3"), .expect("event:letter"), .markScore, .shot("lane4"), .expect("event:hack"), .assertScoreExact(500 + 1_000 + 10_000, besides: [10]),
++            .shot("lane1"), .expect("event:exitRight"), .expect("ACCESS GRANTED"),
++        ]
++        s["wordShift"] = [
++            .act("goA1"), .wait(1.2), .shot("lane2"), .expect("event:letter"), .assertFlag("word ·A··", true), .act("flipLeft"), .wait(0.8), .assertFlag("word H···", true),
++            .act("flipRight"), .wait(0.8), .assertFlag("word ·A··", true), .act("flipRight"), .wait(0.8), .assertFlag("word ··C·", true),
++        ]
++        // NL-PRG-06
++        s["tollFull"] = [
++            .act("goA1"), .wait(1.2), .markScore, .shot("switchLeft"), .expect("event:token"), .assertScoreExact(500 + 1_000, besides: [10]), .shot("switchRight"), .expect("event:token"), .assertValue("tokens", 2...2),
++            .shot("booth"), .expect("TOLL 3 · YOU HAVE 2"), .assertValue("tokens", 2...2), .assertValue("cell", 0...0), .shot("switchRight"), .expect("event:token"), .assertValue("tokens", 3...3),
++            .markScore, .shot("booth"), .expect("event:exitRight"), .expect("TOLL PAID"), .assertScoreExact(5_000 + 5_000, besides: [10]), .assertValue("tokens", 1...1),
++        ]
++        // NL-PRG-07: A1 has one way out, so its current can't turn there; the maze's own Switchyards sit where two are open
++        s["streamFull"] = [
++            .act("goA1"), .wait(1.2), .assertFlag("flow ►", true), .markScore, .shot("switchLeft"), .expect("FLOW ►"), .assertScoreExact(500 + 1_000, besides: [10]),
++            .markScore, .shot("ramp"), .expect("event:exitRight"), .expect("STREAM ►"), .assertScoreExact(1_000 + 5_000, besides: [10]),
++        ]
++        // NL-PRG-08
++        s["bumperFull"] = [.act("goA1"), .wait(1.2), .markScore]
++            + Array(repeating: [RulesStep.shot("bumper"), .expect("event:bumper"), .wait(0.25)], count: 24).flatMap { $0 }
++            + [.assertFlag("pops 25/25", false), .shot("bumper"), .expect("CLUSTER OVERLOAD"), .shot("bumper"), .expect("event:exitRight"), .expect("OVERLOAD · EXIT ►")]
++        // NL-PRG-09
++        s["lockFull"] = [
++            .act("goA1"), .wait(1.2), .assertFlag("lock -", true), .shot("ramp"), .expect("NOT LOCKED"), .assertValue("cell", 0...0), .wait(1.5), .markScore, .shot("switchRight"), .expect("LOCKED ►"),
++            .assertScoreExact(500 + 2_000, besides: [10]), .shot("ramp"), .expect("event:exitRight"),
++        ]
++        // NL-PRG-10
++        s["wellFull"] = [
++            .act("goA1"), .wait(1.2), .shot("well"), .forbid("event:wellCatch", 1), .markScore, .shot("coilL"), .expect("COIL 1/3"), .assertScoreExact(500, besides: [10]), .shot("coilL"), .expect("COIL 1/3"),
++            .shot("coilR"), .expect("COIL 2/3"), .markScore, .shot("coilB"), .expect("GRAVITY WELL CHARGED"), .assertScoreExact(500 + 10_000, besides: [10]),
++            .markScore, .shot("well"), .assertFlag("well 3/3 on held", true), .act("flip"), .expect("event:exitRight"), .expect("FLING ►"), .assertScoreExact(5_000 + 5_000, besides: [10]),
++        ]
++        s["wellByItself"] = [
++            .act("goA1"), .wait(1.2), .shot("coilL"), .shot("coilR"), .shot("coilB"), .expect("GRAVITY WELL CHARGED"), .wait(1.7), .act("rollIntoWell"), .assertFlag("well 3/3 on held", true), .forbid("FLING", 5), .expect("FLING ►"),
++        ]
++        // NL-PRG-11
++        s["ringFull"] = [
++            .act("goA1"), .wait(1.2), .markScore, .shot("laneL"), .expect("event:laneL"), .assertFlag("ring 8/40", true), .wait(1), .assertFlag("ring 8/40", true), .assertScoreExact(0, besides: [10, 100, 200]),
++            .wait(2.5), .assertFlag("ring 7/40", true), .act("ringNearlyFull"), .assertFlag("ring 36/40", true), .markScore, .shot("laneR"), .expect("RING CHARGED"), .assertScoreExact(10_000 + 100, besides: [10, 100, 200]),
++            .shot("laneL"), .expect("event:exitRight"), .expect("POWER RING · EXIT ►"),
++        ]
++        // NL-PRG-12
++        s["sentinelFull"] = [
++            .act("goA1"), .wait(1.2), .act("sentinelFromTheMiddle"), .assertValue("sentinelX", 395...430), .wait(0.6), .assertValue("sentinelX", 170...205), .act("dodgeSentinel"), .markScore, .shot("ramp"), .expect("MISSED"), .assertScoreExact(1_000, besides: [10]),
++            .act("aimSentinel"), .markScore, .shot("ramp"), .expect("SENTINEL HIT 1/3"), .assertScoreExact(1_000 + 5_000, besides: [10]), .shot("ramp"), .expect("SENTINEL HIT 2/3"),
++            .markScore, .shot("ramp"), .expect("SENTINEL DOWN"), .assertScoreExact(1_000 + 5_000 + 10_000, besides: [10]), .shot("ramp"), .expect("event:exitRight"),
++        ]
++        // NL-PRG-13
++        s["whackFull"] = [
++            .act("goA1"), .wait(1.2), .assertValue("moleUp", 1...5), .markScore, .shot("mole"), .expect("WHACK 1/5"), .assertScoreExact(500 + 2_500, besides: [10]),
++            .wait(0.6), .shot("mole"), .expect("WHACK 2/5"), .wait(0.6), .shot("mole"), .expect("WHACK 3/5"), .wait(0.6), .shot("mole"), .expect("WHACK 4/5"),
++            .wait(0.6), .markScore, .shot("mole"), .expect("SECTOR CLEAR"), .assertScoreExact(500 + 2_500 + 10_000, besides: [10]), .shot("well"), .expect("event:exitRight"), .expect("event:uplink"),
++        ]
++        s["whackPurge"] = [
++            .act("goA1"), .act("noBallSave"), .wait(4.2), .assertValue("moleUp", 1...5), .shot("mole"), .expect("WHACK 1/5"), .forbid("TIME OUT", 58), .expect("TIME OUT · PURGE"), .wait(1.5), .assertValue("ballsLeft", 2...2),
++        ]
++        // NL-MB-01, NL-WIZ-01
++        s["coreFull"] = [
++            .markScore, .act("goCore"), .expect("CORE LOCATED"), .assertScoreExact(2 * 250_000, besides: [10, 20]), .act("goCore"), .forbid("CORE LOCATED", 1), .assertFlag("core 0/3 ×0 1r", true), .shot("fromBehind"), .forbid("event:coreHit", 0.35),
++            .wait(1.5), .markScore, .shot("core"), .expect("CORE HIT 1/3"), .assertScoreExact(2 * 25_500, besides: [20]), .shot("core"), .expect("CORE HIT 2/3"), .assertBalls(1...1),
++            .markScore, .shot("core"), .expect("CORE BREACHED"), .assertScoreExact(2 * 525_500, besides: [20]), .assertBalls(2...2), .act("loseOneBall"), .expect("NEW FIREWALL"), .assertFlag("core 0/3 ×1 2r", true),
++            .shot("core"), .expect("CORE HIT 1/3"), .shot("core"), .expect("CORE HIT 2/3"), .shot("core"), .expect("CORE BREACHED"), .assertBalls(2...2), .act("loseOneBall"), .expect("FIREWALLS FASTER"),
++        ]
++        // NL-SAV-01
++        s["outlanesFull"] = [
++            .wait(0.6), .act("noBallSave"), .assertFlag("allKickbacksLit", true), .assertFlag("saveLit", false), .shot("leftOutlane"), .expect("KICKBACK"), .assertFlag("kickbackLit", false),
++            .shot("block1"), .shot("block2"), .shot("block3"), .assertFlag("saveLit", false), .shot("block4"), .expect("OUTLANE SAVE LIT"), .assertFlag("saveLit", true),
++            .shot("rightOutlane"), .expect("OUTLANE SAVE"), .assertFlag("saveLit", false), .shot("leftOutlane"), .forbid("KICKBACK", 1.4), .drain, .wait(2.2), .assertFlag("allKickbacksLit", true),
++        ]
++        // NL-BON-01, NL-BON-02
++        s["bonusFull"] = [
++            .wait(0.6), .act("testExitTop"), .expect("event:multiplier"), .assertMultiplier(2), .act("goA1"), .act("goA2"), .wait(1), .assertMultiplier(2),           // the same row again: no more
++            .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .act("raiseMult"), .assertMultiplier(6), .act("goA1"), .wait(1), .act("testExitTop"), .wait(2.4), .assertValue("sectors", 2...2),
++            .act("goA1"), .wait(1), .act("noBallSave"), .markScore, .drain, .expect("BONUS 2 SECTORS · 30,000"), .assertScoreExact(30_000), .wait(2), .assertMultiplier(1), .assertValue("sectors", 0...0),
++        ]
++        // NL-NEG-01
++        s["tiltFull"] = [
++            .wait(0.6), .assertFlag("flippersUp", true), .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false), .nudge(.up), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
++            .markScore, .shot("block1"), .expect("DATA BLOCK 1/4"), .assertScoreExact(0), .act("testExitTop"), .wait(2.4), .assertFlag("tilted", false), .assertMultiplier(1),
++            .act("goA1"), .wait(1), .drain, .forbid("event:bonus", 1.5),
++        ]
++        return s
+     }()
+ 
+     /// T8 M9: the labs measure Neon's hand-made test maze (its room in A1). At launch the Menu builds a generated maze
+@@ -2432,6 +2549,10 @@
+         if nudge.tilted { f.insert("tilted") }
+         if game.isGameOver { f.insert("gameOver") }
+         if let h = column.rulesHooks { f.formUnion(h.flags(self)) }
++        if let f0 = floor { f.insert(f0.room.tagText) }                 // the room's own count: "vault 2/4", "ring 8/40", "sentinel 1/3"
++        if floor?.saveLit == true { f.insert("saveLit") }
++        if floors.allSatisfy({ $0.kickbackLit }) { f.insert("allKickbacksLit") }
++        if leftFlipper.isPressed || rightFlipper.isPressed { f.insert("flippersUp") }
+         return f
+     }
+     func rulesLabValue(_ key: String) -> Int? {
+@@ -2439,6 +2560,11 @@
+         switch key {
+         case "tokens": return tokens
+         case "ballsLeft": return game.ballsLeft
++        case "cell": return activeFloor
++        case "sectors": return sectorsThisBall
++        case "ballSide": return balls.first.map { $0.position.x < 300 ? 0 : 1 }          // 0 left flipper, 1 right
++        case "sentinelX": return (room as? NlSentinelRoom).map { Int($0.sentinelX) }
++        case "moleUp": return (room as? NlWhackRoom)?.rulesUp.map { $0 + 1 } ?? 0
+         default: return nil
+         }
+     }
+@@ -2520,6 +2646,23 @@
+         case "leftOutlane":
+             return (CGPoint(x: NlTableLayout.kickFromLeft.x, y: NlTableLayout.outlaneTriggerY + 30),
+                     CGVector(dx: 0, dy: -600))
++        case "switchRight": return (CGPoint(x: 386, y: 540), CGVector(dx: 0, dy: 1400))
++        case "rightOutlane":
++            return (CGPoint(x: NlTableLayout.mirrorSum - NlTableLayout.kickFromLeft.x, y: NlTableLayout.outlaneTriggerY + 30), CGVector(dx: 0, dy: -600))
++        case "rails":
++            let a = NlSwitchyardLayout.railsFace.0, b = NlSwitchyardLayout.railsFace.1, n = NlSwitchyardLayout.railsNormal
++            return (CGPoint(x: (a.x + b.x) / 2 + n.dx * 60, y: (a.y + b.y) / 2 + n.dy * 60), CGVector(dx: -n.dx * 1100, dy: -n.dy * 1100))
++        case "coilL", "coilB", "coilR":
++            guard let c = NlGravityWellRoom.coils.first(where: { "coil" + $0.name == name }) else { return nil }
++            return (CGPoint(x: c.x, y: c.y - 55), CGVector(dx: 0, dy: 1200))
++        case "well": return (CGPoint(x: 300, y: 735), CGVector(dx: 0, dy: 450))
++        case "laneL": return (CGPoint(x: 182.8, y: 627.8), CGVector(dx: -524, dy: 1298))
++        case "laneR": return (CGPoint(x: 417.2, y: 627.8), CGVector(dx: 524, dy: 1298))
++        case "mole":
++            guard let i = (room as? NlWhackRoom)?.rulesUp else { return nil }
++            let p = NlWhackRoom.pillars[i]
++            return (CGPoint(x: p.x, y: p.y - 55), CGVector(dx: 0, dy: 1200))
++        case "fromBehind": return (CGPoint(x: 300, y: 925), CGVector(dx: 0, dy: -900))   // at the Core's firewall, away from its gap
+         default: return nil
+         }
+     }
+@@ -2545,6 +2688,7 @@
+     }
+ 
+     func rulesLabSetHold(_ hold: Bool) {
++        let hold = hold && gameTime >= rulesReleaseUntil                    // an act lets the flippers go for one press
+         if rulesHold != hold { rulesHold = hold; updateFlippers() }
+     }
+ 
+@@ -2575,6 +2719,23 @@
+             game.ballSaved()
+         case "goBottom":
+             setActiveFloor(0)
++        case "flip", "flipLeft", "flipRight":                  // let go, then one fresh press (the lab holds both flippers up)
++            rulesReleaseUntil = gameTime + 0.6
++            updateFlippers()
++            run(.sequence([.wait(forDuration: 0.2),
++                           .run { [weak self] in self?.robotLeft = action != "flipRight"; self?.robotRight = action == "flipRight"; self?.updateFlippers() },
++                           .wait(forDuration: 0.2),
++                           .run { [weak self] in self?.robotLeft = false; self?.robotRight = false; self?.updateFlippers() }]))
++        case "goA2": rulesLabGo(toCell: 3)
++        case "goB3fromLeft": removeAllBalls(); arrive(.fromLeft, on: 7)
++        case "rollIntoWell":                                    // no .shot: the lab parks a shot ball after 1.5 s, and the well holds it for 6
++            if let (p, v) = rulesLabCannon("well") { _ = rulesLabFireShot(at: p, velocity: v) }
++        case "popLeftNext": nextBelowLeft = true
++        case "sentinelFromTheMiddle": floor?.room.newGame()
++        case "aimSentinel": (room as? NlSentinelRoom)?.rulesX = 300
++        case "dodgeSentinel": (room as? NlSentinelRoom)?.rulesX = 400
++        case "loseOneBall": if balls.count > 1, let b = balls.last { removeBall(b) }
++        case "ringNearlyFull": (room as? NlPowerRingRoom)?.rulesCharge(36)
+         default:
+             print("RULES unknown act \(action)")
+         }
+--- a/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift
++++ b/GreyInvasionPinball/NeonLabyrinth/NlWhackRoom.swift
+@@ -316,6 +316,7 @@
+     // MARK: Labs
+ 
+     #if DEBUG
++    var rulesUp: Int? { up }
+     var shotLabMajorEvents: Set<String> { Set(Self.pillars.indices.map { "mole\($0 + 1)" } + ["uplink"]) }
+     var shotLabProbes: [ShotLab.Probe] { [ShotLab.Probe(name: "pillars", y: 690)] }
+     /// T8 M9: the Shot Lab measures every pillar, so all five stand up and stay up (in play one is up at a time, at
+--- a/docs/rules/neon.md
++++ b/docs/rules/neon.md
+@@ -33,39 +33,39 @@
+ 
+ ## Skill Shots
+ 
+-- **[NL-SKL-01]** *Up From Below* — Every new ball rises up the centre of the bottom-left cell and pops onto a flipper (alternating sides); there is no plunger. `covers: floorsAndPortals`
++- **[NL-SKL-01]** *Up From Below* — Every new ball rises up the centre of the bottom-left cell and pops onto a flipper (alternating sides); there is no plunger. `covers: floorsAndPortals,newBallFull,saveTooLate` `asserted: full`
+ 
+ ## Core Progression & Modes
+ 
+-- **[NL-PRG-01]** *Data Vault (Corridor)* — Knock down all 4 data blocks (`block1`–`block4`) for SECTOR BREACHED (10,000); the uplink behind them then carries the ball out the way on. `covers: breach`
+-- **[NL-PRG-02]** *Switchyard (Junction)* — SWITCH ◄/► turn the turntable, RAILS steps the bridge; a ramp shot rides the lined-up rail out its exit. `covers: switchyard`
+-- **[NL-PRG-03]** *Room Portal Transitions* — An exit pays 5,000 and the ball enters the next cell from that side (or from below, through the top). `covers: floorsAndPortals`
+-- **[NL-PRG-04]** *Drain Drops a Row* — A drain above the bottom row drops the ball into the cell below (FROM ABOVE); solved cells stay as they are. `covers: floorsAndPortals`
+-- **[NL-PRG-05]** *Word (Corridor)* — Roll through the 4 lanes to light H-A-C-K (1,000 a new letter); a flipper press shifts the lit letters one lane that way. H-A-C-K = 10,000 and the next lane carries the ball out the way on. `covers: word`
+-- **[NL-PRG-06]** *Toll Gate (Corridor)* — Every exit taken earns a token. Shoot the booth with 3 tokens to pay and ride out the way on (5,000); short, the booth throws the ball back. The TOKEN targets earn one each (1,000). `covers: toll`
+-- **[NL-PRG-07]** *Data Stream (Junction)* — FLOW ◄/► turn the current one exit left/right through the open exits; a ramp shot rides the current out. `covers: stream`
+-- **[NL-PRG-08]** *Bumper Cluster (Corridor)* — 25 pops overload the cluster (10,000); the next pop throws the ball out the way on. `covers: bumper`
+-- **[NL-PRG-09]** *Lock (Junction)* — A pointer sweeps the open exits; a LOCK target locks the one it shows (2,000); a ramp shot leaves that way, unlocked it's knocked back down. `covers: lock`
+-- **[NL-PRG-10]** *Gravity Well (Junction)* — Light the 3 coils to power the well (10,000); the well catches the ball and an aim beam sweeps the exits; a flipper press flings it out the way the beam points (5,000), or it flings itself after 6 s.
+-- **[NL-PRG-11]** *Power Ring (Corridor)* — Spinner lanes charge the ring (40 spins, at most 8 from one shot; it leaks when idle); full, the next lane made rides out the way on (10,000).
+-- **[NL-PRG-12]** *Sentinel (Corridor)* — A ramp shot fires at the sentinel sweeping the top; 3 hits (5,000 each) take it down (10,000) and the next ramp shot rides out the way on.
+-- **[NL-PRG-13]** *Whack-a-Mole (Corridor)* — One light pillar rises at a time (2,500 a hit); 5 hits within 60 s from the first clear the sector (10,000) and the uplink carries the ball out. Time out = PURGE: the ball drains to the cell below.
++- **[NL-PRG-01]** *Data Vault (Corridor)* — Knock down all 4 data blocks (`block1`–`block4`) for SECTOR BREACHED (10,000); the uplink behind them then carries the ball out the way on. `covers: breach,vaultFull,wayOnFull` `asserted: full`
++- **[NL-PRG-02]** *Switchyard (Junction)* — SWITCH ◄/► turn the turntable, RAILS steps the bridge; a ramp shot rides the lined-up rail out its exit. `covers: switchyard,switchyardFull` `asserted: full`
++- **[NL-PRG-03]** *Room Portal Transitions* — An exit pays 5,000 and the ball enters the next cell from that side (or from below, through the top). `covers: floorsAndPortals,vaultFull,wayOnFull` `asserted: full`
++- **[NL-PRG-04]** *Drain Drops a Row* — A drain above the bottom row drops the ball into the cell below (FROM ABOVE); solved cells stay as they are. `covers: floorsAndPortals,dropFull` `asserted: full`
++- **[NL-PRG-05]** *Word (Corridor)* — Roll through the 4 lanes to light H-A-C-K (1,000 a new letter); a flipper press shifts the lit letters one lane that way. H-A-C-K = 10,000 and the next lane carries the ball out the way on. `covers: word,wordFull,wordShift` `asserted: full`
++- **[NL-PRG-06]** *Toll Gate (Corridor)* — Every exit taken earns a token. Shoot the booth with 3 tokens to pay and ride out the way on (5,000); short, the booth throws the ball back. The TOKEN targets earn one each (1,000). `covers: toll,tollFull` `asserted: full`
++- **[NL-PRG-07]** *Data Stream (Junction)* — FLOW ◄/► turn the current one exit left/right through the open exits; a ramp shot rides the current out. `covers: stream,streamFull`
++- **[NL-PRG-08]** *Bumper Cluster (Corridor)* — 25 pops overload the cluster (10,000); the next pop throws the ball out the way on. `covers: bumper,bumperFull` `asserted: full`
++- **[NL-PRG-09]** *Lock (Junction)* — A pointer sweeps the open exits; a LOCK target locks the one it shows (2,000); a ramp shot leaves that way, unlocked it's knocked back down. `covers: lock,lockFull`
++- **[NL-PRG-10]** *Gravity Well (Junction)* — Light the 3 coils to power the well (10,000); the well catches the ball and an aim beam sweeps the exits; a flipper press flings it out the way the beam points (5,000), or it flings itself after 6 s. `covers: wellFull,wellByItself`
++- **[NL-PRG-11]** *Power Ring (Corridor)* — Spinner lanes charge the ring (40 spins, at most 8 from one shot; it leaks when idle); full, the next lane made rides out the way on (10,000). `covers: ringFull` `asserted: full`
++- **[NL-PRG-12]** *Sentinel (Corridor)* — A ramp shot fires at the sentinel sweeping the top; 3 hits (5,000 each) take it down (10,000) and the next ramp shot rides out the way on. `covers: sentinelFull` `asserted: full`
++- **[NL-PRG-13]** *Whack-a-Mole (Corridor)* — One light pillar rises at a time (2,500 a hit); 5 hits within 60 s from the first clear the sector (10,000) and the uplink carries the ball out. Time out = PURGE: the ball drains to the cell below. `covers: whackFull,whackPurge`
+ 
+ ## Multiballs
+ 
+-- **[NL-MB-01]** *Core Multiball* — Breaching the Core adds a ball; when only one ball is left the Core reboots with a new firewall, then faster firewalls. `covers: core`
++- **[NL-MB-01]** *Core Multiball* — Breaching the Core adds a ball; when only one ball is left the Core reboots with a new firewall, then faster firewalls. `covers: core,coreFull` `asserted: full`
+ 
+ ## Wizard Mode
+ 
+-- **[NL-WIZ-01]** *The Core* — Reaching the Core's cell pays 250,000 (once a game). Shoot through the rotating firewall gaps: 3 hits (25,000 each) breach it for 500,000 and multiball. Breaching a 3 × 3 Core unlocks 4 × 4 mazes for good. `covers: core`
++- **[NL-WIZ-01]** *The Core* — Reaching the Core's cell pays 250,000 (once a game). Shoot through the rotating firewall gaps: 3 hits (25,000 each) breach it for 500,000 and multiball. Breaching a 3 × 3 Core unlocks 4 × 4 mazes for good. `covers: core,coreFull`
+ 
+ ## Saves, Extras & Specials
+ 
+-- **[NL-SAV-01]** *Kickback & Outlane Save* — Every ball starts with each cell's kickback lit; hitting all of a cell's targets lights its outlane save. `covers: kickback`
+-- **[NL-SAV-02]** *Ball Save* — For the first 10 seconds of every ball, a drain that would lose it brings it back up on the same sector, once per ball (not while tilted). `covers: ballSave`
++- **[NL-SAV-01]** *Kickback & Outlane Save* — Every ball starts with each cell's kickback lit; hitting all of a cell's targets lights its outlane save. `covers: kickback,outlanesFull` `asserted: full`
++- **[NL-SAV-02]** *Ball Save* — For the first 10 seconds of every ball, a drain that would lose it brings it back up on the same sector, once per ball (not while tilted). `covers: ballSave,newBallFull,saveTooLate` `asserted: full`
+ 
+ ## Bonus, Multipliers & Tilt
+ 
+-- **[NL-BON-01]** *Row Multiplier* — Each new row the ball reaches raises the multiplier by 1 (up to 6X); it resets when a ball is lost. `covers: climbMultiplier`
+-- **[NL-BON-02]** *End-of-Ball Bonus* — A lost ball pays 2,500 for every sector breached (exit taken) that ball, at its multiplier. `covers: climbMultiplier`
+-- **[NL-NEG-01]** *Tilt* — Three nudges tilt: dead flippers and no scoring until the ball reaches another sector (a drop to the row below counts), and that ball's bonus and multiplier climbs are forfeit. `covers: tiltAndDrain, tiltForfeitsBonus, tiltOnRow2ForfeitsBonus`
++- **[NL-BON-01]** *Row Multiplier* — Each new row the ball reaches raises the multiplier by 1 (up to 6X); it resets when a ball is lost. `covers: climbMultiplier,bonusFull` `asserted: full`
++- **[NL-BON-02]** *End-of-Ball Bonus* — A lost ball pays 2,500 for every sector breached (exit taken) that ball, at its multiplier. `covers: climbMultiplier,bonusFull` `asserted: full`
++- **[NL-NEG-01]** *Tilt* — Three nudges tilt: dead flippers and no scoring until the ball reaches another sector (a drop to the row below counts), and that ball's bonus and multiplier climbs are forfeit. `covers: tiltAndDrain,tiltForfeitsBonus,tiltOnRow2ForfeitsBonus,tiltFull`

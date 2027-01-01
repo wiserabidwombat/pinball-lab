@@ -116,7 +116,7 @@ class Table:
         s["normal"] = [way * abs(dy) / n, (dx if way < 0 else -dx) / n]
         # Down from near the top: the lowest height that still has both an inlane and an outlane beside the sling. Where the
         # first gap suddenly reaches further in, that is the room under the sling's slope: stop above it.
-        found = None
+        found = alone = None
         for y in np.arange(top[1] - 20, tip[1] - 1, -4):
             x = tip[0] + dx * (y - tip[1]) / dy
             g = self.lanes(x - way * 2, y, way)
@@ -124,12 +124,19 @@ class Table:
                 break
             if len(g) >= 2:
                 found = (float(y), g)
+            elif len(g) == 1 and not found and not alone:
+                alone = (float(y), g)
         if found:
             y, g = found
             s["laneY"], s["inlane"], s["outlane"] = y, sorted(g[0]), sorted(g[1])
             middle = (g[0][1] + g[1][0]) / 2
             walls = [(abs(a[0] - middle), a[0]) for a in self.w.seg.tolist() if abs(a[0] - a[2]) < 0.5 and min(a[1], a[3]) <= y + 40 and max(a[1], a[3]) >= y]
             s["guideX"] = min(walls)[1] if walls and min(walls)[0] < 10 else middle
+        elif alone:
+            # One lane between the sling and the side of the table, and it leads to the flipper: a table without outlanes (Orbit).
+            y, g = alone
+            edge = g[0][1] - way * self.r
+            s.update(laneY=y, inlane=sorted(g[0]), outlane=[edge, edge], guideX=edge, noOutlane=True)
         return s
 
 
@@ -141,6 +148,8 @@ def plan(t, pair, slug, rng):
     top = max(l["top"][1], r["top"][1])
     mains = [f for f in t.flippers if f["pivot"][1] < min(l["tip"][1], r["tip"][1]) and l["outlane"][0] < f["pivot"][0] < r["outlane"][1]
              and l["tip"][1] - f["pivot"][1] < 250]
+    if l.get("noOutlane") != r.get("noOutlane"):
+        sys.exit("An outlane was found beside only one of the slings")
     if not mains:
         sys.exit("No flippers found under the slings")
     low = min(f["tip"][1] for f in mains)
@@ -149,6 +158,8 @@ def plan(t, pair, slug, rng):
              f"end outlaneRight {r['outlane'][0] - 1:.1f},{r['laneY'] - 60:.1f},{xs[1]:.1f},{r['laneY']:.1f}",
              f"end drain {xs[0]:.1f},{low - 400:.1f},{xs[1]:.1f},{low - 22:.1f}",
              f"end upfield {t.w.gx[0] - 100:.1f},{top + 170:.1f},{t.w.gx[-1] + 100:.1f},{t.w.gy[-1] + 200:.1f}", f"time {TIME}"]
+    if l.get("noOutlane"):
+        lines = lines[2:]
     for f in t.flippers:
         lines.append("flipper " + ",".join(f"{v:.2f}" for v in (*f["pivot"], *f["tip"], t.r + f["r0"] + 2, t.r + f["r1"] + 2)))
     balls = []
@@ -246,6 +257,25 @@ def kicks_of(path, pair, r):
                 out.append((side, round(float(((p[i] - t) @ f) / (f @ f)), 3), round(i * STEP, 3), round(float(vn[i + 1])),
                             round(math.degrees(math.atan2(w[1], abs(w[0]) if w[0] * s["way"] >= 0 else -abs(w[0]))))))
     return sorted(out, key=lambda k: k[2])
+
+
+def thrown_back(path, pair, r):
+    """(outcome, step) where a table's outlane saver threw a ball back, or None. On its way down an outlane nothing passive can send a
+    ball back up faster than it came, and the slings don't reach there: only a kickback, a net or a flap does. Below the lane's mouth
+    nothing passive turns it round at all, so there a slow lift back up counts too."""
+    l, rt = pair["left"], pair["right"]
+    top = max(l["top"][1], rt["top"][1])
+    p = np.array(path, float)
+    if len(p) < 5 or l.get("noOutlane"):
+        return None
+    v = np.diff(p, axis=0) / STEP
+    for i in range(1, len(v) - 1):
+        x, y = p[i]
+        side = "outlaneLeft" if x < l["guideX"] else "outlaneRight" if x > rt["guideX"] else None
+        # Two steps: the one at the kick can hold part of each, or a jump to the saver's own spot.
+        if side and y < top + 40 and v[i - 1][1] < -30 and v[i + 1][1] > 300 and (y < top - 45 or np.hypot(*v[i + 1]) > np.hypot(*v[i - 1]) + 250):
+            return side, i
+    return None
 
 
 def drains_of(d, pairs, r):
@@ -376,8 +406,13 @@ def gather(trials, balls, pair, r):
     out = []
     for t, b in zip(trials, balls):
         path = [tuple(float(v) for v in q.split(",")[:2]) for q in (t.get("trace") or "").split(";") if q]
+        # A table's outlane saver that was left on: the ball was lost there, and its path ends there.
+        saved = thrown_back([(b["x"], b["y"])] + path, pair, r)
+        if saved:
+            t = dict(t, outcome=saved[0], seconds=saved[1] * STEP)
+            path = path[:saved[1]]
         k = kicks_of([(b["x"], b["y"])] + path, pair, r)
-        out.append(dict(family=b["family"], outcome=t["outcome"], seconds=t["seconds"], kicks=k, start=[round(b[c], 1) for c in ("x", "y", "vx", "vy")],
+        out.append(dict(family=b["family"], outcome=t["outcome"], saver=bool(saved), seconds=t["seconds"], kicks=k, start=[round(b[c], 1) for c in ("x", "y", "vx", "vy")],
                         path=[[round(x), round(y)] for x, y in path[::4]] if k and t["outcome"] in LOST + ("timeout",) else None,
                         rest=[round(v) for v in path[-1]] if path and t["outcome"] == "timeout" else None,
                         still=t["outcome"] == "timeout" and max(math.dist(p, path[-1]) for p in path[-120:]) < 10
@@ -393,7 +428,7 @@ def summary(rows):
     lost = sum(kc[o] for o in LOST)
     outs = [x for x in kicked if x["outcome"] in OUTLANES]
     cross = [x for x in outs if x["kicks"][-1][0] != ("left" if x["outcome"] == "outlaneLeft" else "right")]
-    return dict(balls=n, outcomes=dict(c), lost=sum(c[o] for o in LOST), kicked=len(kicked), kickedOutcomes=dict(kc), kickedLost=lost,
+    return dict(balls=n, saver=sum(bool(x.get("saver")) for x in rows), outcomes=dict(c), lost=sum(c[o] for o in LOST), kicked=len(kicked), kickedOutcomes=dict(kc), kickedLost=lost,
                 kicks=round(sum(len(x["kicks"]) for x in kicked) / max(1, len(kicked)), 2), most=max([len(x["kicks"]) for x in kicked] or [0]),
                 pingpong=sum(any(a[0] != b[0] for a, b in zip(x["kicks"], x["kicks"][1:])) for x in kicked),
                 outlaneAfterKick=len(outs), crossTable=len(cross), stops=[x["rest"] for x in rows if x["still"]], late=sum(x["outcome"] == "timeout" for x in rows),
@@ -422,7 +457,7 @@ def rubber(rows):
     return out
 
 
-def verdict(s):
+def verdict(s, outlanes=True):
     """[(level, words)] against the starting limits"""
     k, out = max(1, s["kicked"]), []
     share = s["kickedLost"] / k
@@ -432,7 +467,12 @@ def verdict(s):
     out.append(("PASS" if s["kicks"] <= MOST_KICKS else "WARN", f"{s['kicks']:.1f} kicks for each kicked ball (limit {MOST_KICKS:.1f})"))
     big, small = max(l, r), min(l, r)
     lean = big > MOST_LEAN * max(small, 1) and big > ENOUGH * k and big - small > 3 * math.sqrt(big + small)
+    if not outlanes:
+        out.append(("NOTE", "this table has no outlanes: a ball is lost only down the middle"))
+        return out
     out.append(("WARN" if lean else "PASS", f"after a kick, {l} went down the left outlane and {r} down the right" + (f" (one side over {MOST_LEAN:.0f} times the other)" if lean else "")))
+    if s.get("saver"):
+        out.append(("NOTE", f"the table's outlane saver was on and threw {s['saver']} balls back: they count as lost there. The table's Shot Lab reset should switch it off"))
     return out
 
 
@@ -471,13 +511,13 @@ def report(t, result, path):
         if rows is None:
             continue
         s = dict(summary([x for x in rows if x["family"] in ("drop", "flipper")]), stops=[x["rest"] for x in rows if x["still"]])
-        result.setdefault("summaries", {})[str(i)] = dict(s, verdict=verdict(s))
+        result.setdefault("summaries", {})[str(i)] = dict(s, verdict=verdict(s, not pair["left"].get("noOutlane")))
         parts.append((i, pair, rows, s))
     title = f"Sling Lab · {meta['name']}" + (f" · what-if: walls out at {meta['cut']}" if meta.get("cut") else "")
     out += [f"# {title}", "", f"{meta['date']} · build {meta.get('build')} · robots' balls from {meta.get('robots') or 'none (no robot games)'}", ""]
     page = [f"<h1>{html.escape(title)}</h1><p class='dim'>{html.escape(out[2])}</p>"]
     for i, pair, rows, s in parts:
-        v = verdict(s)
+        v = verdict(s, not pair["left"].get("noOutlane"))
         head = f"Slings at y {pair['left']['tip'][1]:.0f}" if len(parts) > 1 else "Result"
         out += [f"## {head}", ""] + [f"- **{a}** {b}" for a, b in v] + [""]
         page.append(f"<h2>{head}</h2><ul class='v'>" + "".join(f"<li><b class='{a}'>{a}</b> {html.escape(b)}</li>" for a, b in v) + "</ul>")

@@ -10,7 +10,7 @@ rm -f $O/lab_mac
 # The lab puts several balls on the table at once (BALLS=3): its copy of the scene has add(at:) open to it.
 sed 's/private func add(at p: CGPoint) -> McBall/func add(at p: CGPoint) -> McBall/' $G/Midnight/McScene.swift > $O/McScene.swift
 xcrun swiftc -O -wmo -D DEBUG -swift-version 5 -default-isolation MainActor -target arm64-apple-ios27.0-macabi -sdk $SDK -Fsystem $SDK/System/iOSSupport/System/Library/Frameworks -I $SDK/System/iOSSupport/usr/lib/swift -L $SDK/System/iOSSupport/usr/lib/swift \
-  -o $O/lab_mac $T/main.swift $T/McLab.swift $T/../mc_mac/stubs.swift $O/LabRNG.swift $L/{ShotLab,LabLayout}.swift $G/Midnight/Mc{Layout,Tune,Ball,Flipper,Slingshot,Game,Lights,Renderer}.swift $O/McScene.swift $L/{KitSound,SoundFile,LabGamepad,Nudge,LabOverrides,GameSettings,InlaneGovernor,LessFlashing,Haptics,ArtDimming,BallHighlight}.swift > $O/build.log 2>&1 || true
+  -o $O/lab_mac $T/main.swift $T/McLab.swift $T/../mc_mac/stubs.swift $O/LabRNG.swift $L/{ShotLab,LabLayout,LabStop}.swift $G/Midnight/Mc{Layout,Tune,Ball,Flipper,Slingshot,Game,Lights,Renderer}.swift $O/McScene.swift $L/{KitSound,SoundFile,LabGamepad,Nudge,LabOverrides,GameSettings,InlaneGovernor,LessFlashing,Haptics,ArtDimming,BallHighlight}.swift > $O/build.log 2>&1 || true
 grep -E "error:|Undefined|ld:" $O/build.log | sort -u | head -40 || true
 ls -la $O/lab_mac
 [ -x $O/lab_mac ]

@@ -31,6 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import lab_health as H  # noqa: E402
 import lab_reports as LR  # noqa: E402
+import lab_why as Y  # noqa: E402
 import playlab_brief as B  # noqa: E402
 import rules_doc as RD  # noqa: E402
 
@@ -187,6 +188,20 @@ def where(spots, n=5):
     return ", ".join(f"({round(x)}, {round(y)})" for x, y, *_ in spots[:n]) + (f" and {len(spots) - n} more" if len(spots) > n else "")
 
 
+def reasons(items):
+    """One line for each place a ball stuck and each reason, where it is known: [text]."""
+    lines = collections.OrderedDict()
+    for at, w in items:
+        if w and (w["kind"] != "unknown" or w["touching"]):
+            key = next((k for k in lines if k[2] == w["kind"] and math.dist(k[:2], at) < SAME_SPOT), (*at[:2], w["kind"]))
+            lines.setdefault(key, []).append(w)
+    return [f"({round(k[0])}, {round(k[1])}){f', {len(v)} times' if len(v) > 1 else ''}: {v[0]['title']}. {v[0]['text']}" for k, v in lines.items()]
+
+
+def incidents(found):
+    return ", ".join(f"{i['kind']} at ({i['x']}, {i['y']}){Y.short(i.get('why'))}" for i in found[:5])
+
+
 def judge(now, ref):
     out, ref = [], ref or {}
 
@@ -217,11 +232,14 @@ def judge(now, ref):
         new = [p for p in spots if not near(p, old_stuck)]
         inside = [p for p in s["spots"] if H.far_of(p) < H.FAR and not near(p, old_stuck)]
         if inside:
-            add("stuck", None, f"Stuck close to where it was dropped, so probably dropped inside a part: {where(inside)}")
+            known = all(any(w["at"] == list(p[:2]) and w["kind"] not in ("unknown", "inside") for w in s.get("why", [])) for p in inside)
+            add("stuck", None, f"Stuck close to where it was dropped{'' if known else ', so probably dropped inside a part'}: {where(inside)}")
         if ref.get("stuck"):
             add("stuck", not new, f"New stuck spots: {where(new)}" if new else f"{s['stuck']} of {s['drops']} dropped balls stuck, no new spot")
         else:
             add("stuck", None, f"{s['stuck']} of {s['drops']} dropped balls stuck" + (f" at {where(spots)}" if spots else ""))
+        for line in reasons([(w["at"], w) for w in s.get("why", [])]):
+            add("stuck", None, line)
 
     if now.get("walls"):
         w, wo = now["walls"], ref.get("walls")
@@ -246,6 +264,8 @@ def judge(now, ref):
             add("stuck", not new, f"Fast balls stuck at new spots: {where(new)}" if new else f"{w['stuck']} fast balls stuck, no new spot")
         elif w["stuck"]:
             add("stuck", None, f"{w['stuck']} fast balls stuck: {where([g['at'] for g in w['stuckSpots']])}")
+        for line in reasons([(g["at"], g.get("why")) for g in w["stuckSpots"]]):
+            add("stuck", None, line)
 
     if now.get("windows"):
         shots = sum(len(v) for v in now["windows"]["shots"].values())
@@ -300,15 +320,17 @@ def judge(now, ref):
         short = [f"{k} {n[k]}" for k in B.SKILLS if n[k] < 0.95 * p["games"]]
         add("play", not short, f"Too few games: {', '.join(short)} of {p['games']}" if short else f"{len(games)} games, {p['games']} a skill")
         inc = p["health"]["incidents"]
-        add("play", not inc, f"{len(inc)} watchdog incidents: " + ", ".join(f"{i['kind']} at ({i['x']}, {i['y']})" for i in inc[:5]) if inc
+        add("play", not inc, f"{len(inc)} watchdog incidents: " + incidents(inc) if inc
             else "No ball stuck, lost or off the table")
         second = p.get("second")
         if second:
             inc = second["health"]["incidents"]
             add("play", not inc, f"Second set of {len(second['summary']['games'])} games (seed {second['seed']}): " + (f"{len(inc)} watchdog incidents: "
-                + ", ".join(f"{i['kind']} at ({i['x']}, {i['y']})" for i in inc[:5]) if inc else "no ball stuck, lost or off the table"))
+                + incidents(inc) if inc else "no ball stuck, lost or off the table"))
             apart = [c for c in B.changes(second["summary"], p["summary"])[0] if c["kind"] in ("drains", "ball")]
             add("play", None, "The two sets differ by more than luck: " + " ".join(B.sentences(apart)[0]) if apart else "The two sets agree on drains and time per ball")
+        for line in reasons([((i["x"], i["y"]), i.get("why")) for part in (p, second or {}) for i in (part.get("health") or {}).get("incidents", [])]):
+            add("play", None, line)
         whole = (p.get("toEnd") or {}).get("games", [])
         for k in B.SKILLS:
             e = B.by_ending([g for g in games if g["skill"] == k])
@@ -424,8 +446,8 @@ def main():
     if a.page:
         now, stem = json.load(open(a.page)), os.path.splitext(a.page)[0]
     elif a.table:
-        steps = [s for s in (a.only or ("stuck,walls,windows,slings" if a.table in H.MAC_TABLES else ",".join(STEPS))).split(",") if s]
-        if a.table in H.MAC_TABLES:                      # no robots or rules to check on it yet
+        steps = [s for s in (a.only or ("stuck,walls,windows,slings" if a.table in H.MAC_TABLES | H.SHOTS_ONLY else ",".join(STEPS))).split(",") if s]
+        if a.table in H.MAC_TABLES | H.SHOTS_ONLY:                      # no robots or rules to check on it yet
             steps = [s for s in steps if s not in ("timings", "rules", "play")]
         if set(steps) - set(STEPS):
             ap.error("no such check: " + ", ".join(sorted(set(steps) - set(STEPS))))

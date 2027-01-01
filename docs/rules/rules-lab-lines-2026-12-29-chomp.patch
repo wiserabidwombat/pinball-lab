@@ -1,0 +1,617 @@
+--- a/GreyInvasionPinball/Chomp/ChompTableScene.swift
++++ b/GreyInvasionPinball/Chomp/ChompTableScene.swift
+@@ -4987,6 +4987,342 @@
+                                  .wait(1.2), .shot("centerRamp"),
+                                  .nudge(.left), .nudge(.right), .nudge(.up),
+                                  .expect("TILT"), .assertFlag("tilted", true)]
++        let warm: [RulesStep] = [.wait(0.4), .shot("centerRamp"), .expect("event:centerRamp")]      // uses up the skill shot
++        let small: Set<Int> = [10_000, 15_000, 20_000, 25_000, 30_000, 45_000, 50_000, 60_000]       // slings, spins, lanes, the bumper
++        let bank: [RulesStep] = [.shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2")]
++        let tower: [RulesStep] = [.shot("sharkTower0"), .shot("sharkTower1"), .shot("sharkTower2")]
++        let lose: [RulesStep] = [.act("expireBallSave"), .drain]
++        // CH-SKL-01..03
++        s["skillFull"] = [
++            .markScore, .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1 · 5M"), .assertScoreExact(5_050_000, besides: small),
++            .assertValue("saveBonus", 5...5), .assertValue("junkLit", 0...0), .shot("bumper"), .forbid("SKILL SHOT", 1),
++            .markScore, .act("armSkill2"), .shot("miniLane"), .expect("SKILL SHOT 2 · 10M"), .assertScoreExact(10_250_000, besides: small),
++            .assertValue("saveBonus", 10...10), .assertValue("junkLit", 1...1),
++            .act("armSkill2"), .shot("bumper"), .shot("miniLane"), .forbid("SKILL SHOT 2", 1),
++            .markScore, .act("armSkill3"), .shot("fishPhone1"), .expect("SKILL SHOT 3 · 15M"), .assertScoreRange(15_000_000...15_400_000),
++            .assertValue("saveBonus", 20...20), .assertValue("junkLit", 2...2),
++        ]
++        // CH-MOD-01
++        s["cameoFull"] = warm + [
++            .shot("reel"), .forbid("KIDDIE POOL", 1), .shot("boat"), .expect("CAMEO LIT"),
++            .shot("reel"), .expect("KIDDIE POOL INCIDENT"), .assertValue("cameoLeft", 43...45),
++            .shot("reel"), .expect("REEL AWARD 2M"), .shot("reel"), .shot("reel"), .expect("KIDDIE POOL INCIDENT DONE"), .wait(3),
++            .assertValue("smackX", 2...2), .markScore, .shot("fin"), .expect("CAMEO JACKPOT 1.2M"), .assertScoreExact(1_700_000, besides: small),
++            .assertValue("smackX", 3...3), .shot("boat"), .forbid("CAMEO LIT", 1), .shot("boat"), .expect("CAMEO LIT"),
++            .shot("reel"), .forbid("KIDDIE POOL", 1),                                              // played already
++            .shot("centerRamp"), .expect("SCAR COMPARISON NIGHT"),
++        ] + lose + [.wait(4), .shot("bumper"), .shot("waveRamp"), .forbid("SCAR COMPARISON", 1)]
++        s["cameoBackup"] = warm + [
++            .shot("boat"), .expect("CAMEO LIT"), .shot("reel"), .expect("KIDDIE POOL INCIDENT"),
++            .shot("reel"), .shot("reel"), .shot("reel"), .expect("KIDDIE POOL INCIDENT DONE"), .wait(17), .expect("FIN MISSED"),
++            .markScore, .shot("boat"), .expect("BACKUP JACKPOT 600K"), .assertScoreExact(5_600_000, besides: small),
++            .assertValue("smackX", 2...2), .markScore, .shot("boat"), .expect("event:boat"), .assertScoreExact(5_000_000, besides: small),
++        ]
++        // CH-MOD-02
++        s["beachFull"] = warm + [
++            .shot("waveRamp"), .shot("harpoonGate"), .expect("BISCUIT'S BIG ESCAPE"),               // one combo: +250K on every hurry-up
++            .shot("sharkTower0"), .expect("TOURIST AT THE LEFT LOOP"), .markScore, .shot("beachLit"), .expect("TOURIST SAVED · 1"),
++            .assertScoreExact(1_500_000, besides: small),
++            .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"), .shot("sharkTower0"), .shot("beachLit"),
++            .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN · LEFT LOOP · 15.2M"), .assertValue("meltdownLeft", 18...20),
++            .shot("beachLit"), .expect("BEACH CLOSED ·"), .assertValue("boost.leftLoop", 2_850_000...3_300_000),
++            .shot("sharkTower0"), .shot("beachLit"), .expect("MAYOR MELTDOWN · WAVE RAMP"), .wait(10), .assertValue("meltdown", 7_500_000...10_500_000),
++            .wait(10), .expect("MAYOR MELTDOWN OVER"), .assertValue("boost.waveRamp", 0...0), .assertValue("saved", 6...6),
++            .shot("sharkTower1"), .shot("beachLit"), .shot("sharkTower1"), .shot("beachLit"), .expect("EXTRA BALL"),
++            .assertValue("ballsLeft", 4...4), .assertValue("junkLit", 1...1),
++            .shot("sharkTower1"), .shot("beachLit"), .forbid("EXTRA BALL", 1), .assertValue("extraBalls", 1...1),
++        ]
++        s["beachMultiball"] = warm + [.wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(3), .shot("sharkTower0"), .forbid("TOURIST AT THE", 1.5)]
++        // CH-MOD-03
++        let salt4: [RulesStep] = [.shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .shot("waveRamp"), .expect("SALTY'S KNOT SCHOOL LIT")]
++        s["knotsFull"] = warm + [.shot("rightInlane"), .forbid("KNOT 1", 1)] + salt4 + [
++            .shot("waveRamp"), .forbid("S···", 1), .shot("rightInlane"), .expect("KNOT 1 ·"), .markScore,
++            .shot("knotNext"), .expect("KNOT 1 · 1/3"), .assertValue("knotLeft", 11...12), .shot("knotNext"), .expect("KNOT 1 · 2/3"),
++            .assertScoreExact(3_500_000, besides: small), .wait(5.5),                                // (5.5 s: no character combo on the last shot)
++            .markScore, .shot("knotNext"), .expect("KNOT 1 TIED · BONUS +1X THIS BALL"), .assertScoreExact(5_250_000, besides: small),
++            .assertValue("bonusX", 2...2),
++        ] + lose + [.wait(5), .assertValue("bonusX", 1...1)] + warm + salt4 + [
++            .shot("rightInlane"), .expect("KNOT 2 ·"), .shot("knotNext"), .expect("KNOT 2 · 1/3"), .assertValue("knotLeft", 9...10),
++            .shot("knotNext"), .shot("knotNext"), .expect("KNOT 2 TIED"), .assertValue("bonusX", 2...3),
++        ] + lose + [.wait(5), .assertValue("bonusX", 2...2)]
++        s["knotsDrain"] = warm + salt4 + [.shot("rightInlane"), .expect("KNOT 1 ·"), .shot("knotNext"), .expect("KNOT 1 · 1/3")] + lose
++            + [.wait(5)] + warm + [.shot("rightInlane"), .forbid("KNOT 1", 1.5)]
++        // CH-MOD-04, CH-MOD-05
++        s["huntFull"] = warm + [
++            .shot("rightRamp"), .expect("RIVAL SHARK LIT"), .shot("rightRamp"), .expect("BOUNTY · MAKO-MOTO"),
++            .shot("chumBucket"), .forbid("ADVANCE BOUNTY ·", 1),                                    // not lit
++            .shot("reel"), .expect("ADVANCE BOUNTY LIT · CHUM BUCKET"), .shot("chumBucket"), .expect("ADVANCE BOUNTY · +2.5M · TOTAL 2.5M"),
++            .shot("reel"), .expect("ADVANCE BOUNTY LIT"), .wait(10.5), .shot("chumBucket"), .forbid("ADVANCE BOUNTY ·", 1),
++            .shot("sharkTower0"), .expect("ADVANCE BOUNTY LIT · MINI LANE"), .wait(10.5), .shot("miniLane"), .forbid("ADVANCE BOUNTY ·", 1),
++            .shot("reel"), .forbid("REEL IN", 1),                                                   // the tasks come first
++            .shot("waveRamp"), .shot("centerRamp"), .shot("rightRamp"), .shot("bumper"), .act("huntSpins"), .expect("MAKO-MOTO FOUND"),
++            .shot("reel"), .expect("REEL IN MAKO-MOTO! · 2-BALL"), .assertValue("ballsOwed", 2...2), .assertValue("mbSave", 18...20), .wait(3),
++            .shot("boat"), .forbid("MAKO-MOTO", 1),                                                 // SHARK! isn't lit
++            .shot("waveRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("MAKO-MOTO 65%"), .shot("boat"), .forbid("%", 1),
++            .shot("centerRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"), .shot("rightRamp"), .expect("SHARK! LIT"), .shot("boat"), .expect("%"),
++            .shot("leftLoop"), .expect("SHARK! LIT"), .shot("boat"), .expect("FINAL SHOT"), .shot("boat"), .forbid("CAPTURED", 1),
++            .shot("reel"), .expect("HOOKED"), .markScore, .shot("boat"), .expect("CAPTURED · BOUNTY 1"),
++            .assertScoreRange(17_500_000...23_000_000),                                              // 10M + 2.5M advance + 1M a lit tourist, and the boat .assertValue("junkLit", 1...1), .assertFlag("celebrationActive", true), .assertValue("advance", 0...0),
++        ]
++        // CH-MOD-08
++        s["videoFull"] = [
++            .assertRate("videoFloat", seed: 1, trials: 1, chances: ["+100": 1]), .assertRate("videoFlamingo", seed: 1, trials: 1, chances: ["+250": 1]),
++            .assertRate("videoFloat2x", seed: 1, trials: 1, chances: ["+200": 1]), .assertRate("videoFlamingo2x", seed: 1, trials: 1, chances: ["+500": 1]),
++            .assertRate("videoBuoys", seed: 1, trials: 1, chances: ["over after 3": 1]),
++            .assertRate("videoSwim", seed: 1, trials: 1, chances: ["+100": 1]), .assertRate("videoStill", seed: 1, trials: 1, chances: ["+0": 1]),
++        ] + warm + bank + [.expect("FISH PHONE LIT"), .shot("miniLane"), .expect("HIT A FLASHING TARGET"), .act("fishPick:video"),
++            .shot("fishPhone1"), .expect("REVENGE OF KEVIN · THE FLIPPERS SWIM"), .wait(1),
++        ]
++        s["videoPays"] = warm + [.markScore, .act("videoEnd"), .expect("REVENGE OF KEVIN · VIDEO 1234 · 3.7M · EXTRA BALL"), .assertScoreExact(3_702_000),
++                                 .assertValue("ballsLeft", 4...4)]
++        // CH-MOD-07
++        s["rewardsMako"] = warm + [
++            .act("huntPick:hank"), .shot("rightRamp"), .shot("rightRamp"), .expect("BOUNTY · HANK HAMMERHEAD"),
++            .act("reel10"), .act("huntStatus"), .expect("SPINS 140"), .act("makoCaptured"), .act("reel10"), .act("huntStatus"), .expect("SPINS 120"),
++            .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5), .act("placeOnPier"), .action, .expect("FLIP-LOCK · 30s"), .assertValue("lockLeft", 28...30),
++        ]
++        s["rewardsFull"] = warm + [.act("thrashCaptured")] + salt4 + [
++            .shot("rightInlane"), .expect("KNOT 1 ·"), .shot("knotNext"), .wait(13), .expect("ONE MORE TRY"),
++            .shot("rightInlane"), .expect("KNOT 1 ·"), .shot("knotNext"), .wait(13), .expect("SPELL SALT AGAIN"),   // only one
++            .act("hankCaptured"), .wait(0.3),
++        ] + bank + [.expect("FISH PHONE LIT"), .shot("bumper"), .forbid("FISH PHONE ·", 1),                         // Hank: the flipper picks, not the bumper
++            .act("tigerCaptured"), .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5), .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s"),
++            .action, .expect("FLIP-LOCK OFF"), .shot("centerRamp"), .shot("leftLoop"), .shot("centerRamp"), .shot("leftLoop"), .forbid("RELIT", 1.5),
++            .shot("centerRamp"), .expect("FLIP-LOCK RELIT"),
++        ]
++        // CH-MOD-06
++        let arm: [RulesStep] = [.expect("FISH PHONE LIT"), .shot("miniLane"), .expect("HIT A FLASHING TARGET")]
++        s["fishBuoys"] = warm + [.shot("miniLane"), .forbid("HIT A FLASHING", 1)] + bank + arm + [
++            .act("fishPick:buoys"), .shot("fishPhone1"), .expect("SUPER BUOYS · SLINGS FROM 100K"), .assertValue("fishLeft", 28...30),
++            .markScore, .shot("slingL"), .expect("event:sling"), .assertScoreExact(110_000, besides: [25_000]),
++            .markScore, .shot("slingL"), .expect("SUPER BUOYS · 2X · 200K"), .assertScoreExact(210_000, besides: [25_000]),
++            .shot("centerRamp"), .expect("event:centerRamp"), .markScore, .shot("slingL"), .expect("event:sling"), .assertScoreExact(110_000, besides: [25_000]),
++            .wait(25), .markScore, .shot("slingL"), .expect("event:sling"), .assertScoreExact(10_000, besides: [25_000]),
++            .shot("fishPhone0"), .shot("fishPhone1"), .shot("fishPhone2"), .forbid("FISH PHONE LIT", 1), .shot("fishPhone0"), .expect("FISH PHONE LIT"),   // four now
++        ]
++        s["fishTube"] = warm + bank + arm + [
++            .act("fishPick:tube"), .shot("fishPhone1"), .expect("SUPER INNER TUBE · THE BUOY"), .assertValue("fishLeft", 18...20),
++            .markScore, .shot("buoy"), .expect("SUPER INNER TUBE · 10M · +5s"), .assertScoreExact(10_100_000, besides: small), .assertValue("fishLeft", 20...25),
++            .markScore, .shot("buoy"), .expect("SUPER INNER TUBE · 15M"), .assertScoreExact(15_100_000, besides: small),
++            .wait(30), .shot("buoy"), .forbid("SUPER INNER TUBE", 1),
++        ]
++        s["fishCast"] = warm + bank + arm + [
++            .act("fishPick:cast"), .shot("fishPhone1"), .expect("CAST 'N' CATCH · CENTER & RIGHT RAMPS"), .wait(25),
++            .markScore, .shot("centerRamp"), .expect("CAST 'N' CATCH · CENTER RAMP"), .assertScoreRange(24_000_000...30_500_000),
++            .shot("centerRamp"), .forbid("CAST 'N' CATCH", 1), .wait(2.5),                           // paid once; past 30M it starts again at 1M
++            .markScore, .shot("rightRamp"), .expect("CAST 'N' CATCH · RIGHT RAMP"), .assertScoreRange(2_000_000...9_000_000),
++        ]
++        // CH-PRG-02
++        s["quickFull"] = [.assertRate("quickCap", seed: 1, trials: 1, chances: ["2 3 4 5 6 7 7 7 7": 1])] + warm + [
++            .shot("harpoonGate"), .forbid("QUICKSHOT", 1), .shot("sharkTower0"), .shot("beachLit"), .expect("TOURIST SAVED"),
++            .shot("miniLane"), .expect("QUICKSHOT LIT"), .shot("harpoonGate"), .expect("QUICKSHOT · HIT THE FIN · 6s · 1X"),
++            .markScore, .shot("fin"), .expect("QUICKSHOT 1 · 3.2M"), .assertScoreExact(3_700_000, besides: small.union([250_000])), .assertValue("junkLit", 1...1),
++            .shot("miniLane"), .shot("harpoonGate"), .expect("QUICKSHOT · HIT THE FIN · 5s · 2X"),
++            .markScore, .shot("fin"), .expect("QUICKSHOT 2 · 6.4M"), .assertScoreExact(6_900_000, besides: small.union([250_000])), .assertValue("junkLit", 2...2),
++            .shot("miniLane"), .shot("harpoonGate"), .expect("4s · 3X"), .shot("fin"), .expect("EXTRA BALL"), .assertValue("ballsLeft", 4...4),
++            .shot("miniLane"), .shot("harpoonGate"), .expect("3s · 4X"), .shot("fin"), .expect("QUICKSHOT 4"), .assertValue("extraBalls", 1...1),
++            .act("quickMax"), .shot("miniLane"), .shot("harpoonGate"), .expect("3s · 7X"), .wait(4), .expect("QUICKSHOT MISSED"), .assertValue("quickX", 1...1),
++        ]
++        s["quickKevin"] = warm + [.act("kmb1"), .shot("miniLane"), .forbid("QUICKSHOT LIT", 1)]       // Kevin has the harpoon lane
++        // CH-PRG-03
++        s["smackFull"] = warm + [.shot("leftInlane"), .forbid("SMACK", 1)] + bank + [
++            .expect("FLIP-FLOP SMACK 2X LIT · INLANES"), .wait(14), .expect("BISCUIT LOST THE STICK"),   // else the ramp finds Biscuit too
++            .shot("rightInlane"), .expect("SMACK 2X · NEXT SHOT"), .markScore, .shot("centerRamp"), .expect("FLIP-FLOP SMACK 2X · CENTER RAMP"),
++            .assertScoreExact(1_000_000, besides: small), .markScore, .shot("centerRamp"), .expect("event:centerRamp"), .assertScoreExact(500_000, besides: small),
++            .act("junkLit7"), .act("junkAll"),
++        ] + bank + [.expect("SMACK 2X LIT"), .wait(14), .expect("BISCUIT LOST THE STICK"), .shot("leftInlane"), .expect("SMACK 2X · NEXT SHOT"), .markScore, .shot("rightRamp"), .expect("SOLD TO SALTY · 375M"),
++            .assertScoreExact(377_000_000, besides: small),                                         // the ramp doubled, the sale not
++        ] + bank + [.shot("leftInlane"), .expect("SMACK 2X · NEXT SHOT")] + lose + [.wait(5), .assertFlag("smackArmed", false)]
++        s["smackMultiball"] = warm + [.wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(3)] + bank + [.forbid("SMACK", 1), .act("biscuitLoop"), .forbid("STICK ·", 0.5)]
++        // CH-PRG-04
++        s["biscuitFull"] = warm + bank + [
++            .expect("BISCUIT'S STICK"), .assertValue("biscuitLeft", 13...15), .wait(15), .expect("BISCUIT LOST THE STICK"),
++            .act("biscuitLoop"), .shot("bumper"), .forbid("GOOD BOY", 1),                            // (the center ramp's wire would arm the smack)
++            .markScore, .shot("leftLoop"), .expect("GOOD BOY, BISCUIT! · 5M · +1X FLIP-FLOP SMACK"), .assertScoreExact(5_500_000, besides: small), .assertValue("smackX", 3...3),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 10M · BEACH JUNK LIT"), .assertValue("junkLit", 1...1),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 15M · INNER TUBE LIT"), .assertFlag("kickbackLit", true),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 20M · BEACH JUNK LIT"), .assertValue("junkLit", 2...2),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 25M · KNOT SCHOOL LIT"), .assertFlag("knotLit", true),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 30M · +1X FLIP-FLOP SMACK"), .assertValue("smackX", 4...4),
++        ]
++        s["biscuitTubeOut"] = warm + [
++            .shot("buoy"), .shot("buoy"), .expect("INNER TUBE LIT"), .act("biscuitLoop"), .shot("leftLoop"), .act("biscuitLoop"), .shot("leftLoop"),
++            .act("biscuitLoop"), .shot("leftLoop"), .expect("· 15M · +1X FLIP-FLOP SMACK"),
++        ]
++        // CH-PRG-05
++        s["shackFull"] = [.assertRate("shackAward", seed: 11, trials: 1800, chances: ["tourists": 1.0 / 9, "fishPhone": 1.0 / 9, "junk": 1.0 / 9,
++                "maxQuickshot": 1.0 / 9, "knot": 1.0 / 9, "tube": 1.0 / 9, "bonus5M": 1.0 / 9, "bonusX": 1.0 / 9, "points5M": 1.0 / 9])]
++            + warm + [.shot("waveRamp"), .expect("SALTY'S SHACK LIT"), .shot("rightRamp"), .expect("THERAPY · RIVAL SHARK LIT"), .forbid("BOUNTY ·", 1),
++            .shot("waveRamp"), .act("shackPick:points5M"), .markScore, .shot("rightRamp"), .expect("THERAPY · 5M"), .assertScoreExact(6_000_000, besides: small.union([250_000])),
++            .shot("waveRamp"), .act("shackPick:tourists"), .shot("rightRamp"), .expect("TOURISTS ON THE BEACH"), .assertValue("tourists", 1...2),
++        ] + lose + [.wait(5)] + warm + [.wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(3), .shot("waveRamp"), .forbid("SHACK LIT", 1)]
++        // CH-PRG-06
++        s["combosFull"] = warm + [
++            .wait(5.5), .shot("leftLoop"), .shot("rightRamp"), .expect("event:rightRamp"), .markScore, .shot("centerRamp"),
++            .expect("CHARACTER COMBO · GRANDMA'S MIDNIGHT DIP · 5M"), .assertScoreExact(5_500_000, besides: small), .assertValue("comboBonus", 250_000...250_000),
++            .wait(5.5), .shot("leftLoop"), .shot("bumper"), .shot("harpoonGate"), .shot("centerRamp"), .forbid("CHARACTER COMBO", 1),   // the wrong order
++            .wait(5.5), .shot("leftLoop"), .shot("rightRamp"), .expect("event:rightRamp"), .shot("centerRamp"),
++            .expect("GRANDMA'S MIDNIGHT DIP · 10M"), .assertValue("comboBonus", 250_000...250_000),                                       // only its first time
++        ]
++        // CH-PRG-01
++        s["junkFull"] = [
++            .assertRate("junkUnused6", seed: 1, trials: 1, chances: ["475M or 15M": 1]), .assertRate("junkUnused5", seed: 1, trials: 1, chances: ["340M or 15M": 1]),
++            .assertRate("junkUnused4", seed: 1, trials: 1, chances: ["280M or 15M": 1]), .assertRate("junkUnused3", seed: 1, trials: 1, chances: ["220M or 15M": 1]),
++            .assertRate("junkUnused2", seed: 1, trials: 1, chances: ["175M or 15M": 1]), .assertRate("junkUnused1", seed: 1, trials: 1, chances: ["145M or 15M": 1]),
++        ] + warm + [
++            .shot("rightRamp"), .forbid("BEACH JUNK", 1), .act("junkLit7"), .act("junkAll"), .markScore, .shot("rightRamp"), .expect("SOLD TO SALTY · 375M"),
++            .assertScoreExact(376_000_000, besides: small), .assertValue("junkLit", 6...6),
++            .act("junkAll"), .act("junkKeep"), .markScore, .shot("rightRamp"), .expect("KEEPING THE JUNK · 20M"), .assertScoreExact(21_000_000, besides: small),
++        ]
++        s["junkContract"] = warm + [.act("junkLit7"), .act("junkAll"), .shot("rightRamp"), .expect("SOLD TO SALTY"), .act("reel10"), .act("reel10"), .act("reel10"),
++                                    .expect("KEVIN: THE CONTRACT LIT")]
++        // CH-MB-01
++        s["kmbFull"] = warm + [
++            .markScore, .shot("chumBucket"), .expect("CHASE THE RED ARROWS"), .shot("chumBucket"), .expect("STINK LINE 1/3"), .shot("chumBucket"), .expect("STINK LINE 2/3"),
++            .shot("chumBucket"), .expect("STINK LINE FULL"), .assertScoreExact(1_900_000, besides: small),
++            .shot("fin"), .forbid("FLAMINGO 1/1", 1), .shot("centerRamp"), .expect("FIN UP"), .wait(0.5), .markScore, .shot("fin"), .expect("FLAMINGO 1/1"),
++            .assertScoreExact(1_500_000, besides: small), .shot("centerRamp"), .expect("REEL HIM IN-ISH!"), .assertValue("ballsOwed", 2...2), .assertValue("mbSave", 13...15),
++            .wait(2.5), .shot("kevinRed"), .shot("kevinRed"), .shot("kevinRed"), .expect("JACKPOT LIT · 10.9M"), .shot("kevinJackpot"), .expect("KEVIN JACKPOT 1 · 10.9M"),
++            .drain, .expect("BALL SAVED"), .wait(4), .assertValue("ballsOwed", 2...2),
++        ]
++        s["kmb3Wizard"] = warm + [.act("kmb2"), .shot("centerRamp"), .expect("THE CHASE"), .wait(2.5), .act("mbToOne"), .expect("OVER"), .forbid("SAY CHEESE", 1),
++                                  .wait(1), .act("kmb3"), .shot("centerRamp"), .expect("DOG CRATE DIVE"), .wait(2.5), .act("mbToOne"), .expect("SAY CHEESE, KEVIN! LIT")]
++        // CH-MB-02
++        s["taxiMore"] = [
++            .assertRate("taxiSupers", seed: 1, trials: 1, chances: ["10M 12M 14M 16M 18M 20M 22M 24M 26M 28M 30M 30M": 1]),
++        ] + warm + [.wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .assertValue("ballsOwed", 3...3), .assertValue("mbSave", 18...20), .wait(1), .assertValue("taxiLeft", 5...8),
++            .shot("boat"), .forbid("SUPER JACKPOTS", 1), .shot("fin"), .forbid("TAXI SUPER", 1), .drain, .expect("BALL SAVED"),
++        ]
++        // CH-MB-03
++        s["searchMore"] = [
++            .assertRate("searchFins", seed: 1, trials: 1, chances: ["5M 7M 9M 11M 13M 36M 48M 60M 72M 84M": 1]),
++        ] + warm + [.wait(1.6), .act("search"), .expect("MISSING SUNSCREEN"), .assertValue("ballsOwed", 2...2), .assertValue("mbSave", 28...30), .wait(3),
++            .shot("boat"), .forbid("SHARK JACKPOT", 1), .shot("chumBucket"), .expect("FIN LIT"), .wait(0.5),
++            .markScore, .shot("fin"), .expect("FIN JACKPOT 1 · 5M"), .assertScoreExact(5_500_000, besides: small),
++            .act("searchToShark"), .assertValue("searchLeft", 58...60),
++        ]
++        // CH-MB-04
++        s["victoryFull"] = warm + [
++            .shot("leftLoop"), .forbid("VICTORY", 1), .act("victory"), .expect("VICTORY COMBOS"),
++            .markScore, .shot("leftLoop"), .expect("VICTORY JACKPOT · 2M"), .assertScoreExact(2_500_000, besides: small),
++            .wait(3.5), .shot("leftLoop"), .expect("VICTORY JACKPOT · 2M"),                          // the chain ran out
++        ] + lose + [.expect("VICTORY COMBOS · 4M"), .wait(5)] + warm + [.shot("leftLoop"), .forbid("VICTORY JACKPOT", 1)]
++        // CH-MB-05
++        s["contractFull"] = warm + [
++            .act("huntCaptureAll"), .shot("rightRamp"), .expect("KEVIN: THE CONTRACT LIT"), .shot("rightRamp"), .expect("SHOOT THE REEL"),
++            .shot("reel"), .expect("6-BALL"), .assertValue("ballsOwed", 6...6), .assertValue("mbSave", 28...30), .wait(9), .assertBalls(5...6),                 // one may be on its way back
++            .shot("harpoonGate"), .forbid("CONTRACT COLLECT", 1), .shot("waveRamp"), .expect("CONTRACT RAISED"),
++            .shot("boat"), .expect("KEVIN 1/3"), .shot("boat"), .expect("KEVIN 2/3"), .shot("boat"), .expect("HARPOON LANE LIT"),
++            .shot("harpoonGate"), .expect("CONTRACT COLLECT · "), .shot("harpoonGate"), .forbid("CONTRACT COLLECT", 1),
++            .act("mbToOne"), .expect("KEVIN: THE CONTRACT · TOTAL"), .wait(1), .shot("rightRamp"), .forbid("CONTRACT LIT", 1.5),       // once a game
++        ]
++        s["contractTasks"] = warm + [.act("makoCaptured"), .act("gearSold"), .shot("rightRamp"), .expect("KEVIN: THE CONTRACT LIT"), .act("contractChoose"),
++                                     .expect("KEVIN: THE CONTRACT · SPINS 150 · FISH PHONE 8 · BUCKET 8 · BOAT 8")]
++        // CH-MB-06
++        s["nightFull"] = warm + [
++            .act("fishNight"), .expect("NIGHT SEARCH · 2-BALL"), .assertValue("ballsOwed", 2...2), .assertValue("mbSave", 13...15), .wait(3),
++            .markScore, .shot("centerRamp"), .expect("NIGHT SEARCH JACKPOT 1 · 2M"), .assertScoreExact(2_500_000, besides: small),
++            .shot("centerRamp"), .forbid("NIGHT SEARCH JACKPOT", 1),                                // that shot is out
++            .markScore, .shot("waveRamp"), .expect("NIGHT SEARCH JACKPOT 2 · 2.2M"), .assertScoreExact(3_000_000, besides: small),
++            .shot("boat"), .forbid("SUPER JACKPOT", 1), .shot("leftLoop"), .shot("rightRamp"), .expect("BEACH JUNK LIT"), .assertValue("junkLit", 1...1), .shot("reel"),
++            .shot("leftLoop"), .shot("waveRamp"), .shot("centerRamp"), .expect("SHARK SUPER JACKPOTS"), .assertValue("smackX", 3...3),
++            .markScore, .shot("boat"), .expect("NIGHT SEARCH SUPER JACKPOT · 10M"), .assertScoreExact(15_000_000, besides: small),
++            .wait(10), .shot("boat"), .forbid("SUPER JACKPOT", 1), .act("mbToOne"), .expect("NIGHT SEARCH OVER · 8 JACKPOTS"), .expect("VICTORY COMBOS"),
++        ]
++        // CH-WIZ-05
++        s["challengeFull"] = warm + [
++            .shot("boat"), .act("openChallenges"), .shot("reel"), .forbid("CHALLENGE", 1), .shot("boat"), .expect("CAMEO CHALLENGE LIT"),
++            .shot("reel"), .expect("CHALLENGE · KIDDIE POOL INCIDENT · 2X · 30s"), .assertValue("cameoLeft", 28...30),
++            .shot("boat"), .forbid("BOOST", 1), .shot("reel"), .expect("REEL AWARD 4M"), .shot("reel"), .shot("reel"),
++            .expect("CHALLENGE COMPLETE · FISHING REEL 2X"), .assertValue("shotMult.reel", 2...2), .assertValue("shotMult.centerRamp", 1...1),
++            .wait(2), .shot("fin"), .expect("CAMEO JACKPOT"), .assertValue("smackX", 2...2),        // a challenge doesn't raise the Smack
++        ]
++        // CH-WIZ-04
++        s["festivalFull"] = warm + [
++            .act("festivalQualify"), .act("lightWizard"), .shot("centerRamp"), .expect("SANDCASTLE FESTIVAL FIREWORKS · KEEP"), .assertValue("openBeaches", 5...5),
++            .assertFlag("wizardActive", false), .markScore, .shot("centerRamp"), .expect("FIREWORK 1"), .assertScoreExact(1_500_000, besides: small),
++            .shot("chumBucket"), .forbid("STINK LINE", 1), .shot("boat"), .forbid("SUPER JACKPOT", 1),
++            .act("festivalFireworks24"), .shot("fishPhone0"), .expect("FESTIVAL SUPER JACKPOT LIT"),
++            .markScore, .shot("boat"), .expect("FESTIVAL SUPER JACKPOT · 50M"), .assertScoreExact(55_000_000, besides: small),
++        ] + lose + [.expect("FESTIVAL OVER · 26 FIREWORKS"), .wait(5), .shot("bumper"), .expect("event:bumper"), .act("celebration"), .assertValue("celebrationJackpot", 4_000_000...4_600_000)]
++        // CH-WIZ-01
++        s["wizardFull"] = warm + [
++            .shot("centerRamp"), .forbid("SAY CHEESE", 1), .act("lightWizard"), .expect("SAY CHEESE, KEVIN! LIT"), .shot("centerRamp"), .expect("SALTY'S BAD DAY"),
++            .assertValue("wizardLeft", 58...60), .shot("boat"), .forbid("BAD DAY 1/6", 1),                                                                  // out of order
++            .markScore, .shot("centerRamp"), .expect("BAD DAY 1/6"), .assertScoreExact(2_500_000, besides: small), .shot("boat"), .shot("rightRamp"), .shot("boat"),
++            .shot("waveRamp"), .shot("boat"), .expect("HURRY-UP · RIGHT RAMP"), .markScore, .shot("rightRamp"), .expect("CLASH ON THE CROW'S NEST"),
++            .assertScoreRange(21_000_000...55_000_000), .assertValue("wizardLeft", 98...100),
++            .shot("centerRamp"), .forbid("KEVIN'S UP", 1),
++        ] + bank + [.expect("CENTER RAMP LIT"), .shot("boat"), .forbid("BASH", 1), .shot("centerRamp"), .expect("KEVIN'S UP"), .shot("boat"), .shot("boat"), .shot("boat"),
++            .expect("HURRY-UP · LOOP"), .shot("leftLoop"), .expect("THE PHOTO OP"), .assertValue("wizardLeft", 88...90),
++            .wait(0.5), .shot("fin"), .expect("SNAP 1/4"), .shot("boat"), .forbid("SNAP 2/4", 1),    // the tower's turn
++        ] + lose + [.expect("LOST · COMPLETE THE STINK LINE")]
++        // CH-WIZ-02
++        s["chummingFull"] = warm + [
++            .act("lightWizard"), .act("keepChumming"), .shot("centerRamp"), .expect("KEEP CHUMMING"), .shot("centerRamp"), .forbid("BAD DAY", 1),
++            .shot("chumBucket"), .shot("chumBucket"), .shot("chumBucket"), .forbid("RELIT", 1), .shot("chumBucket"), .expect("SAY CHEESE, KEVIN! RELIT"), .assertFlag("wizardLit", true),
++        ]
++        // CH-WIZ-03
++        s["celebrationFull"] = [
++            .assertRate("celebration", seed: 1, trials: 1, chances: ["250000 325000 1200000": 1]), .assertRate("celebrationStayLit", seed: 1, trials: 1, chances: ["250000 325000 -": 1]),
++        ] + warm + [
++            .act("celebration"), .expect("SUPER CELEBRATION"), .assertValue("ballsOwed", 6...6), .assertValue("mbSave", 28...30), .wait(9),
++            .shot("bumper"), .expect("event:bumper"), .act("mbToOne"), .expect("THE CREW HEADS HOME"), .wait(3), .assertFlag("gameOver", true),
++        ]
++        // CH-SAV-01
++        s["saveFull"] = [
++            .wait(0.4), .shot("centerRamp"), .expect("event:centerRamp"), .wait(6), .drain, .expect("BALL SAVED"), .assertValue("ballsLeft", 3...3), .wait(1.5),
++            .shot("centerRamp"), .expect("event:centerRamp"), .drain, .forbid("BALL SAVED", 1), .assertValue("ballsLeft", 2...2), .wait(4),                // once a ball
++            .shot("centerRamp"), .expect("event:centerRamp"), .wait(10.5), .drain, .forbid("BALL SAVED", 1), .assertValue("ballsLeft", 1...1), .wait(4),   // 10 s
++            .act("armSkill1"), .shot("bumper"), .expect("SKILL SHOT 1"), .wait(11), .drain, .expect("BALL SAVED"), .assertValue("ballsLeft", 1...1),       // 10 + 5 s
++        ]
++        // CH-SAV-02
++        s["tubeFull"] = warm + [
++            .shot("buoy"), .expect("HIT THE BUOY AGAIN"), .wait(4.5), .shot("buoy"), .forbid("INNER TUBE LIT", 1), .shot("buoy"), .expect("INNER TUBE LIT"),
++            .act("outlaneTrigger"), .forbid("INNER TUBE SAVE", 1), .assertFlag("kickbackLit", true), .wait(2),                                              // not armed
++        ] + warm + [.act("outlaneTrigger"), .markScore, .action, .expect("INNER TUBE SAVE"), .assertScoreExact(1_000_000, besides: small), .assertFlag("kickbackLit", false),
++            .wait(2), .act("outlaneTrigger"), .action, .forbid("INNER TUBE SAVE", 1),
++        ]
++        // CH-SAV-03
++        s["lockFull"] = warm + [
++            .act("placeOnPier"), .action, .forbid("FLIP-LOCK", 1), .wait(1), .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5),
++            .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s"), .assertValue("lockLeft", 18...20), .wait(20), .expect("FLIP-LOCK OFF"),
++            .act("placeOnPier"), .action, .forbid("FLIP-LOCK ·", 1),
++        ]
++        // CH-BON-01
++        s["bonusFull"] = warm + [
++            .shot("buoy"), .expect("event:buoy"), .assertValue("ballBonus", 275_000...300_000), .act("frenzyBank100K"), .act("bonusX2"), .markScore,
++        ] + lose + [.wait(5), .assertScoreRange(750_000...800_000), .assertValue("ballBonus", 0...0), .assertValue("frenzyBank", 100_000...100_000), .assertValue("bonusX", 2...2)]
++        // CH-BON-02
++        s["frenzyFull"] = [.assertRate("frenzySets", seed: 1, trials: 1, chances: ["2:500000 5:750000 8:1000000": 1])] + warm + [
++            .shot("rightRamp"), .shot("rightRamp"), .expect("BOUNTY · MAKO-MOTO"),
++        ] + tower + [.expect("FEEDING FRENZY 1/2"), .wait(0.5)] + tower + [
++            .expect("FEEDING FRENZY!"), .assertValue("frenzyLeft", 18...20), .assertValue("frenzyBase", 500_000...500_000), .assertValue("advance", 0...0),
++            .shot("sharkTower0"), .expect("FRENZY 500K · BANKED 500K"), .assertValue("advance", 2_500_000...2_500_000),
++            .shot("sharkTower0"), .forbid("BANKED", 1), .shot("centerRamp"), .expect("event:centerRamp"), .assertValue("frenzyBase", 575_000...575_000),
++            .shot("sharkTower1"), .expect("BANKED 1"), .shot("sharkTower2"), .expect("BANKED"), .assertValue("frenzyBank", 3_375_000...5_000_000),   // stray switches raise it too
++            .wait(12), .expect("FEEDING FRENZY OVER"), .assertValue("frenzyBank", 3_375_000...5_000_000),
++        ]
++        // CH-NEG-01
++        s["tiltFull"] = warm + [
++            .wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(1.5), .act("placeOnPier"), .action, .expect("FLIP-LOCK · 20s"), .assertFlag("flipLocked", true),
++            .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"), .assertFlag("tilted", true), .assertFlag("flipLocked", false), .assertFlag("flippersUp", false),
++            .act("mbToOne"), .markScore,
++        ] + lose + [.assertFlag("TILT · NO BONUS", true), .wait(3), .assertScoreExact(0), .assertFlag("tilted", false)]
++        s["tiltCapture"] = warm + [
++            .shot("rightRamp"), .shot("rightRamp"), .expect("BOUNTY · MAKO-MOTO"), .shot("waveRamp"), .shot("centerRamp"), .shot("rightRamp"), .shot("bumper"),
++            .shot("chumBucket"), .shot("chumBucket"), .act("huntSpins"), .expect("MAKO-MOTO FOUND"), .shot("reel"), .expect("REEL IN MAKO-MOTO!"), .wait(3),
++            .nudge(.left), .nudge(.right), .nudge(.up), .expect("TILT"), .shot("waveRamp"), .forbid("BOUNTY AWARD", 1),
++        ]
++        // CH-NEG-02
++        let alone: [RulesStep] = [.shot("chumBucket"), .forbid("STINK LINE", 1), .shot("waveRamp"), .forbid("S···", 1), .act("junkLit7"), .shot("rightRamp"), .forbid("BEACH JUNK ·", 1),
++                                  .assertFlag("huntLit", false)] + tower + [.forbid("FEEDING FRENZY", 1)]
++        s["aloneTaxi"] = warm + [.wait(1.6), .act("taxi"), .expect("TOURIST TAXI"), .wait(3)] + alone
++        s["aloneSearch"] = warm + [.wait(1.6), .act("search"), .expect("MISSING SUNSCREEN"), .wait(3)] + alone
++        s["aloneNight"] = warm + [.act("fishNight"), .expect("NIGHT SEARCH"), .wait(3)] + alone
++        s["aloneWizard"] = warm + [.act("lightWizard"), .shot("centerRamp"), .expect("SALTY'S BAD DAY"), .wait(1)] + alone
++        s["aloneCelebration"] = warm + [.act("celebration"), .expect("SUPER CELEBRATION"), .wait(8)] + alone
++        s["aloneContract"] = warm + [.act("huntCaptureAll"), .shot("rightRamp"), .shot("rightRamp"), .shot("reel"), .expect("6-BALL"), .wait(8)] + alone
+         return s
+     }()
+ 
+@@ -5111,6 +5447,10 @@
+         if knots.lit { f.insert("knotLit") }
+         if nudge.tilted { f.insert("tilted") }
+         if game.isGameOver { f.insert("gameOver") }
++        if let t = game.bonusText { f.insert(t) }
++        if leftFlipper.isPressed || rightFlipper.isPressed { f.insert("flippersUp") }
++        if smack.armed { f.insert("smackArmed") }
++        if hunts.stage == .lit { f.insert("huntLit") }
+         return f
+     }
+     var rulesLabBalls: [PlayRobotView.Ball] {
+@@ -5198,6 +5538,132 @@
+         }
+     }
+ 
++    /// The seconds a status line counts down ("… · 12s").
++    private func rulesSeconds(_ s: String?) -> Int? {
++        s?.split(whereSeparator: { !$0.isNumber && $0 != "s" }).last { $0.last == "s" && Int($0.dropLast()) != nil }.flatMap { Int($0.dropLast()) }
++    }
++    func rulesLabValue(_ key: String) -> Int? {
++        if key.hasPrefix("boost."), let s = ChompShot(rawValue: String(key.dropFirst(6))) { return beaches.boost[s] ?? 0 }
++        if key.hasPrefix("shotMult."), let s = ChompShot(rawValue: String(key.dropFirst(9))) { return cameos.shotMult[s] ?? 1 }
++        switch key {
++        case "ballsLeft": return game.ballsLeft
++        case "extraBalls": return game.extraBallsEarned
++        case "ballsOwed": return balls.count + mbLaunchesPending
++        case "junkLit": return game.beachJunkLit
++        case "smackX": return smack.mult(permanent: smackPermanent)
++        case "bonusX": return game.bonusX + game.ballBonusX
++        case "ballBonus": return game.ballBonus
++        case "frenzyBank": return game.frenzyBank
++        case "frenzyBase": return frenzy.value
++        case "comboBonus": return beaches.comboBonus
++        case "saved": return beaches.savedTotal
++        case "tourists": return beaches.lit.values.reduce(0, +)
++        case "meltdown": return beaches.meltdownValue
++        case "saveBonus": return Int(ballSaveBonus)
++        case "mbSave": return Int((mbSaveUntil - gameTime).rounded(.up))
++        case "lockLeft": return Int((flipLockUntil - gameTime).rounded(.up))
++        case "advance": return hunts.advanceTotal
++        case "quickX": return quick.mult
++        case "fireworks": return festival.fireworks
++        case "openBeaches": return festival.openCount
++        case "celebrationJackpot": return celebration.jackpotValue
++        case "cameoLeft": return Int(cameos.timeLeft)
++        case "meltdownLeft": return rulesSeconds(beaches.statusText())
++        case "knotLeft": return rulesSeconds(knots.statusText())
++        case "biscuitLeft": return rulesSeconds(biscuit.statusText())
++        case "quickLeft": return rulesSeconds(quick.statusText())
++        case "frenzyLeft": return rulesSeconds(frenzy.statusText())
++        case "fishLeft": return rulesSeconds(fish.statusText())
++        case "taxiLeft": return rulesSeconds(rescue.statusText())
++        case "searchLeft": return rulesSeconds(search.statusText())
++        case "wizardLeft": return rulesSeconds(wizard.statusText())
++        default: return nil
++        }
++    }
++    /// The rule classes on their own, no table: values that grow over more shots than a script can make.
++    func rulesLabTrial(_ name: String) -> String? {
++        func m(_ p: Int) -> String { ChompCameos.millions(p) }
++        if name == "quickCap" {                                    // the multiplier after each of nine quickshots
++            let q = ChompQuickshot()
++            return (0..<9).map { _ in
++                _ = q.miniLane(harpoonTaken: false); _ = q.harpoonLane(); _ = q.fin(tourists: 0)
++                return String(q.mult)
++            }.joined(separator: " ")
++        }
++        if name.hasPrefix("junkUnused") {                          // all six found, some used up: Salty's offer
++            let j = ChompJunk(), unused = Int(String(name.last!)) ?? 0
++            for _ in 0..<6 { _ = j.rightRamp(lit: 1, knots: 0) }
++            if unused < 6 { for _ in 0..<3 { _ = j.useBinoculars() } }
++            if unused < 5 { for _ in 0..<3 { _ = j.useTracker() } }
++            if unused < 4 { _ = j.useNoodle() }
++            if unused < 3 { _ = j.useDart() }
++            if unused < 2 { j.ballEnded() }
++            if unused < 1 { _ = j.armCrate(); _ = j.useCrateSave() }
++            for e in j.rightRamp(lit: 1, knots: 2) { if case .sellOffer(let sell, let keep) = e { return "\(m(sell)) or \(m(keep))" } }
++            return "no offer"
++        }
++        switch name {
++        case "shackAward":
++            let s = ChompShack()
++            _ = s.waveRamp()
++            for e in s.rightRamp(huntCanLight: false, free: ChompShack.Award.allCases) { if case .award(let a) = e { return "\(a)" } }
++            return "none"
++        case "taxiSupers":                                          // the fin supers from the first to the twelfth
++            let r = ChompRescue()
++            _ = r.start()
++            while r.phase == .rescue { for s in ChompShot.beach { _ = r.shot(s) } }
++            _ = r.shot(.boat)
++            let pays = (0..<12).flatMap { _ in r.shot(.fin) }.compactMap { e -> Int? in if case .score(let p, _) = e { return p }; return nil }
++            return pays.map(m).joined(separator: " ")
++        case "searchFins":
++            let s = ChompSearch()
++            _ = s.start()
++            var pays: [Int] = []
++            for _ in 0..<5 {
++                _ = s.bucketHit()
++                for e in s.shot(.fin, ballsInPlay: 2) { if case .score(let p, _) = e, p > 0 { pays.append(p) } }
++            }
++            for _ in 0..<2 { for b in ChompShot.beach { _ = s.shot(b, ballsInPlay: 2) } }      // ten arrows: the multiplier stops at 6
++            for _ in 0..<5 { for e in s.shot(.boat, ballsInPlay: 2) { if case .score(let p, _) = e, p > 0 { pays.append(p) } } }
++            return pays.map(m).joined(separator: " ")
++        case "celebration", "celebrationStayLit":
++            let c = ChompCelebration()
++            _ = c.start(rescuePlayed: false, searchPlayed: name == "celebrationStayLit")
++            let shots: [ChompShot] = name == "celebration" ? [.leftLoop, .waveRamp, .boat] : [.leftLoop, .leftLoop, .boat]
++            return shots.map { s in
++                let p = c.shot(s).compactMap { e -> Int? in if case .score(let p, _) = e { return p }; return nil }.first
++                return p.map(String.init) ?? "-"
++            }.joined(separator: " ")
++        case "frenzySets":                                          // sets needed and the base of three frenzies
++            let f = ChompFrenzy()
++            var out: [String] = []
++            for _ in 0..<3 {
++                var n = 0
++                while !f.active { _ = f.towerSetComplete(); n += 1 }
++                out.append("\(n):\(f.value)")
++                _ = f.end()
++            }
++            return out.joined(separator: " ")
++        case "videoFloat", "videoFlamingo", "videoFloat2x", "videoFlamingo2x", "videoBuoys", "videoSwim", "videoStill":
++            let v = ChompVideo()
++            if name.hasSuffix("2x") { v.debugScore(5_000) }
++            switch name {
++            case "videoFloat", "videoFloat2x": v.debugDrop("float")
++            case "videoFlamingo", "videoFlamingo2x": v.debugDrop("flamingo")
++            case "videoBuoys":
++                for i in 1...3 {
++                    v.debugDrop("buoy")
++                    if v.step(dt: 0.001, left: false, right: false) != nil { return "over after \(i)" }
++                }
++                return "never over"
++            default: v.debugDrop("float", dx: 60)
++            }
++            let from = v.score
++            for _ in 0..<20 { _ = v.step(dt: 0.01, left: false, right: name == "videoSwim") }
++            return "+\(v.score - from)"
++        default: return nil
++        }
++    }
+     func rulesLabAct(_ a: String) {
+         switch a {
+         case "lightWizard": debugLightWizard()
+@@ -5270,6 +5736,17 @@
+             let n = String(a.dropFirst(6))
+             let ok = rulesCheck(n)
+             rulesLog("CHECK \(n) " + (ok == true ? "OK" : ok == false ? "FAIL" : "UNKNOWN"))
++        case "makoCaptured": hunts.debugCapture(.mako)
++        case "gearSold": hunts.gearSold = true
++        case "contractChoose": applyHunts(hunts.chooseContract())
++        case "reel10": applyHunts(hunts.reelTurns(10))
++        case "biscuitLoop": biscuit.debugThrow(.leftLoop)
++        case "fishPick:tube": fish.debugPick(.superTube)
++        case "fishPick:video": fish.debugPick(.video)
++        case "quickMax": quick.maxMultiplier()
++        case "bonusX2": game.bonusX = 2
++        case "frenzyBank100K": game.frenzyBank = 100_000
++        case "fireworks3": celebration.fireworks = 3
+         default: print("RULES unknown act \(a)")
+         }
+     }
+--- a/GreyInvasionPinball/Chomp/ChompVideo.swift
++++ b/GreyInvasionPinball/Chomp/ChompVideo.swift
+@@ -13,6 +13,15 @@
+     struct Result { let videoScore: Int; let award: Int; let extraBall: Bool }
+ 
+     #if DEBUG
++    /// Rules Lab: put one thing in the water beside Kevin (dx points to his right); start from a score.
++    func debugDrop(_ kind: String, dx: CGFloat = 0) {
++        let k: Kind = kind == "flamingo" ? .flamingo : kind == "buoy" ? .buoy : .float
++        let node = makeItem(k)
++        addChild(node)
++        spawnIn = 100
++        items.append(Item(node: node, kind: k, y: kevin.position.y, x: kevinX + dx, speed: 0))
++    }
++    func debugScore(_ s: Int) { score = s }
+     /// M6 v22 (Rules Lab): end on the next step with this score (and the extra ball caught or not).
+     func debugEnd(score s: Int, extraBall e: Bool) { score = s; extraBallCaught = e; timeLeft = 0 }
+     #endif
+--- a/docs/rules/chomp.md
++++ b/docs/rules/chomp.md
+@@ -34,54 +34,54 @@
+ 
+ ## Skill Shots
+ 
+-- **[CH-SKL-01]** *Skill Shot 1 (Bumper)* — Plunging onto `bumper` as first switch (below peak-Y cap) awards 5,000,000 + bonus ball-save time. `covers: skillShots`
+-- **[CH-SKL-02]** *Skill Shot 2 (Mini Lane)* — Plunging into `miniLane` without touching `bumper` awards 10,000,000 + Beach Junk lit. `covers: skillShots`
+-- **[CH-SKL-03]** *Skill Shot 3 (Flashing Fish Phone)* — Hitting the flashing `fishPhone` target as the first switch after launch awards 15,000,000 + Beach Junk lit. `covers: skillShots`
++- **[CH-SKL-01]** *Skill Shot 1 (Bumper)* — Plunging onto `bumper` as first switch (below peak-Y cap) awards 5,000,000 + bonus ball-save time. `covers: skillShots,skillFull` `asserted: full`
++- **[CH-SKL-02]** *Skill Shot 2 (Mini Lane)* — Plunging into `miniLane` without touching `bumper` awards 10,000,000 + Beach Junk lit. `covers: skillShots,skillFull` `asserted: full`
++- **[CH-SKL-03]** *Skill Shot 3 (Flashing Fish Phone)* — Hitting the flashing `fishPhone` target as the first switch after launch awards 15,000,000 + Beach Junk lit. `covers: skillShots,skillFull`
+ 
+ ## Core Progression & Modes
+ 
+-- **[CH-MOD-01]** *Kevin's Cameos & Backup Jackpot* — Shooting `boat` lights/starts a Cameo; making lit cameo shots raises `fin` for the Cameo Jackpot (or Backup Jackpot at `boat`) and adds +1X Flip-Flop Smack. `covers: cameo`
+-- **[CH-MOD-02]** *Tourists, Mayor Meltdown & Beach Closures* — Shark Tower hits place tourists at beaches; saving 3 at a beach starts a Mayor Meltdown hurry-up; collecting closes the beach (permanent 20% shot boost); 8 tourists saved awards an Extra Ball. `covers: touristsAndFlipLock`
+-- **[CH-MOD-03]** *Salty's Knot School* — 4 `waveRamp` shots spell S-A-L-T and light `rightInlane`; rolling `rightInlane` starts a 4-shot timed knot sequence (1st knot = +1X `ballBonusX`, 2nd+ = +1X permanent `bonusX`, timeout = `KNOT SLIPPED`). `covers: knots`
+-- **[CH-MOD-04]** *Rival Sharks (Bounty Hunt)* — `rightRamp` lights and starts a Rival Shark hunt (e.g. Mako-Moto); completing ramps, bumper, bucket, and reel spins finds the shark; `reel` starts the 2-ball Bounty Multiball; green shots light `SHARK!` at `boat` until `FINAL SHOT` → `reel` (`HOOKED`) → `boat` (`CAPTURED`) → Celebration Multiball. `covers: hunt`
+-- **[CH-MOD-08]** *Revenge of Kevin (Video Mode)* — The Fish Phone's video award freezes the table for a 30 s 8-bit mode: the flipper buttons swim Kevin left / right to chomp falling pool floats (100) and flamingos (250), lifeguard buoys cost a life (3), 2x video scoring after 5,000; an extra-ball icon floats down once; the award is 3,000 × the video score (`REVENGE OF KEVIN · VIDEO n`), never smacked. `covers: video`
+-- **[CH-MOD-07]** *Rival Shark Rewards* — Captured sharks' rewards last the game: Mako-Moto — reel spins count 2x toward hunts, flip-lock 30 s; Thrash — a slipped knot gets one more try at `rightInlane` (`ONE MORE TRY`), 2x multiball scoring while flip-locked; Hank Hammerhead — the left flipper (not the bumper) changes the Fish Phone award, closed-beach boosts kept through the five-beach reset; Tiger — flip-lock relit after five major shots (`FLIP-LOCK RELIT`). `covers: rewards`
+-- **[CH-MOD-05]** *Advance Bounty* — During a hunt (single-ball), a `reel` shot lights the `chumBucket` and a Shark Tower hit lights the `miniLane` for 10 s each; collecting adds 2,500,000 to the bounty (`ADVANCE BOUNTY · +2.5M · TOTAL …`), paid × sharks captured at the capture. `covers: advance`
+-- **[CH-MOD-06]** *Fish Phone Awards* — Left-bank (`fishPhone`) hits in single-ball play light the Fish Phone (3, then +1 per award); `miniLane` arms it (the bank flashes); the next bank hit collects the lit award (`FISH PHONE COLLECTED`): Super Buoys (slings 100K × chain), Super Inner Tube (`buoy` 10M + 5M a shot), Cast 'n' Catch (center / right ramp count-ups to 30M), Revenge of Kevin (the video mode), Night Search; `bumper` changes the award; all five → Super Cast 'n' Catch. `covers: fishphone`
+-- **[CH-PRG-02]** *Quickshots* — `miniLane` lights the `harpoonGate` for a quickshot (unless Kevin has it lit); after the harpoon lane, hit the `fin` within the timer (6 s, −1 s each, min 3 s) for (3M + 200K per tourist saved) × the quickshot multiplier (+1x each, max 7x; a miss resets it); each lights Beach Junk; the 3rd awards an Extra Ball. `covers: quickshot`
+-- **[CH-PRG-03]** *Flip-Flop Smack (Machete)* — Completing the Fish Phone bank in single-ball play while the smack is lit lights the inlanes; rolling either arms the smack; the next shot's scoring is multiplied (2x base, +1x permanent per cameo jackpot, first-try non-Mako capture and completed Night Search); at a 4x+ base the `harpoonGate` relights it; the Beach Junk cash-out is never smacked. `covers: smack`
+-- **[CH-PRG-04]** *Biscuit's Stick (Pipit)* — Each Fish Phone bank completion in single-ball play throws Biscuit's stick at a random beach shot for 15 s; fetching it pays 5M × (fetches + 1) and an award in order: +1x Flip-Flop Smack (temporary), Beach Junk lit, Inner Tube lit, Beach Junk lit, Knot School lit, then +1x Smack (an award already lit becomes +1x Smack). `covers: biscuit`
+-- **[CH-PRG-05]** *Salty's Bait, Tackle & Therapy (Quint's Shack)* — A made `waveRamp` (single-ball) lights the shack at `rightRamp`; with no hunt lit or running it lights a Rival Shark hunt (that shot does nothing else), otherwise a random free award: 1–2 tourists, Fish Phone lit, Beach Junk lit, quickshot 7x, Knot School lit, Inner Tube lit, +5M bonus, +1x bonus (this ball) or 5M. `covers: shack`
+-- **[CH-PRG-06]** *Character Combos* — In single-ball play, seven shot sequences (each step within 5 s) pay a character combo, 5M + 5M for each combo already collected (`CHARACTER COMBO · <name> · nM`): Grandma loop → right ramp → center ramp; Biscuit wave ramp → harpoon lane; Finch right ramp → center ramp → reel → harpoon lane; the Chief center ramp → right ramp → loop; the Mayor reel → harpoon lane → buoy; Salty reel → harpoon lane → boat; the Goat center ramp → right ramp → chum bucket. Each combo's first collect adds +250K to every later Mayor Meltdown and to its closed beach's boost. `covers: combos`
+-- **[CH-PRG-01]** *Beach Junk & Salty's Offer* — Lit Beach Junk (skill shots 2–3, the 2nd cameo boost, 8 tourists, a first-try Mako-Moto, 4 Night Search jackpots) is collected at `rightRamp` in cycle order (the right flipper changes it): Binoculars, Snorkel, Fitness Tracker, Pool Noodle, Dog Crate, Lawn Darts; all six found + a lit `rightRamp` → sell (45M–375M by unused pieces + 50M a knot; qualifies Kevin: The Contract) or keep. `covers: junk`
++- **[CH-MOD-01]** *Kevin's Cameos & Backup Jackpot* — Shooting `boat` lights/starts a Cameo; making lit cameo shots raises `fin` for the Cameo Jackpot (or Backup Jackpot at `boat`) and adds +1X Flip-Flop Smack. `covers: cameo,cameoFull,cameoBackup` `asserted: full`
++- **[CH-MOD-02]** *Tourists, Mayor Meltdown & Beach Closures* — Shark Tower hits place tourists at beaches; saving 3 at a beach starts a Mayor Meltdown hurry-up; collecting closes the beach (permanent 20% shot boost); 8 tourists saved awards an Extra Ball. `covers: touristsAndFlipLock,beachFull,beachMultiball`
++- **[CH-MOD-03]** *Salty's Knot School* — 4 `waveRamp` shots spell S-A-L-T and light `rightInlane`; rolling `rightInlane` starts a 4-shot timed knot sequence (1st knot = +1X `ballBonusX`, 2nd+ = +1X permanent `bonusX`, timeout = `KNOT SLIPPED`). `covers: knots,knotsFull,knotsDrain`
++- **[CH-MOD-04]** *Rival Sharks (Bounty Hunt)* — `rightRamp` lights and starts a Rival Shark hunt (e.g. Mako-Moto); completing ramps, bumper, bucket, and reel spins finds the shark; `reel` starts the 2-ball Bounty Multiball; green shots light `SHARK!` at `boat` until `FINAL SHOT` → `reel` (`HOOKED`) → `boat` (`CAPTURED`) → Celebration Multiball. `covers: hunt,huntFull` `asserted: full`
++- **[CH-MOD-08]** *Revenge of Kevin (Video Mode)* — The Fish Phone's video award freezes the table for a 30 s 8-bit mode: the flipper buttons swim Kevin left / right to chomp falling pool floats (100) and flamingos (250), lifeguard buoys cost a life (3), 2x video scoring after 5,000; an extra-ball icon floats down once; the award is 3,000 × the video score (`REVENGE OF KEVIN · VIDEO n`), never smacked. `covers: video,videoFull,videoPays` `asserted: full`
++- **[CH-MOD-07]** *Rival Shark Rewards* — Captured sharks' rewards last the game: Mako-Moto — reel spins count 2x toward hunts, flip-lock 30 s; Thrash — a slipped knot gets one more try at `rightInlane` (`ONE MORE TRY`), 2x multiball scoring while flip-locked; Hank Hammerhead — the left flipper (not the bumper) changes the Fish Phone award, closed-beach boosts kept through the five-beach reset; Tiger — flip-lock relit after five major shots (`FLIP-LOCK RELIT`). `covers: rewards,rewardsMako,rewardsFull` `asserted: full`
++- **[CH-MOD-05]** *Advance Bounty* — During a hunt (single-ball), a `reel` shot lights the `chumBucket` and a Shark Tower hit lights the `miniLane` for 10 s each; collecting adds 2,500,000 to the bounty (`ADVANCE BOUNTY · +2.5M · TOTAL …`), paid × sharks captured at the capture. `covers: advance,huntFull` `asserted: full`
++- **[CH-MOD-06]** *Fish Phone Awards* — Left-bank (`fishPhone`) hits in single-ball play light the Fish Phone (3, then +1 per award); `miniLane` arms it (the bank flashes); the next bank hit collects the lit award (`FISH PHONE COLLECTED`): Super Buoys (slings 100K × chain), Super Inner Tube (`buoy` 10M + 5M a shot), Cast 'n' Catch (center / right ramp count-ups to 30M), Revenge of Kevin (the video mode), Night Search; `bumper` changes the award; all five → Super Cast 'n' Catch. `covers: fishphone,fishBuoys,fishTube,fishCast` `asserted: full`
++- **[CH-PRG-02]** *Quickshots* — `miniLane` lights the `harpoonGate` for a quickshot (unless Kevin has it lit); after the harpoon lane, hit the `fin` within the timer (6 s, −1 s each, min 3 s) for (3M + 200K per tourist saved) × the quickshot multiplier (+1x each, max 7x; a miss resets it); each lights Beach Junk; the 3rd awards an Extra Ball. `covers: quickshot,quickFull,quickKevin` `asserted: full`
++- **[CH-PRG-03]** *Flip-Flop Smack (Machete)* — Completing the Fish Phone bank in single-ball play while the smack is lit lights the inlanes; rolling either arms the smack; the next shot's scoring is multiplied (2x base, +1x permanent per cameo jackpot, first-try non-Mako capture and completed Night Search); at a 4x+ base the `harpoonGate` relights it; the Beach Junk cash-out is never smacked. `covers: smack,smackFull,smackMultiball` `asserted: full`
++- **[CH-PRG-04]** *Biscuit's Stick (Pipit)* — Each Fish Phone bank completion in single-ball play throws Biscuit's stick at a random beach shot for 15 s; fetching it pays 5M × (fetches + 1) and an award in order: +1x Flip-Flop Smack (temporary), Beach Junk lit, Inner Tube lit, Beach Junk lit, Knot School lit, then +1x Smack (an award already lit becomes +1x Smack). `covers: biscuit,biscuitFull,biscuitTubeOut` `asserted: full`
++- **[CH-PRG-05]** *Salty's Bait, Tackle & Therapy (Quint's Shack)* — A made `waveRamp` (single-ball) lights the shack at `rightRamp`; with no hunt lit or running it lights a Rival Shark hunt (that shot does nothing else), otherwise a random free award: 1–2 tourists, Fish Phone lit, Beach Junk lit, quickshot 7x, Knot School lit, Inner Tube lit, +5M bonus, +1x bonus (this ball) or 5M. `covers: shack,shackFull` `asserted: full`
++- **[CH-PRG-06]** *Character Combos* — In single-ball play, seven shot sequences (each step within 5 s) pay a character combo, 5M + 5M for each combo already collected (`CHARACTER COMBO · <name> · nM`): Grandma loop → right ramp → center ramp; Biscuit wave ramp → harpoon lane; Finch right ramp → center ramp → reel → harpoon lane; the Chief center ramp → right ramp → loop; the Mayor reel → harpoon lane → buoy; Salty reel → harpoon lane → boat; the Goat center ramp → right ramp → chum bucket. Each combo's first collect adds +250K to every later Mayor Meltdown and to its closed beach's boost. `covers: combos,combosFull` `asserted: full`
++- **[CH-PRG-01]** *Beach Junk & Salty's Offer* — Lit Beach Junk (skill shots 2–3, the 2nd cameo boost, 8 tourists, a first-try Mako-Moto, 4 Night Search jackpots) is collected at `rightRamp` in cycle order (the right flipper changes it): Binoculars, Snorkel, Fitness Tracker, Pool Noodle, Dog Crate, Lawn Darts; all six found + a lit `rightRamp` → sell (45M–375M by unused pieces + 50M a knot; qualifies Kevin: The Contract) or keep. `covers: junk,junkFull,junkContract` `asserted: full`
+ 
+ ## Multiballs
+ 
+-- **[CH-MB-01]** *Stink Line, Flamingos & Kevin Multiball 1–3* — `chumBucket` fills the Stink Line to raise `fin` for Flamingos; harpooning Flamingos lights Kevin Multiball; refilling Stink Line mid-multiball awards Add-a-Ball; completing KMB awards Victory Combos; finishing KMB 3 qualifies Say Cheese, Kevin!. `covers: kmb`
+-- **[CH-MB-02]** *Tourist Taxi (Rescue Multiball)* — Closing all 5 beaches queues Tourist Taxi (or choice on odd waves); save waiting tourists, spot the shark via Fish Phone bank, and collect Taxi Jackpots / Super Jackpot. `covers: taxi`
+-- **[CH-MB-03]** *Missing Sunscreen (Search Multiball)* — Alternate 5-beach closure multiball: light `fin` via `chumBucket` or Shark Tower, collect Fin Jackpots, then 5 Shark Jackpots at `boat`. `covers: search`
+-- **[CH-MB-04]** *Victory Combos* — Finishing a multiball activates timed Victory Combos on beach shots with closed-beach boosts. `covers: victoryAndBonus`
+-- **[CH-MB-05]** *Kevin: The Contract (Great White Bounty)* — With all four rival sharks captured (or Beach Junk sold), `rightRamp` lights and starts it; `reel` starts a 6-ball multiball (30 s save); beach shots raise it (`CONTRACT RAISED`), three `boat` hits light the `harpoonGate` (`HARPOON LANE LIT`), the harpoon lane collects (raised + 5M per ball) × sharks captured (`CONTRACT COLLECT`); once per game. `covers: contract`
+-- **[CH-MB-06]** *Night Search (Fish Phone Multiball)* — The Fish Phone's Night Search award starts a 2-ball multiball: lit beach shots pay `NIGHT SEARCH JACKPOT n` (2M + 250K each), 4 jackpots light Beach Junk, 8 light a 10 s super at `boat`, victory combos follow. `covers: fishphone`
++- **[CH-MB-01]** *Stink Line, Flamingos & Kevin Multiball 1–3* — `chumBucket` fills the Stink Line to raise `fin` for Flamingos; harpooning Flamingos lights Kevin Multiball; refilling Stink Line mid-multiball awards Add-a-Ball; completing KMB awards Victory Combos; finishing KMB 3 qualifies Say Cheese, Kevin!. `covers: kmb,kmbFull,kmb3Wizard` `asserted: full`
++- **[CH-MB-02]** *Tourist Taxi (Rescue Multiball)* — Closing all 5 beaches queues Tourist Taxi (or choice on odd waves); save waiting tourists, spot the shark via Fish Phone bank, and collect Taxi Jackpots / Super Jackpot. `covers: taxi,taxiMore` `asserted: full`
++- **[CH-MB-03]** *Missing Sunscreen (Search Multiball)* — Alternate 5-beach closure multiball: light `fin` via `chumBucket` or Shark Tower, collect Fin Jackpots, then 5 Shark Jackpots at `boat`. `covers: search,searchMore` `asserted: full`
++- **[CH-MB-04]** *Victory Combos* — Finishing a multiball activates timed Victory Combos on beach shots with closed-beach boosts. `covers: victoryAndBonus,victoryFull` `asserted: full`
++- **[CH-MB-05]** *Kevin: The Contract (Great White Bounty)* — With all four rival sharks captured (or Beach Junk sold), `rightRamp` lights and starts it; `reel` starts a 6-ball multiball (30 s save); beach shots raise it (`CONTRACT RAISED`), three `boat` hits light the `harpoonGate` (`HARPOON LANE LIT`), the harpoon lane collects (raised + 5M per ball) × sharks captured (`CONTRACT COLLECT`); once per game. `covers: contract,contractFull,contractTasks` `asserted: full`
++- **[CH-MB-06]** *Night Search (Fish Phone Multiball)* — The Fish Phone's Night Search award starts a 2-ball multiball: lit beach shots pay `NIGHT SEARCH JACKPOT n` (2M + 250K each), 4 jackpots light Beach Junk, 8 light a 10 s super at `boat`, victory combos follow. `covers: fishphone,nightFull` `asserted: full`
+ 
+ ## Wizard Mode
+ 
+-- **[CH-WIZ-05]** *Cameo Challenges* — After the Sandcastle Festival each cameo can be replayed as a challenge: a `boat` hit lights it, its beach shot starts it; boosting is off, 30 s, scoring 2x; completing one raises that start shot's multiplier +1x for the rest of the game (stacks with the Flip-Flop Smack; doesn't raise the Smack). `covers: challenge`
+-- **[CH-WIZ-04]** *Sandcastle Festival Fireworks (4th of July mini-wizard)* — With all five cameos played, the lit `centerRamp` starts it (single ball, plays alone, ahead of Say Cheese, Kevin!): each beach shot's inserts creep toward closing (one every 8 s, four to close); a lit beach shot is a firework (1M) and moves its inserts back; `fishPhone` targets are fireworks without moving inserts; a 4th shot in a row at one beach doesn't count; `harpoonGate` resets every timer; every 25 fireworks light a `boat` super jackpot (10M × open beaches) that reopens a closed beach; it ends when all five are closed (or with the ball); each firework adds 150K to SUPER CELEBRATION jackpots. `covers: festival`
++- **[CH-WIZ-05]** *Cameo Challenges* — After the Sandcastle Festival each cameo can be replayed as a challenge: a `boat` hit lights it, its beach shot starts it; boosting is off, 30 s, scoring 2x; completing one raises that start shot's multiplier +1x for the rest of the game (stacks with the Flip-Flop Smack; doesn't raise the Smack). `covers: challenge,challengeFull` `asserted: full`
++- **[CH-WIZ-04]** *Sandcastle Festival Fireworks (4th of July mini-wizard)* — With all five cameos played, the lit `centerRamp` starts it (single ball, plays alone, ahead of Say Cheese, Kevin!): each beach shot's inserts creep toward closing (one every 8 s, four to close); a lit beach shot is a firework (1M) and moves its inserts back; `fishPhone` targets are fireworks without moving inserts; a 4th shot in a row at one beach doesn't count; `harpoonGate` resets every timer; every 25 fireworks light a `boat` super jackpot (10M × open beaches) that reopens a closed beach; it ends when all five are closed (or with the ball); each firework adds 150K to SUPER CELEBRATION jackpots. `covers: festival,festivalFull` `asserted: full`
+ 
+-- **[CH-WIZ-01]** *Say Cheese, Kevin! (End-to-End)* — Lit at `centerRamp` after KMB 3: Phase 1 Bad Day (6 shots + `rightRamp` hurry-up) → Phase 2 Clash on the Crow's Nest (`fishPhone0`–`2` → `centerRamp` → 3 `boat` bashes + `leftLoop` hurry-up) → Phase 3 The Photo Op (3× `fin` + `towerLit`, final `fin` → `boat` `KEVIN SAID CHEESE`). `covers: wizard`
+-- **[CH-WIZ-02]** *Keep Chumming & Relight* — Choosing Keep Chumming at lit `centerRamp` defers the wizard mode; filling a fresh 4-hit Stink Line at `chumBucket` relights `SAY CHEESE, KEVIN! RELIT`. `covers: chumming`
+-- **[CH-WIZ-03]** *Super Celebration (6-Ball Finale)* — Follows wizard completion with 6 balls (`2...6`), escalating Celebration Jackpots (250K + 75K each), 1.2M Super Jackpot at `boat`, Rescue 10M `bumper` perk, and ends the game when finished. `covers: celebration`
++- **[CH-WIZ-01]** *Say Cheese, Kevin! (End-to-End)* — Lit at `centerRamp` after KMB 3: Phase 1 Bad Day (6 shots + `rightRamp` hurry-up) → Phase 2 Clash on the Crow's Nest (`fishPhone0`–`2` → `centerRamp` → 3 `boat` bashes + `leftLoop` hurry-up) → Phase 3 The Photo Op (3× `fin` + `towerLit`, final `fin` → `boat` `KEVIN SAID CHEESE`). `covers: wizard,wizardFull` `asserted: full`
++- **[CH-WIZ-02]** *Keep Chumming & Relight* — Choosing Keep Chumming at lit `centerRamp` defers the wizard mode; filling a fresh 4-hit Stink Line at `chumBucket` relights `SAY CHEESE, KEVIN! RELIT`. `covers: chumming,chummingFull` `asserted: full`
++- **[CH-WIZ-03]** *Super Celebration (6-Ball Finale)* — Follows wizard completion with 6 balls (`2...6`), escalating Celebration Jackpots (250K + 75K each), 1.2M Super Jackpot at `boat`, Rescue 10M `bumper` perk, and ends the game when finished. `covers: celebration,celebrationFull`
+ 
+ ## Saves, Extras & Specials
+ 
+-- **[CH-SAV-01]** *Ball Save* — 10 s + skill-shot bonus ball save on each ball; multiball ball save auto-serves drained balls. `covers: innerTubeAndTilt`
+-- **[CH-SAV-02]** *Inner Tube Save (Buoy + Action)* — Two `buoy` hits within the double-hit window light Inner Tube; pressing Action arms a shortening window that fires a left-outlane drain back up (+1,000,000). `covers: innerTubeAndTilt`
+-- **[CH-SAV-03]** *Flip-Lock (Action on Pier Flipper)* — During multiball, pressing Action while holding a ball on the raised pier flipper locks it raised for 20 s (30 s after Mako-Moto), once per ball (unlimited after Tiger). `covers: touristsAndFlipLock`
++- **[CH-SAV-01]** *Ball Save* — 10 s + skill-shot bonus ball save on each ball; multiball ball save auto-serves drained balls. `covers: innerTubeAndTilt,saveFull` `asserted: full`
++- **[CH-SAV-02]** *Inner Tube Save (Buoy + Action)* — Two `buoy` hits within the double-hit window light Inner Tube; pressing Action arms a shortening window that fires a left-outlane drain back up (+1,000,000). `covers: innerTubeAndTilt,tubeFull` `asserted: full`
++- **[CH-SAV-03]** *Flip-Lock (Action on Pier Flipper)* — During multiball, pressing Action while holding a ball on the raised pier flipper locks it raised for 20 s (30 s after Mako-Moto), once per ball (unlimited after Tiger). `covers: touristsAndFlipLock,lockFull` `asserted: full`
+ 
+ ## Bonus, Multipliers & Tilt
+ 
+-- **[CH-BON-01]** *End-of-Ball Bonus* — Tallies `(ballBonus + frenzyBank) × (bonusX + ballBonusX)` where major shots add 250K and other non-spinner switches add 25K. `covers: victoryAndBonus`
+-- **[CH-BON-02]** *Feeding Frenzy* — Complete Shark Tower sets (2 for the first, then 5, 8, …) start a 20 s Feeding Frenzy (`FEEDING FRENZY!`): the flashing `sharkTower` targets bank base × 1, 2, 3 into `frenzyBank` (paid in every end-of-ball bonus, `BANKED …`); every other switch raises the base (+75K, spins +15K); each later frenzy +250K; a flashing hit adds 2.5M to a running hunt's bounty. `covers: frenzy`
+-- **[CH-NEG-01]** *Tilt Wipes Bonus, Flip-Lock & Captures* — Tilting ends Flip-Lock, disables flippers, blocks Bounty captures, and awards `TILT · NO BONUS`. `covers: innerTubeAndTilt`
+-- **[CH-NEG-02]** *Exclusive Mode Isolation* — While Rescue, Search, Bounty / Contract MB, Night Search, Wizard, or Super Celebration runs, Stink Line, Knots, Feeding Frenzy, hunt tasks, Beach Junk collection and other exclusive modes do not stack. `covers: taxi,search`
++- **[CH-BON-01]** *End-of-Ball Bonus* — Tallies `(ballBonus + frenzyBank) × (bonusX + ballBonusX)` where major shots add 250K and other non-spinner switches add 25K. `covers: victoryAndBonus,bonusFull` `asserted: full`
++- **[CH-BON-02]** *Feeding Frenzy* — Complete Shark Tower sets (2 for the first, then 5, 8, …) start a 20 s Feeding Frenzy (`FEEDING FRENZY!`): the flashing `sharkTower` targets bank base × 1, 2, 3 into `frenzyBank` (paid in every end-of-ball bonus, `BANKED …`); every other switch raises the base (+75K, spins +15K); each later frenzy +250K; a flashing hit adds 2.5M to a running hunt's bounty. `covers: frenzy,frenzyFull` `asserted: full`
++- **[CH-NEG-01]** *Tilt Wipes Bonus, Flip-Lock & Captures* — Tilting ends Flip-Lock, disables flippers, blocks Bounty captures, and awards `TILT · NO BONUS`. `covers: innerTubeAndTilt,tiltFull,tiltCapture` `asserted: full`
++- **[CH-NEG-02]** *Exclusive Mode Isolation* — While Rescue, Search, Bounty / Contract MB, Night Search, Wizard, or Super Celebration runs, Stink Line, Knots, Feeding Frenzy, hunt tasks, Beach Junk collection and other exclusive modes do not stack. `covers: taxi,search,aloneTaxi,aloneSearch,aloneNight,aloneWizard,aloneCelebration,aloneContract` `asserted: full`

@@ -47,6 +47,27 @@ nonisolated enum LabFast {
     }()
     static let showFrom: Double = show ? UserDefaults.standard.double(forKey: "lab-from") : 0
     static var isOn: Bool { steps > 0 || headless || show }
+    /// 2026-12-29, tools/lab_speed.py: headless, but stepped as SceneHostView steps on a device: `-lab-frames 60` (iPad) or
+    /// 120 (iPhone) uneven frames a second, some dropped, each split into updates as there. The frames' times are made up
+    /// (from -lab-frame-seed), not read from the Mac's clock: a busy Mac made single steps of 0.4 s. 0 = the labs' own even steps.
+    static let frames: Double = {
+        #if DEBUG && targetEnvironment(simulator)
+        return min(120, max(0, UserDefaults.standard.double(forKey: "lab-frames")))
+        #else
+        return 0
+        #endif
+    }()
+    /// `-lab-frame-spread 0.001`: hardly uneven and none dropped, only enough to send every ball another way (the check's control).
+    static let spread: Double = UserDefaults.standard.object(forKey: "lab-frame-spread") == nil ? 0.3 : UserDefaults.standard.double(forKey: "lab-frame-spread")
+    /// `-lab-size 820x1180`: the screen the headless table thinks it is on, in points.
+    static let size: CGSize? = {
+        #if DEBUG && targetEnvironment(simulator)
+        let p = (UserDefaults.standard.string(forKey: "lab-size") ?? "").split(separator: "x").compactMap { Double($0) }
+        return p.count == 2 && p[0] > 0 && p[1] > 0 ? CGSize(width: p[0], height: p[1]) : nil
+        #else
+        return nil
+        #endif
+    }()
 }
 
 /// A table scene that can be drawn by the SKRenderer host: `hostView` is the touch surface when `view` is nil.
@@ -251,6 +272,9 @@ final class HeadlessLabView: UIView {
         super.init(frame: .zero)
         backgroundColor = .black
         (scene as? RendererHostedScene)?.hostView = self
+        if LabFast.frames > 0 || LabFast.size != nil {
+            atexit { print(String(format: "LAB SPEED %.1f s played, %d updates, longest %.1f ms, screen %.0fx%.0f", HeadlessLabView.played, HeadlessLabView.updates, HeadlessLabView.longest * 1000, HeadlessLabView.width, HeadlessLabView.height)) }
+        }
         renderer.scene = scene
         scene.didMove(to: SKView(frame: .zero))
     }
@@ -259,13 +283,23 @@ final class HeadlessLabView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard skScene.scaleMode == .resizeFill, bounds.width > 0, skScene.size != bounds.size else { return }
-        skScene.size = bounds.size
+        fit(LabFast.size ?? bounds.size)
     }
+
+    private func fit(_ screen: CGSize) {
+        guard skScene.scaleMode == .resizeFill, screen.width > 0, skScene.size != screen else { return }
+        skScene.size = screen
+        // Nothing is ever drawn here, so SpriteKit takes the screen for 0 × 0 and would shrink the scene to it at the next update.
+        if LabFast.size != nil { skScene.scaleMode = .aspectFit }
+    }
+
+    /// How long the table has played, for tools/lab_speed.py; said when the app quits.
+    nonisolated(unsafe) private static var played = 0.0, updates = 0, longest = 0.0, width = 0.0, height = 0.0
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
+            if let screen = LabFast.size { fit(screen) }      // on the Mac no window is on the screen and nothing is laid out
             startStepping()
         } else {
             timer?.invalidate()
@@ -284,16 +318,42 @@ final class HeadlessLabView: UIView {
         guard !skScene.isPaused else { return }
         // A Play Lab run steps from its first game on: the frames before it depended on how fast the app launched.
         if PlayLab.launchTable != nil, !PlayLab.hasBegun { return }
+        (Self.width, Self.height) = (skScene.size.width, skScene.size.height)
         let deadline = CACurrentMediaTime() + Self.tickBudgetSeconds
+        if LabFast.frames > 0 {
+            repeat { deviceFrame() } while !skScene.isPaused && CACurrentMediaTime() < deadline
+            return
+        }
         // Lab.batch: steps per timer tick (testing that a run doesn't depend on how fast the Mac is).
         for _ in 0..<max(1, Int(LabOverrides.cg("Lab.batch", CGFloat(Self.maxBatchSteps)))) {
             fastClock += Self.fixedStep
+            Self.played += Self.fixedStep
+            Self.updates += 1
             // Memory is freed after every step, not when the timer tick ends: how many steps fit in a tick depends on the
             // Mac's load, and a removed ball's body freed later moved the addresses of the bodies made after it, which
             // changes the physics (tools/lab_fixed_physics.cpp).
             autoreleasepool { renderer.update(atTime: fastClock) }
             if skScene.isPaused || CACurrentMediaTime() >= deadline { break }
         }
+    }
+
+    /// One frame as SceneHostView.draw plays it: the time since the last one in updates of at most 1/120 s, four at most.
+    /// A frame comes up to 15% of its length early or late (ProMotion's 8.3 ms ones up to 10.8), and 1 in 500 is dropped.
+    private var frameCount = 0.0, lastFrame = 1000.0
+    private var luck = UInt64(truncatingIfNeeded: UserDefaults.standard.integer(forKey: "lab-frame-seed")) &+ 0x9E37_79B9_7F4A_7C15
+    private func deviceFrame() {
+        func chance() -> Double {
+            luck ^= luck << 13; luck ^= luck >> 7; luck ^= luck << 17
+            return Double(luck >> 11) / Double(1 << 53)
+        }
+        frameCount += chance() < 0.002 && LabFast.spread > 0.1 ? 2 : 1
+        let last = lastFrame, now = 1000 + (frameCount + LabFast.spread * (chance() - 0.5)) / LabFast.frames
+        lastFrame = now
+        let n = min(max(Int(((now - last) / Self.fixedStep - 0.3).rounded(.up)), 1), 4)
+        for i in 1...n { autoreleasepool { renderer.update(atTime: i == n ? now : last + (now - last) * Double(i) / Double(n)) } }
+        Self.played += now - last
+        Self.updates += n
+        Self.longest = max(Self.longest, (now - last) / Double(n))
     }
 }
 #endif

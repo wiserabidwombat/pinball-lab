@@ -18,6 +18,7 @@ import argparse, collections, json, math, os, random, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lab_reports as LR  # noqa: E402
+import lab_why as Y  # noqa: E402
 
 ROOT = LR.ROOT
 SKILLS = ("beginner", "intermediate", "advanced", "expert")
@@ -437,7 +438,8 @@ def moments(d):
         for inc in g.get("incidents", []):
             kind = "offTable" if inc["kind"] == "offTable" else "stuck"
             add(kind, inc.get("time", 0), 0, round(inc["x"]), round(inc["y"]),
-                {"offTable": "the table's watchdog put it back", "atRest": "lay still for 10 s or more"}.get(inc["kind"], "freed by the table's watchdog"))
+                {"offTable": "the table's watchdog put it back", "atRest": "lay still for 10 s or more"}.get(inc["kind"], "freed by the table's watchdog")
+                + (Y.short(Y.words(inc["stop"], "")) if inc.get("stop") else ""))
         if not fr:
             found += mine
             continue

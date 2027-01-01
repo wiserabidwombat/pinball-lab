@@ -147,6 +147,10 @@ if [ "$START" = "scatter" ]; then choose_drops; fi
 # Lab fast-forward: FAST=8 → 8 fixed 1/120 s updates per drawn frame; HEADLESS=1 → zero-render tight stepping.
 [ -n "${FAST:-}" ] && ARGS+=(-lab-fast "$FAST") && echo "▶ Fast-forward: $FAST steps per frame"
 [ "${HEADLESS:-0}" = "1" ] && ARGS+=(-lab-headless 1) && echo "▶ Headless: zero-render stepping"
+# FRAMES=60 (iPad) or 120 (iPhone): headless, but in uneven frames as on the device (some dropped; FRAME_SEED=2: other ones; FRAME_SPREAD=0.001: all but even).
+# SCREEN=820x1180: the screen the table thinks it is on (tools/lab_speed.py).
+[ -n "${FRAMES:-}" ] && ARGS+=(-lab-frames "$FRAMES" -lab-frame-seed "${FRAME_SEED:-1}" -lab-frame-spread "${FRAME_SPREAD:-0.3}") && echo "▶ Stepped as on a device: $FRAMES frames a second"
+[ -n "${SCREEN:-}" ] && ARGS+=(-lab-size "$SCREEN") && echo "▶ Screen: $SCREEN"
 # Deterministic seed: SEED=42 → reproducible Shot Lab RNG (recorded in results.seed).
 [ -n "${SEED:-}" ] && ARGS+=(-lab-seed "$SEED") && echo "▶ Seed: $SEED"
 [ -n "${RULES_SCRIPT:-}" ] && [ "$TABLE" != "kaijucut" ] && ARGS+=(-ruleslab-script "$RULES_SCRIPT")
@@ -178,7 +182,7 @@ print(len(R.extract_swift_scripts(scene) or []) or 20)" "$TABLE" "${RULES_SCRIPT
   RULES_STALL=${RULES_STALL:-300}
   echo "▶ Ends after $RULES_TIMEOUT s, or $RULES_STALL s without a word"
   watched() {
-    if [ -n "${ON_MAC:-}" ]; then APP_SECONDS=$RULES_TIMEOUT app "${ARGS[@]}" 2>&1 | grep --line-buffered "RULES \|SHOT LAB" | tee "$LOG"; return "${PIPESTATUS[0]}"; fi
+    if [ -n "${ON_MAC:-}" ]; then APP_SECONDS=$RULES_TIMEOUT app "${ARGS[@]}" 2>&1 | grep --line-buffered "RULES \|SHOT LAB\|^LAB SPEED" | tee "$LOG"; return "${PIPESTATUS[0]}"; fi
     python3 tools/lab_watch.py --udid "$UDID" --bundle "$BUNDLE" --log "$LOG" --cap "$RULES_TIMEOUT" --stall "$RULES_STALL" -- "${ARGS[@]}"
   }
   set +e
@@ -229,7 +233,7 @@ for ATTEMPT in 1 2; do
   app "${ARGS[@]}" > "$LOG" 2>&1
   RC=$?
   set -e
-  grep -E "SHOT LAB|RULES " "$LOG" || true
+  grep -E "SHOT LAB|RULES |^LAB SPEED" "$LOG" || true
   SAVED=$(sed -n 's/^SHOT LAB: saved .* to //p' "$LOG" | tail -1)
   if [ -n "$SAVED" ] && [ -f "$SAVED" ]; then
     AFTER="$SAVED"

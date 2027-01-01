@@ -1,0 +1,259 @@
+--- a/GreyInvasionPinball/QuestFlipper/QfTableScene.swift
++++ b/GreyInvasionPinball/QuestFlipper/QfTableScene.swift
+@@ -3357,6 +3357,108 @@
+             .nudge(.left), .nudge(.right), .nudge(.up),
+             .expect("TILT"), .assertFlag("tilted", true)
+         ]
++        // QF-SKL-01
++        s["moonsFull"] = [
++            .wait(0.4), .act("hurt"), .markScore, .shot("moonLane0"), .expect("MOON LANE · 1/3"), .assertScoreExact(500, besides: [10]), .assertValue("moons", 1...1),
++            .shot("moonLane0"), .forbid("MOON LANE ·", 1), .assertValue("moons", 1...1),
++            .act("flipRight"), .shot("moonLane0"), .expect("MOON LANE · 2/3"),      // the moon moved on to lane 1, so lane 0 is dark again
++            .act("flipLeft"), .assertValue("moons", 2...2), .markScore, .shot("moonLane1"), .expect("FULL MOON · +3 HP · ×2"),
++            .assertScoreExact(500 + 2 * 2_500, besides: [10, 20]), .assertMultiplier(2), .assertValue("hp", 23...23), .assertValue("moons", 0...0),
++        ]
++        s["moonsAtFullHP"] = [
++            .wait(0.4), .shot("moonLane0"), .shot("moonLane1"), .shot("moonLane2"), .expect("FULL MOON · +0 HP · ×2"), .assertValue("hp", 30...30),
++        ]
++        // QF-PRG-01
++        s["treantFull"] = [
++            .wait(0.4), .assertValue("treantHP", 60...60), .shot("bark0"), .expect("event:bark"), .shot("bark1"), .expect("event:bark"), .assertFlag("barkBroken", false), .markScore,
++            .shot("bark2"), .expect("BARK BROKEN · HIT THE TRUNK"), .assertScoreExact(500 + 1_000, besides: [10]), .markScore,
++            .shot("trunk"), .expect("TRUNK −"), .assertValue("treantHP", 30...45), .assertScoreExact(500, besides: [10]),
++            .shot("trunk"), .expect("TRUNK −"), .assertValue("gold", 0...0), .markScore, .shot("trunk"), .expect("TREANT FELLED"),
++            .assertScoreExact(500 + 25_000, besides: [10]), .assertValue("gold", 25...25), .assertFlag("exitLit", false),
++            .expect("THE LANTERN WITCH RISES · HIT HER TO OPEN THE GATE"), .shot("witchEmpty"), .expect("EMPTY LANTERN"), .assertFlag("exitLit", false),
++            .shot("witchLit"), .expect("WITCH −"), .assertFlag("exitLit", true), .expect("THE FOREST GATE OPENS"),
++        ]
++        s["barkGrowsBack"] = [
++            .wait(0.4), .shot("bark0"), .shot("bark1"), .shot("bark2"), .expect("BARK BROKEN"), .forbid("THE BARK GROWS BACK", 18.5), .expect("THE BARK GROWS BACK"), .assertFlag("barkBroken", false),
++        ]
++        // QF-PRG-02
++        s["escapeFull"] = [
++            .wait(0.4), .act("hurt"), .shot("wisp0"), .expect("WISP · +5 GOLD"), .assertValue("gold", 5...5),
++            .markScore, .shot("oldRoad"), .expect("OLD ROAD"), .assertScoreExact(3_000, besides: [10]), .assertFlag("gameOver", false),
++            .act("lightExit"), .shot("oldRoad"), .expect("THE FOREST GATE"), .expect("YOU LEAVE THE FOREST"), .assertFlag("gameOver", true),
++            .assertValue("hp", 20...20), .assertValue("gold", 5...5),
++        ]
++        // QF-MOD-01
++        s["wispsFull"] = [
++            .wait(0.4), .assertValue("wisps", 3...3), .markScore, .shot("wisp0"), .expect("WISP · +5 GOLD"), .assertScoreExact(500, besides: [10]), .assertValue("gold", 5...5),
++            .shot("wisp0"), .expect("WISP · +5 GOLD"), .shot("wisp0"), .expect("WISP · +5 GOLD"), .assertValue("wisps", 0...1), .assertValue("gold", 15...15),
++            .wait(13), .assertValue("wisps", 3...3),
++        ]
++        // QF-MOD-02
++        s["ghostFull"] = [
++            .assertFlag("ghostVisible", false), .act("ghostNow"), .wait(0.5), .assertFlag("ghostVisible", true), .assertValue("ghostHP", 20...20), .markScore,
++            .shot("ghost"), .expect("GHOST −"), .assertScoreExact(500, besides: [10]), .assertValue("ghostHP", 1...19), .assertValue("gold", 0...0),
++            .act("weakGhost"), .shot("ghost"), .expect("GHOST BANISHED · +10 GOLD"), .assertValue("gold", 10...10),
++        ]
++        s["drifterFull"] = [
++            .wait(0.4), .act("drifterNow"), .wait(2), .assertFlag("drifter", true), .markScore,
++            .shot("drifter"), .expect("DRIFTING GHOST BANISHED · +10 GOLD"), .assertScoreExact(500, besides: [10]), .assertValue("gold", 10...10), .assertFlag("drifter", false),
++        ]
++        // QF-MOD-03
++        s["rootsFull"] = [
++            .wait(0.4), .assertFlag("rootsUp", false), .shot("bark0"), .expect("ROOTS RISE"), .assertFlag("rootsUp", true),
++            .shot("rootsSlow"), .expect("THE ROOTS GRAB YOU"), .assertFlag("rootsHold", true), .wait(1.1), .assertFlag("rootsHold", false),
++            .wait(1.6), .markScore, .shot("roots"), .expect("ROOTS KNOCKED BACK"), .assertFlag("rootsUp", false), .assertScoreExact(500, besides: [10]),
++            .forbid("ROOTS RISE", 7), .expect("ROOTS RISE"),
++        ]
++        // QF-MOD-04
++        s["searchesFull"] = [
++            .wait(0.4), .act("hurt"), .markScore, .shot("well"), .expect("OLD WELL · FOUND "), .assertScoreExact(2_000, besides: [10]), .assertValue("gear", 1...1),
++            .wait(3), .shot("well"), .expect("OLD WELL · SEARCHED"), .assertValue("gear", 1...1),
++            .wait(3), .markScore, .shot("log"), .expect("HOLLOW LOG · FOUND "), .assertScoreExact(2_000, besides: [10]),
++            .wait(3), .shot("log"), .expect("HOLLOW LOG · SEARCHED"),
++            .wait(2), .markScore, .shot("orbit"), .expect("GRAVEYARD ORBIT"), .assertScoreExact(3_000, besides: [10, 500]),
++            .markScore, .shot("spinner"), .expect("GRAVEYARD · DIG "), .assertValue("dig", 1...24), .act("digMost"), .shot("spinner"), .expect("GRAVEYARD · FOUND "),
++            .assertRate("log", seed: 9, trials: 4_000, chances: ["+5 HP": 0.5, "10 gold": 0.5]),
++            .assertRate("graveyard", seed: 9, trials: 4_000, chances: ["+10 HP": 0.5, "25 gold": 0.5]),
++            .assertRate("well", seed: 9, trials: 4_000, chances: ["Bark Shield": 0.25, "Lantern Ball": 0.25, "Iron Ring": 0.25, "Moth Charm": 0.25]),
++            .assertRate("wellAllOwned", seed: 9, trials: 50, chances: ["40 gold": 1]),
++        ]
++        // QF-WIZ-01, QF-NEG-02
++        s["witchFull"] = [
++            .wait(0.4), .act("startWitch"), .expect("THE LANTERN WITCH RISES"), .assertValue("witchHP", 60...60), .markScore,
++            .shot("witchEmpty"), .expect("EMPTY LANTERN · SHE'S IN THE "), .assertValue("witchHP", 60...60), .assertScoreExact(0, besides: [10, 2_000]),
++            .act("witchInTheEast"), .shot("witchLit"), .expect("WITCH −"), .assertValue("witchHP", 35...50), .wait(0.6), .assertValue("witchLantern", 0...1),   // gone after a hit
++            .wait(5.5), .expect("THE WITCH FLITS TO THE "),                                          // and by herself every 8 s
++            .assertRate("witchFlits", seed: 9, trials: 2_000, chances: ["STUMP": 0.5, "EAST LANTERN": 0.5]),
++            .assertRate("witchHides", seed: 9, trials: 3_000, chances: ["OLD WELL": 1 / 3, "STUMP": 1 / 3, "EAST LANTERN": 1 / 3]),
++        ]
++        // QF-WIZ-02
++        s["banishFull"] = [
++            .wait(0.4), .act("startWitch"), .expect("THE GRAVESTONE RISES"), .assertFlag("graveUp", true), .markScore,
++            .shot("gravestone"), .expect("GRAVESTONE 1/3"), .shot("gravestone"), .expect("GRAVESTONE 2/3"), .markScore, .shot("gravestone"), .expect("THE GRAVESTONE SINKS · THE STUMP IS OPEN"), .assertFlag("graveUp", false), .assertScoreExact(500, besides: [10]),
++            .act("weakWitch"), .markScore, .shot("witchLit"), .expect("LANTERN WITCH BANISHED · +150,000 · +50 GOLD"), .assertScoreExact(150_000, besides: [10, 1_000, 2_000, 3_000]),
++            .assertValue("gold", 50...50), .assertFlag("witchActive", false), .assertFlag("barkBroken", true), .wait(2.5), .assertFlag("barkBroken", false), .assertValue("treantHP", 60...60),
++        ]
++        // QF-SAV-01, QF-SAV-02
++        s["savesFull"] = [
++            .wait(0.4), .act("launch"), .wait(8.5), .drain, .expect("BALL SAVED"), .assertValue("hp", 30...30),
++            .wait(1.2), .act("launch"), .wait(10.3), .drain, .expect("THE KNIGHT'S SHIELD HOLDS · NO HP LOST"), .assertValue("hp", 30...30),
++            .wait(1.2), .drain, .expect("−4 HP · 26 LEFT"), .assertValue("hp", 26...26), .wait(1.2), .assertFlag("onPlunger", true),
++            .drain, .expect("−4 HP · 22 LEFT"), .wait(1.2),
++            .act("lastLegs"), .drain, .expect("THE FOREST TAKES YOU"), .assertFlag("gameOver", true), .assertFlag("leftForest", false), .assertBalls(0...0),
++        ]
++        // QF-NEG-01
++        s["barkGuardsFull"] = [
++            .wait(0.4), .shot("bark0"), .expect("event:bark"), .shot("bark2"), .expect("event:bark"), .assertFlag("barkBroken", false),
++            .shot("bark1"), .expect("BARK BROKEN"), .shot("trunk"), .expect("TRUNK −"), .assertValue("treantHP", 30...45),
++        ]
++        // QF-NEG-03
++        s["tiltFull"] = [
++            .wait(0.4), .shot("eastLantern"), .expect("event:eastLantern"), .assertFlag("flippersUp", true),
++            .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false), .nudge(.left), .expect("TILT"), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
++            .act("noSave"), .drain, .expect("−4 HP · 26 LEFT"), .wait(1.2), .assertFlag("tilted", false), .assertFlag("flippersUp", true),
++        ]
+         return s
+     }()
+ 
+@@ -3409,6 +3511,13 @@
+         case "roots":
+             let c = QfForestLayout.roots
+             return (CGPoint(x: c.x - 54, y: c.y), CGVector(dx: 1600, dy: 0))
++        case "rootsSlow":                                       // rolled at the roots, slower than they grab
++            let c = QfForestLayout.roots
++            return (CGPoint(x: c.x - 40, y: c.y), CGVector(dx: 150, dy: 0))
++        case "gravestone":
++            return (CGPoint(x: QfForestLayout.centerX, y: 480), CGVector(dx: 0, dy: 1200))
++        case "drifter":
++            return (CGPoint(x: drifter.position.x, y: drifter.position.y - 50), CGVector(dx: 0, dy: 1400))
+         default: return nil
+         }
+     }
+@@ -3460,6 +3569,11 @@
+         if nudge.tilted { f.insert("tilted") }
+         if game.leftForest { f.insert("leftForest") }
+         if game.isGameOver { f.insert("gameOver") }
++        if leftFlipper.isPressed || rightFlipper.isPressed { f.insert("flippersUp") }
++        if ghost.phase == .visible { f.insert("ghostVisible") }
++        if drifterActive { f.insert("drifter") }
++        if rootsHeld != nil { f.insert("rootsHold") }
++        if balls.contains(where: { isOnPlunger($0) }) { f.insert("onPlunger") }
+         return f
+     }
+     var rulesLabBalls: [PlayRobotView.Ball] {
+@@ -3495,6 +3609,46 @@
+     func rulesLabSetHold(_ hold: Bool) {
+         if rulesHold != hold { rulesHold = hold; updateFlippers() }
+     }
++    func rulesLabValue(_ key: String) -> Int? {
++        switch key {
++        case "hp": return game.run.hp
++        case "gold": return game.run.gold
++        case "gear": return game.run.loot.count
++        case "treantHP": return treantHP
++        case "witchHP": return witch.hp
++        case "witchLantern": return witch.lantern                 // 0 the well, 1 the stump, 2 the east lantern
++        case "dig": return Int(digSpins)
++        case "moons": return moonLit.filter { $0 }.count
++        case "wisps": return wisps.filter { $0.alive }.count
++        case "ghostHP": return ghost.hp
++        default: return nil
++        }
++    }
++    func rulesLabTrial(_ name: String) -> String? {
++        var run = QfRunState.knight
++        run.hp = 10
++        switch name {
++        case "log", "graveyard":
++            _ = QfLoot.search(name == "log" ? .log : .graveyard, run: &run)
++            return run.gold > 0 ? "\(run.gold) gold" : "+\(run.hp - 10) HP"
++        case "well":
++            _ = QfLoot.search(.well, run: &run)
++            return run.loot.first ?? "\(run.gold) gold"
++        case "wellAllOwned":
++            run.loot = [QfLoot.barkShield, QfLoot.lanternBall, QfLoot.ironRing, QfLoot.mothCharm]
++            _ = QfLoot.search(.well, run: &run)
++            return "\(run.gold) gold"
++        case "witchHides":
++            startWitch()
++            return Self.lanternNames[witch.lantern]
++        case "witchFlits":
++            witch.lantern = 0
++            moveWitch(gameTime, quiet: true)
++            return Self.lanternNames[witch.lantern]
++        default: return nil
++        }
++    }
++    func rulesLabAction() {}
+     func rulesLabAct(_ a: String) {
+         switch a {
+         case "startWitch":
+@@ -3525,6 +3679,22 @@
+             }
+             setRootsUp(true)
+         case "lightExit": setExitLit(true)
++        case "hurt": game.run.hp = 20                          // room to heal
++        case "lastLegs": game.run.hp = QfRunState.knight.damagePerDrain
++        case "noSave": ballSaveUntil = 0; shieldUsed = true
++        case "launch":                                          // the plunger's own release, stopped in the lane
++            releasePlunger()
++            plungerBall?.physicsBody?.velocity = .zero
++        case "drifterNow":
++            drifterActive = false
++            drifterStart = gameTime
++        case "weakGhost": ghost.hp = 1
++        case "ghostNow": ghost.phaseEnds = gameTime                  // the ghost appears at its next haunt
++        case "witchInTheEast": witch.lantern = 2; placeWitchMarker(); updateStatus()
++        case "witchLow": witch.hp = 25
++        case "flipRight": rotateMoons(right: true)
++        case "flipLeft": rotateMoons(right: false)
++        case "digMost": digSpins = QfLoot.digNeeded - 1
+         default: print("RULES unknown act \(a)")
+         }
+     }
+--- a/docs/rules/quest.md
++++ b/docs/rules/quest.md
+@@ -32,16 +32,16 @@
+ 
+ ## Skill Shots
+ 
+-- **[QF-SKL-01]** *Moon Lanes* (T9 M9) — A ball rolling down one of the 3 moon lanes under the arch lights its moon (`MOON LANE · n/3`); each flipper press moves the lit moons along (lane change). All three lit = `FULL MOON`: +3 HP (up to max) and the multiplier rises, then the moons reset. `covers: moons`
++- **[QF-SKL-01]** *Moon Lanes* (T9 M9) — A ball rolling down one of the 3 moon lanes under the arch lights its moon (`MOON LANE · n/3`); each flipper press moves the lit moons along (lane change). All three lit = `FULL MOON`: +3 HP (up to max) and the multiplier rises, then the moons reset. `covers: moons,moonsFull,moonsAtFullHP` `asserted: full`
+ 
+ ## Core Progression & Modes
+ 
+-- **[QF-PRG-01]** *Treant Fight Opens Forest Gate* — Dropping all 3 `bark0`–`bark2` targets (`BARK BROKEN`) exposes `trunk`; dealing 60 HP damage fells the Treant (`TREANT FELLED`, +25,000, +25 gold); the Lantern Witch then rises holding the gate (`HIT HER TO OPEN THE GATE`), and her first hit or her banishing opens the Forest Gate (`THE FOREST GATE OPENS`, T9 M8 v3). `covers: treant`
+-- **[QF-PRG-02]** *Escaping Through the Forest Gate* — When `exitLit` is true, making `oldRoad` diverts the ball into the Forest Gate (`THE FOREST GATE`) and ends the visit cleanly (`YOU LEAVE THE FOREST`) preserving remaining HP and gold. `covers: escape`
+-- **[QF-MOD-01]** *Wisps in the Glade* — Hitting any of the 3 drifting Wisps bursts it (+500, +5 gold). (The upper flipper and diverter were removed in the T9 M9 redesign.) `covers: wisps`
+-- **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: plungeGhostRoots`
+-- **[QF-MOD-03]** *Treant Roots Grab & Knockback* — During the Treant fight, Roots rise on the right sling: slow balls are grabbed and held (`THE ROOTS GRAB YOU`), fast hits knock them back (`ROOTS KNOCKED BACK`). `covers: plungeGhostRoots`
+-- **[QF-MOD-04]** *Scoops & Graveyard* — `well` searches and subways to the left inlane; `log` searches and ejects to the left flipper; `spinner` builds Dig spins; `orbit` scores Graveyard Orbit. Each search spot finds one thing per visit (`QfLoot`, T9 M6): the log's first catch (herb +5 HP or 10 gold), the Graveyard at 25 dig spins (herb +10 HP or 25 gold), the well's first catch (gear not yet owned: Bark Shield, Lantern Ball, Iron Ring, Moth Charm; else 40 gold) — `… · FOUND …`, then `… · SEARCHED`. `covers: calibrate`
++- **[QF-PRG-01]** *Treant Fight Opens Forest Gate* — Dropping all 3 `bark0`–`bark2` targets (`BARK BROKEN`) exposes `trunk`; dealing 60 HP damage fells the Treant (`TREANT FELLED`, +25,000, +25 gold); the Lantern Witch then rises holding the gate (`HIT HER TO OPEN THE GATE`), and her first hit or her banishing opens the Forest Gate (`THE FOREST GATE OPENS`, T9 M8 v3). `covers: treant,treantFull,barkGrowsBack` `asserted: full`
++- **[QF-PRG-02]** *Escaping Through the Forest Gate* — When `exitLit` is true, making `oldRoad` diverts the ball into the Forest Gate (`THE FOREST GATE`) and ends the visit cleanly (`YOU LEAVE THE FOREST`) preserving remaining HP and gold. `covers: escape,escapeFull` `asserted: full`
++- **[QF-MOD-01]** *Wisps in the Glade* — Hitting any of the 3 drifting Wisps bursts it (+500, +5 gold). (The upper flipper and diverter were removed in the T9 M9 redesign.) `covers: wisps,wispsFull` `asserted: full`
++- **[QF-MOD-02]** *Haunt Ghost & Drifting Ghost* — Hitting the Haunt Ghost while visible (20 HP, +10 gold) or passing through the Drifting Ghost while visible (15 HP, +10 gold) banishes them. `covers: plungeGhostRoots,ghostFull,drifterFull` `asserted: full`
++- **[QF-MOD-03]** *Treant Roots Grab & Knockback* — During the Treant fight, Roots rise on the right sling: slow balls are grabbed and held (`THE ROOTS GRAB YOU`), fast hits knock them back (`ROOTS KNOCKED BACK`). `covers: plungeGhostRoots,rootsFull` `asserted: full`
++- **[QF-MOD-04]** *Scoops & Graveyard* — `well` searches and subways to the left inlane; `log` searches and ejects to the left flipper; `spinner` builds Dig spins; `orbit` scores Graveyard Orbit. Each search spot finds one thing per visit (`QfLoot`, T9 M6): the log's first catch (herb +5 HP or 10 gold), the Graveyard at 25 dig spins (herb +10 HP or 25 gold), the well's first catch (gear not yet owned: Bark Shield, Lantern Ball, Iron Ring, Moth Charm; else 40 gold) — `… · FOUND …`, then `… · SEARCHED`. `covers: calibrate,searchesFull` `asserted: full`
+ 
+ ## Multiballs
+ 
+@@ -49,18 +49,18 @@
+ 
+ ## Wizard Mode
+ 
+-- **[QF-WIZ-01]** *Lantern Witch Boss Start & Damage* — After felling the Treant, the optional Lantern Witch (60 HP) rises (`THE LANTERN WITCH RISES`), hiding in one of 3 lanterns (`well`, `trunk`, `eastLantern`); hitting her active lantern deals damage (`WITCH −…`) and makes her flit. `covers: witch`
+-- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +150,000 since T9 M9 v5, +50 gold) and regrows a new Treant. T9 M7: the table then pauses on a pick of 1 of 3 run perks (`QfPerks`: Vigour +10 max HP, Might +25% strength, Thick Hide armour +1, Fortune +50% monster gold, Second Wind full heal); robots and the Rules Lab skip the pick. `covers: witchBanish`
++- **[QF-WIZ-01]** *Lantern Witch Boss Start & Damage* — After felling the Treant, the optional Lantern Witch (60 HP) rises (`THE LANTERN WITCH RISES`), hiding in one of 3 lanterns (`well`, `trunk`, `eastLantern`); hitting her active lantern deals damage (`WITCH −…`) and makes her flit. `covers: witch,witchFull` `asserted: full`
++- **[QF-WIZ-02]** *Gravestone Sink & Witch Banishment* — Hitting the pop-up center Gravestone sinks it to clear the Stump lane; reducing the Witch to 0 HP banishes her (`LANTERN WITCH BANISHED`, +150,000 since T9 M9 v5, +50 gold) and regrows a new Treant. T9 M7: the table then pauses on a pick of 1 of 3 run perks (`QfPerks`: Vigour +10 max HP, Might +25% strength, Thick Hide armour +1, Fortune +50% monster gold, Second Wind full heal); robots and the Rules Lab skip the pick. `covers: witchBanish,banishFull`
+ 
+ ## Saves, Extras & Specials
+ 
+-- **[QF-SAV-01]** *HP Drain & Game Over* — Draining costs `max(1, drainDamage - armour)` HP (4 HP for default Knight, T9 M8 v3) and serves a new ball until HP reaches 0 (`THE FOREST TAKES YOU`). `covers: drainAndTilt`
++- **[QF-SAV-01]** *HP Drain & Game Over* — Draining costs `max(1, drainDamage - armour)` HP (4 HP for default Knight, T9 M8 v3) and serves a new ball until HP reaches 0 (`THE FOREST TAKES YOU`). `covers: drainAndTilt,savesFull` `asserted: full`
+ 
+-- **[QF-SAV-02]** *Ball Save & the Knight's Shield* (T9 M8) — For 10 s after each launch (T9 M8 v4; was 6) (+5 s with the Long Save perk) a drain is free (`BALL SAVED`); the Knight's first drain of each visit costs no HP (`THE KNIGHT'S SHIELD HOLDS`). `covers: drainAndTilt`
++- **[QF-SAV-02]** *Ball Save & the Knight's Shield* (T9 M8) — For 10 s after each launch (T9 M8 v4; was 6) (+5 s with the Long Save perk) a drain is free (`BALL SAVED`); the Knight's first drain of each visit costs no HP (`THE KNIGHT'S SHIELD HOLDS`). `covers: drainAndTilt,savesFull` `asserted: full`
+ - **[QF-RUN-01]** *Elite Visit* (T9 M8) — A visit from the map's Haunted Grove: monster HP ×1.5, monster gold ×2, the status line starts `ELITE ·`. (Run map only; not covered by the Rules Lab.)
+ 
+ ## Bonus, Multipliers & Tilt
+ 
+-- **[QF-NEG-01]** *Bark Guards Trunk* — Hitting `trunk` while any `bark0`–`bark2` target is still up shows `THE BARK HOLDS` and deals 0 damage to `treantHP`. `covers: guards`
+-- **[QF-NEG-02]** *Empty Witch Lantern* — Hitting an unlit lantern during the Witch fight deals 0 damage and announces which lantern she is in. `covers: guards`
+-- **[QF-NEG-03]** *Tilt Disables Flippers* — Exceeding nudge warnings tilts the ball until the next serve. `covers: drainAndTilt`
++- **[QF-NEG-01]** *Bark Guards Trunk* — Hitting `trunk` while any `bark0`–`bark2` target is still up shows `THE BARK HOLDS` and deals 0 damage to `treantHP`. `covers: guards,barkGuardsFull` `asserted: full`
++- **[QF-NEG-02]** *Empty Witch Lantern* — Hitting an unlit lantern during the Witch fight deals 0 damage and announces which lantern she is in. `covers: guards,witchFull` `asserted: full`
++- **[QF-NEG-03]** *Tilt Disables Flippers* — Exceeding nudge warnings tilts the ball until the next serve. `covers: drainAndTilt,tiltFull` `asserted: full`

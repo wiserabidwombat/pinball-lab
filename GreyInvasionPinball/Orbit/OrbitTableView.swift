@@ -67,6 +67,9 @@ struct OrbitTableView: View {
         .onAppear {
             OrbitSoundPlayer.volume = Float(settings.soundVolume)
             LabGamepad.shared.claim("orbit", onA: { gamepadA() }, onMenu: { gamepadMenu() })
+            #if DEBUG
+            OrbitLab.startIfLaunched(scene) { screen = .playing; setPaused(false) }
+            #endif
         }
         .onDisappear { LabGamepad.shared.release("orbit") }
         .onChange(of: scenePhase) { _, phase in

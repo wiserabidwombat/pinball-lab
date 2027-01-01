@@ -79,6 +79,13 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
     private let shaker = OrbitCameraShake()
     private let sound = OrbitSoundPlayer()
 
+    #if DEBUG
+    /// The Shot Lab (OrbitLab.swift): called every frame while it runs, how fast its table time goes, and what the ball hits.
+    var labStep: ((TimeInterval) -> Void)?
+    var labSpeed: (() -> Double)?
+    var onLabShot: ((String, TimeInterval) -> Void)?
+    #endif
+
     init(game: OrbitGameState) {
         self.game = game
         super.init(size: OrbitTableLayout.sceneSize)
@@ -490,6 +497,9 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
         }
         guard let ballNode = ballBody.node, ballNode === ball, let node = other.node else { return }
         let now = lastUpdateTime ?? 0
+        #if DEBUG
+        if let onLabShot, let name = labName(of: node, other.categoryBitMask) { onLabShot(name, now) }
+        #endif
 
         // Hitting anything that scores (other than a top lane) ends the skill shot.
         let category = other.categoryBitMask
@@ -631,7 +641,12 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
     override func update(_ realTime: TimeInterval) {
         // Game clock: advances by the clamped frame time only, so time spent paused
         // (or a long hitch) never eats into ball save, the wormhole hold or other timers.
-        let step = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        let frame = lastRealTime.map { min(max(realTime - $0, 1.0 / 240), 1.0 / 30) } ?? 1.0 / 120
+        #if DEBUG
+        let step = frame * (labSpeed?() ?? 1)
+        #else
+        let step = frame
+        #endif
         lastRealTime = realTime
         gameTime += step
         let currentTime = gameTime
@@ -647,6 +662,9 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
         updateDropTargets(currentTime)
         updateLanes(currentTime)
         updateWormhole(currentTime)
+        #if DEBUG
+        if let labStep { labStep(currentTime); return }   // the lab's ball is its own: no save, no drain, no new ball
+        #endif
 
         updateRules(currentTime)
         updateGate()
@@ -796,6 +814,53 @@ final class OrbitTableScene: SKScene, RendererHostedScene {
         }
     }
 }
+
+#if DEBUG
+/// What the Shot Lab (OrbitLab.swift) needs of the scene's private parts.
+extension OrbitTableScene {
+    var labBall: (position: CGPoint, velocity: CGVector)? {
+        ball.map { ($0.position, $0.physicsBody?.velocity ?? .zero) }
+    }
+
+    func labPress(_ index: Int, _ pressed: Bool) {
+        (index == 0 ? leftFlipper : rightFlipper).isPressed = pressed
+    }
+
+    /// The one ball (Orbit never has two).
+    func labPut(at point: CGPoint, velocity: CGVector = .zero) {
+        removeBall()
+        spawnBall(at: point)
+        ball?.physicsBody?.velocity = velocity
+    }
+
+    /// No ball and nothing left over from the last try; the gate shut, as it is once a ball is in play.
+    func labBare() {
+        removeBall()
+        nextBallAt = nil
+        pendingNextBall = false
+        pendingDrops.removeAll()
+        dropBankResetAt = nil
+        dropTargets.forEach { $0.raise() }
+        lanesResetAt = nil
+        rollovers.forEach { $0.isLit = false }
+        wormholeCooldownUntil = 0
+        ballLaunchedAt = nil
+        setSkillLane(nil)
+        setGate(closed: true)
+    }
+
+    fileprivate func labName(of node: SKNode, _ category: UInt32) -> String? {
+        switch category {
+        case OrbitPhysicsCategory.bumper: return "bumper"
+        case OrbitPhysicsCategory.slingshot: return "sling"
+        case OrbitPhysicsCategory.target: return dropTargets.firstIndex { $0 === node }.map { "target\($0 + 1)" }
+        case OrbitPhysicsCategory.rollover: return rollovers.firstIndex { $0 === node }.map { "lane\($0 + 1)" }
+        case OrbitPhysicsCategory.wormhole: return "wormhole"
+        default: return nil
+        }
+    }
+}
+#endif
 
 extension OrbitTableScene: SKPhysicsContactDelegate {
     nonisolated func didBegin(_ contact: SKPhysicsContact) {

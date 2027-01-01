@@ -293,6 +293,16 @@ final class KaijuModes {
         omegaSniperLit = false
     }
 
+    #if DEBUG
+    /// Rules Lab: two Kaiju beaten and both multiballs played, the other way to Omega.
+    func debugQualifyTwoKaiju() {
+        defeatedBosses = [.tidebreaker, .voltjaw]
+        evacuationPlayed = true
+        mechaPlayed = true
+        activeBoss = nil
+        activeMultiball = nil
+    }
+    #endif
     func debugDefeatBosses(_ count: Int) {
         for boss in KaijuBoss.allCases.prefix(count) { defeatedBosses.insert(boss) }
     }

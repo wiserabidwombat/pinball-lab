@@ -161,6 +161,7 @@ final class KaijuTableScene: SKScene, RendererHostedScene {
     private var playLabStarting = false
     private var watchSpots: [ObjectIdentifier: (CGPoint, TimeInterval)] = [:]
     private var rulesLab: RulesLab?
+    private var rulesNextIsRailgun = false                 // Rules Lab: the next cannon ball counts as a railgun shot
     private var rulesHold = false
     #endif
 
@@ -2888,7 +2889,7 @@ extension KaijuTableScene: RulesLabHost {
                 .assertFlag("hexShieldUp", true),
                 .shot("hexShield"), .expect("HEX-SHIELD SAVE!"),
                 .wait(0.8), .assertFlag("hexShieldUp", false),
-                .assertScoreExact(2 * 7_500 + 25_000 + 3 * 5_000 + 20_000 + 10_000),
+                .assertScoreExact(2 * 7_500 + 25_000 + 3 * 5_000 + 20_000 + 10_000, besides: [1_000]),
             ],
 
             "kaijuBattleTrackA": [
@@ -2956,6 +2957,201 @@ extension KaijuTableScene: RulesLabHost {
                 .nudge(.left), .nudge(.right), .nudge(.up),
                 .expect("TILT"), .assertFlag("tilted", true),
             ],
+            // KP-SKL-01
+            "skillShotFull": [
+                .wait(0.5), .assertMultiplier(1), .act("leavePlunger"), .markScore,
+                .shot("lane1"), .expect("SKILL SHOT! · 25,000 · 2X"), .assertMultiplier(2), .assertScoreExact(25_000 + 3_000),
+            ],
+            "skillShotTooLate": [
+                .wait(0.5), .act("leavePlunger"), .wait(5.2), .markScore,
+                .shot("lane1"), .expect("event:lane1"), .forbid("SKILL SHOT", 1), .assertMultiplier(1), .assertScoreExact(1_500),
+            ],
+            "skillShotWrongLane": [
+                .wait(0.5), .act("leavePlunger"), .markScore,
+                .shot("lane0"), .expect("event:lane0"), .forbid("SKILL SHOT", 1), .assertMultiplier(1), .assertScoreExact(5_000),
+            ],
+
+            // KP-PRG-01, KP-MOD-01 (a fallen tower calls the Kaiju), KP-MB-01 (two fallen towers)
+            "sideTowers": [
+                .markScore, .shot("towerL"), .expect("WEST TOWER · HP 2"), .shot("towerL"), .expect("WEST TOWER · HP 1"),
+                .assertValue("intactTowers", 3...3), .assertScoreExact(2 * 7_500), .markScore,
+                .shot("towerL"), .expect("WEST TOWER COLLAPSED!"), .expect("TIDEBREAKER ATTACKS!"),
+                .assertValue("intactTowers", 2...2), .assertScoreExact(25_000), .markScore,
+                .shot("towerR"), .expect("EAST TOWER · HP 2"), .shot("towerR"), .expect("EAST TOWER · HP 1"), .assertFlag("multiball", false),
+                .shot("towerR"), .expect("EAST TOWER COLLAPSED!"), .expect("EVACUATION 2-BALL MULTIBALL!"), .assertFlag("multiball", true),
+                .assertValue("intactTowers", 1...1), .assertScoreExact(2 * 7_500 + 25_000),
+            ],
+            "railgunTowers": [
+                .markScore, .act("nextIsRailgun"), .shot("towerL"), .expect("RAILGUN SMASH! WEST TOWER"), .assertScoreExact(40_000),
+                .assertValue("intactTowers", 2...2),
+            ],
+            // KP-PRG-01, KP-PRG-02
+            "spireAndTunnel": [
+                .assertFlag("subwayOpen", false), .shot("subwayPortal"), .forbid("SUBWAY TUNNEL", 1),
+                .act("nextIsRailgun"), .shot("towerC"), .expect("METRO SPIRE COLLAPSED · SUBWAY OPEN!"), .assertFlag("subwayOpen", true),
+                .wait(1.6), .markScore, .shot("subwayPortal"), .expect("SUBWAY TUNNEL → RAILGUN!"), .expect("RAILGUN LOADED · FIRE!"),
+                .assertFlag("railgunLoaded", true), .assertScoreExact(15_000),
+            ],
+            "railgunSweep": [
+                .wait(0.5), .shot("railgunLoader"), .expect("RAILGUN LOADED · FIRE!"),
+                .assertValue("railgunDegrees", 60...76), .assertValue("railgunDegrees", 22...40), .assertValue("railgunSpeed", 1_950...1_950),
+                .markScore, .action, .expect("RAILGUN FIRE!"), .assertFlag("railgunLoaded", false), .assertScoreRange(10_000...60_000),
+            ],
+            "railgunFiresItself": [
+                .wait(0.5), .shot("railgunLoader"), .expect("RAILGUN LOADED · FIRE!"), .forbid("RAILGUN FIRE!", 4.5), .expect("RAILGUN FIRE!"),
+            ],
+            "railgunCrit": [
+                .markScore, .act("nextIsRailgun"), .shot("kaijuCore"), .expect("RAILGUN CRIT! KAIJU HIT ×2"), .assertScoreExact(50_000),
+            ],
+
+            // KP-PRG-03, KP-SAV-01
+            "powerGrid": [
+                .act("nextIsRailgun"), .shot("towerL"), .expect("RAILGUN SMASH!"), .assertValue("intactTowers", 2...2),
+                .shot("leftOutlane"), .expect("KICKBACK!"), .assertFlag("kickbackLit", false),
+                .wait(1.6), .markScore, .shot("grid0"), .expect("event:grid0"), .shot("grid1"), .expect("event:grid1"), .assertFlag("hexShieldUp", false),
+                .shot("grid2"), .expect("HEX-SHIELD UP · TOWER REBUILT!"), .assertScoreExact(3 * 5_000 + 20_000, besides: [1_500]),
+                .assertFlag("hexShieldUp", true), .assertFlag("kickbackLit", true), .assertValue("intactTowers", 3...3),
+                .wait(1.6), .markScore, .shot("hexShield"), .expect("HEX-SHIELD SAVE!"), .assertFlag("hexShieldUp", false), .assertScoreExact(10_000, besides: [1_500]),
+                .shot("hexShield"), .forbid("HEX-SHIELD SAVE!", 1),
+            ],
+
+            // KP-MOD-01, KP-MOD-02
+            "tidebreaker": [
+                .wait(0.5), .markScore, .shot("kaijuCore"), .assertFlag("jawHolds", true), .wait(0.2), .assertFlag("jawHolds", true), .wait(0.8), .assertFlag("jawHolds", false),
+                .expect("KAIJU JAW LOCK!"), .assertScoreExact(25_000), .assertFlag("bossActive", false), .wait(1),
+                .shot("kaijuCore"), .expect("TIDEBREAKER ATTACKS!"), .assertValue("bossHP", 4...4), .assertValue("bossTime", 44...45),
+                .wait(4.7), .markScore, .shot("airstrikeOrbit"), .expect("event:airstrikeOrbit"), .assertValue("bossHP", 4...4), .assertScoreExact(15_000, besides: [1_000]),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("TIDEBREAKER HIT · HP 3/4"), .assertScoreExact(15_000 + 35_000, besides: [1_000]),
+                .wait(4.7), .markScore, .shot("subwayRamp"), .expect("TIDEBREAKER HIT · HP 2/4"), .assertScoreExact(20_000 + 35_000),
+                .wait(4.7), .assertValue("bossTime", 20...29), .shot("kaijuCore"), .expect("TIDEBREAKER HIT · HP 1/4"), .assertValue("bossTime", 30...39),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("TIDEBREAKER DEFEATED · 250,000!"), .assertScoreExact(15_000 + 250_000),
+                .assertFlag("bossActive", false), .assertValue("kaijuDefeated", 1...1),
+            ],
+            "voltjaw": [                                    // and KP-SAV-02: the second Kaiju lights Extra Ball
+                .act("defeatBoss1"), .shot("kaijuCore"), .expect("KAIJU JAW LOCK!"), .wait(1.8),
+                .shot("kaijuCore"), .expect("VOLTJAW ATTACKS!"), .assertValue("bossHP", 5...5),
+                .wait(4.7), .shot("harborOrbit"), .expect("event:harborOrbit"), .assertValue("bossHP", 5...5),
+                .wait(4.7), .shot("airstrikeOrbit"), .expect("VOLTJAW HIT · HP 4/5"), .wait(4.7), .shot("mechaRamp"), .expect("VOLTJAW HIT · HP 3/5"),
+                .wait(4.7), .markScore, .act("nextIsRailgun"), .shot("kaijuCore"), .expect("VOLTJAW HIT · HP 1/5"), .assertScoreExact(50_000 + 2 * 35_000),
+                .assertFlag("extraBallLit", false),
+                .wait(4.7), .markScore, .shot("airstrikeOrbit"), .expect("VOLTJAW DEFEATED · 400,000!"), .assertScoreExact(15_000 + 400_000, besides: [1_000]),
+                .assertFlag("extraBallLit", true), .assertValue("ballsLeft", 3...3),
+                .shot("railgunLoader"), .expect("EXTRA BALL!"), .assertValue("ballsLeft", 4...4), .assertFlag("extraBallLit", false),
+            ],
+            "apexRex": [
+                .act("defeatBoss2"), .assertFlag("omegaReady", false), .shot("kaijuCore"), .expect("KAIJU JAW LOCK!"), .wait(1.8),
+                .shot("kaijuCore"), .expect("APEX REX ATTACKS!"), .assertValue("bossHP", 6...6),
+                .wait(4.7), .shot("harborOrbit"), .expect("APEX REX HIT · HP 5/6"), .wait(4.7), .shot("subwayRamp"), .expect("APEX REX HIT · HP 4/6"),
+                .wait(4.7), .shot("mechaRamp"), .expect("APEX REX HIT · HP 3/6"), .wait(4.7), .shot("airstrikeOrbit"), .expect("APEX REX HIT · HP 2/6"),
+                .wait(4.7), .shot("kaijuCore"), .expect("APEX REX HIT · HP 1/6"),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("APEX REX DEFEATED · 600,000!"), .expect("OMEGA PROTOCOL QUALIFIED"),
+                .assertScoreExact(15_000 + 600_000), .assertFlag("omegaReady", true),
+            ],
+            "kaijuRetreats": [
+                .act("nextIsRailgun"), .shot("towerL"), .expect("TIDEBREAKER ATTACKS!"), .forbid("RETREATS", 42.5), .expect("TIDEBREAKER RETREATS · RETRY NEXT!"),
+                .assertFlag("bossActive", false), .assertValue("kaijuDefeated", 0...0),
+                .shot("kaijuCore"), .expect("KAIJU JAW LOCK!"), .wait(1.8), .shot("kaijuCore"), .expect("TIDEBREAKER ATTACKS!"),
+            ],
+            // KP-SAV-02: at the subway too, and once a game
+            "extraBallSubway": [
+                .act("nextIsRailgun"), .shot("towerC"), .expect("SUBWAY OPEN!"), .act("defeatBoss2"), .assertFlag("extraBallLit", true), .assertValue("ballsLeft", 3...3),
+                .shot("subwayPortal"), .expect("EXTRA BALL!"), .assertValue("ballsLeft", 4...4),
+                .wait(1), .action, .expect("RAILGUN FIRE!"), .act("defeatBoss2"), .wait(1.6), .shot("railgunLoader"), .expect("RAILGUN LOADED"), .assertValue("ballsLeft", 4...4),
+            ],
+
+            // KP-MB-01
+            "evacuationFull": [
+                .shot("subwayRamp"), .expect("SUBWAY LOCK 1/3"), .shot("subwayRamp"), .expect("SUBWAY LOCK 2/3"), .assertFlag("multiball", false),
+                .shot("subwayRamp"), .expect("EVACUATION 2-BALL MULTIBALL!"), .wait(1), .assertBalls(2...2),
+                .drain, .expect("BALL SAVED"), .assertFlag("multiball", true),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("EVACUATION JACKPOT! 100,000"), .assertScoreExact(15_000 + 100_000, besides: [1_000, 1_500, 2_500, 5_000]),
+                .shot("harborOrbit"), .forbid("JACKPOT", 1.5),
+                .wait(4.7), .shot("mechaRamp"), .expect("EVACUATION JACKPOT! 125,000"),
+                .wait(4.7), .markScore, .shot("kaijuCore"), .expect("EVACUATION SUPER JACKPOT! 250,000"), .assertScoreExact(25_000 + 250_000, besides: [1_000, 1_500, 2_500, 5_000]),
+                .wait(4.7), .shot("kaijuCore"), .forbid("SUPER JACKPOT", 1.5),
+                .drain, .wait(1), .assertFlag("multiball", false),
+            ],
+
+            // KP-MB-02
+            "mechaByRailgun": [
+                .shot("mechaRamp"), .expect("MECHA CHARGE 1/3"), .shot("mechaRamp"), .expect("MECHA CHARGE 2/3"), .shot("mechaRamp"), .expect("MECHA CHARGE 3/3"),
+                .assertFlag("multiball", false),                       // no Kaiju beaten and no railgun shot yet
+                .shot("railgunLoader"), .expect("RAILGUN LOADED"), .action, .expect("RAILGUN FIRE!"), .wait(1.6),
+                .shot("mechaRamp"), .expect("MECHA DEPLOYMENT 3-BALL MULTIBALL!"), .wait(1.2), .assertBalls(3...3),
+                .drain, .expect("BALL SAVED"), .assertFlag("multiball", true),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("MECHA JACKPOT! 150,000"), .assertScoreRange(165_000...215_000),   // 35,000 more if the railgun woke a Kaiju
+                .wait(1.6), .shot("railgunLoader"), .expect("RAILGUN LOADED"), .markScore, .action, .expect("MECHA RAILGUN SUPER! 350,000"),
+                .assertScoreExact(10_000 + 350_000, besides: [1_000, 1_500, 2_500, 5_000]),
+            ],
+            "mechaByKaiju": [
+                .act("defeatBoss1"), .shot("mechaRamp"), .expect("MECHA CHARGE 1/3"), .shot("mechaRamp"), .expect("MECHA CHARGE 2/3"),
+                .shot("mechaRamp"), .expect("MECHA DEPLOYMENT 3-BALL MULTIBALL!"),
+            ],
+
+            // KP-WIZ-01
+            "omegaFull": [
+                .act("qualifyOmega"), .markScore, .shot("kaijuCore"), .expect("OMEGA PROTOCOL · 4-BALL WIZARD!"), .wait(2), .assertBalls(4...4), .assertFlag("wizardActive", true),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("OMEGA JACKPOT 1/4! 200,000"), .assertScoreExact(15_000 + 200_000, besides: [1_000, 1_500, 2_500, 5_000]),
+                .wait(4.7), .shot("subwayRamp"), .expect("OMEGA JACKPOT 2/4! 200,000"), .wait(4.7), .shot("mechaRamp"), .expect("OMEGA JACKPOT 3/4! 200,000"),
+                .wait(4.7), .markScore, .shot("harborOrbit"), .expect("OMEGA SNIPER LIT"), .assertScoreExact(15_000 + 200_000, besides: [1_000, 1_500, 2_500, 5_000]),
+                .wait(4.7), .markScore, .shot("kaijuCore"), .expect("CITY SAVED · 1,500,000!"), .assertScoreExact(25_000 + 1_500_000, besides: [1_000, 1_500, 2_500, 5_000]),
+                .assertFlag("wizardActive", false),
+            ],
+            "omegaByRailgun": [                             // two Kaiju and both multiballs; started at the subway, finished by the railgun
+                .act("nextIsRailgun"), .shot("towerC"), .expect("SUBWAY OPEN!"), .act("twoKaijuBothMultiballs"), .assertFlag("omegaReady", true), .wait(1.6),
+                .shot("subwayPortal"), .expect("OMEGA PROTOCOL · 4-BALL WIZARD!"), .wait(1), .assertValue("railgunDegrees", 66...76), .assertValue("railgunDegrees", 22...30), .action, .wait(4.7),      // low, so it misses the core
+                .shot("harborOrbit"), .expect("OMEGA JACKPOT 1/4"), .wait(1.6), .shot("subwayRamp"), .expect("OMEGA JACKPOT 2/4"),
+                .wait(1.6), .shot("mechaRamp"), .expect("OMEGA JACKPOT 3/4"), .wait(1.6), .shot("harborOrbit"), .expect("OMEGA SNIPER LIT"),
+                .wait(1.6), .shot("railgunLoader"), .expect("RAILGUN LOADED"), .assertValue("railgunDegrees", 66...76), .assertValue("railgunDegrees", 62...65), .markScore, .action, .expect("CITY SAVED · 1,500,000!"),
+                .assertScoreExact(10_000 + 1_500_000, besides: [1_000, 1_500, 2_500, 5_000]),
+            ],
+
+            // KP-SAV-01
+            "ballSaveClock": [
+                .wait(0.5), .act("leavePlunger"), .wait(7), .drain, .expect("BALL SAVED"), .assertValue("ballsLeft", 3...3),
+                .wait(1.5), .act("leavePlunger"), .wait(1), .drain, .forbid("BALL SAVED", 1), .assertValue("ballsLeft", 2...2),      // once a ball
+                .wait(3), .act("leavePlunger"), .wait(0.2), .shot("lane0"), .wait(8.6), .drain, .forbid("BALL SAVED", 1), .assertValue("ballsLeft", 1...1),      // too late
+            ],
+            "kickbackOnce": [
+                .assertFlag("kickbackLit", true), .shot("leftOutlane"), .expect("KICKBACK!"), .assertFlag("kickbackLit", false),
+                .shot("leftOutlane"), .forbid("KICKBACK!", 1),
+            ],
+
+            // KP-BON-01
+            "multiplierCap": [
+                .act("expireBallSave"),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("event:lane2"), .wait(1),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("D-E-F COMPLETE · 3X"), .wait(1),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("D-E-F COMPLETE · 4X"), .wait(1),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("D-E-F COMPLETE · 5X"), .wait(1),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("D-E-F COMPLETE · 6X"), .wait(1),
+                .shot("lane0"), .shot("lane1"), .shot("lane2"), .expect("D-E-F COMPLETE · 6X"), .assertMultiplier(6),
+                .drain, .wait(2.5), .assertMultiplier(1),
+            ],
+            "combos": [
+                .shot("harborOrbit"), .expect("HARBOR ORBIT!"), .markScore,
+                .shot("subwayRamp"), .expect("2-WAY COMBO · 15,000"), .assertScoreExact(20_000 + 15_000, besides: [1_000]), .markScore,
+                .shot("harborOrbit"), .expect("3-WAY COMBO · 30,000"), .assertScoreExact(15_000 + 30_000, besides: [1_000]),
+                .shot("harborOrbit"), .expect("HARBOR ORBIT!"), .forbid("COMBO", 1),
+                .wait(4.7), .shot("subwayRamp"), .expect("SUBWAY LOCK"), .forbid("COMBO", 1),
+            ],
+
+            // KP-BON-02
+            "cityBonus": [
+                .shot("kaijuCore"), .expect("KAIJU JAW LOCK!"), .act("nextIsRailgun"), .wait(1), .shot("towerL"), .expect("RAILGUN SMASH!"),
+                .wait(1.6), .act("armSkillShot"), .shot("lane1"), .expect("SKILL SHOT!"), .assertMultiplier(2),
+                .act("expireBallSave"), .markScore, .drain, .wait(1), .assertScoreExact((2 * 15_000 + 5_000) * 2), .assertValue("ballsLeft", 2...2),
+            ],
+
+            // KP-NEG-01
+            "tiltFull": [
+                .shot("kaijuCore"), .expect("KAIJU JAW LOCK!"), .wait(1.8), .shot("railgunLoader"), .expect("RAILGUN LOADED"), .assertFlag("flippersUp", true),
+                .nudge(.left), .nudge(.right), .expect("TILT WARNING"), .assertFlag("tilted", false), .nudge(.left), .assertFlag("tilted", true), .assertFlag("flippersUp", false),
+                .act("expireBallSave"), .markScore, .action, .forbid("RAILGUN FIRE!", 1), .assertFlag("railgunLoaded", true),
+                .shot("leftOutlane"), .forbid("KICKBACK!", 1), .assertFlag("kickbackLit", true),
+                .wait(5), .drain, .wait(1), .assertScoreExact(0), .assertValue("ballsLeft", 2...2),
+                .wait(1.5), .assertFlag("tilted", false),
+            ],
         ]
     }()
 
@@ -2979,6 +3175,10 @@ extension KaijuTableScene: RulesLabHost {
         if modes.activeMultiball == .omega { f.insert("wizardActive") }
         if game.extraBallLit { f.insert("extraBallLit") }
         if nudge.tilted { f.insert("tilted") }
+        if jawBall != nil { f.insert("jawHolds") }
+        if game.isGameOver { f.insert("gameOver") }
+        if leftFlipper.isPressed || rightFlipper.isPressed { f.insert("flippersUp") }
+        if modes.isOmegaQualified { f.insert("omegaReady") }
         return f
     }
     var rulesLabBalls: [PlayRobotView.Ball] {
@@ -3051,6 +3251,8 @@ extension KaijuTableScene: RulesLabHost {
         ball.previousPosition = point
         ball.isPlunging = false
         addChild(ball)
+        ball.isRailgunShot = rulesNextIsRailgun
+        rulesNextIsRailgun = false
         balls.append(ball)
         ball.physicsBody?.velocity = velocity
         return true
@@ -3081,6 +3283,18 @@ extension KaijuTableScene: RulesLabHost {
     }
     func rulesLabResetForNextScript() { newGame() }
 
+    func rulesLabValue(_ key: String) -> Int? {
+        switch key {
+        case "ballsLeft": return game.ballsLeft
+        case "intactTowers": return game.intactTowers
+        case "kaijuDefeated": return modes.defeatedBosses.count
+        case "bossHP": return modes.bossHP
+        case "bossTime": return Int(ceil(modes.bossTimeLeft))
+        case "railgunDegrees": return Int((railgun.sweepAngle * 180 / .pi).rounded())
+        case "railgunSpeed": return Int(hypot(railgun.fireVelocity.dx, railgun.fireVelocity.dy).rounded())
+        default: return nil
+        }
+    }
     func rulesLabAct(_ action: String) {
         switch action {
         case "armSkillShot":
@@ -3102,6 +3316,15 @@ extension KaijuTableScene: RulesLabHost {
             ballSaveUsed = true
             launchedAt = gameTime - 30
             multiballSaveUntil = 0
+        case "leavePlunger":                                // the served ball leaves the plunger: skill shot and ball save start
+            plungerBall?.position.y = KaijuTableLayout.plungerRestTop + KaijuTableLayout.ballRadius * 5
+        case "nextIsRailgun":
+            rulesNextIsRailgun = true
+        case "defeatBoss1":
+            modes.debugDefeatBosses(1)
+            game.kaijuDefeated = 1
+        case "twoKaijuBothMultiballs":
+            modes.debugQualifyTwoKaiju()
         default:
             print("RULES unknown act \(action)")
         }

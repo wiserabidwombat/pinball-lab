@@ -1232,7 +1232,7 @@ nonisolated enum LabTrace {
     private static func helper(_ name: String) -> Count? {
         dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: Count.self) }   // RTLD_DEFAULT
     }
-    nonisolated(unsafe) private static let order = helper("lab_fixed_physics_order"), missed = helper("lab_fixed_physics_missed")
+    private static let order = helper("lab_fixed_physics_order"), missed = helper("lab_fixed_physics_missed")
     /// The order of the physics objects' addresses so far, and what the helper missed (tools/lab_fixed_physics.cpp).
     static var memory: String { order.map { "\(String($0(), radix: 16)) \(missed?() ?? 0)" } ?? "-" }
     static func line(_ text: @autoclosure () -> String) {

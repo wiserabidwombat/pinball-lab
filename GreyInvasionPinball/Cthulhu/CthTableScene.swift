@@ -2935,7 +2935,8 @@ extension CthTableScene: RulesLabHost {
     private func rulesLabBase(_ shot: String) -> Int {
         switch shot {
         case "rightRamp": return CthPoints.rampShot
-        case "orbit", _ where shot.hasPrefix("orbit@"): return CthPoints.orbit
+        case "orbit",
+             _ where shot.hasPrefix("orbit@"): return CthPoints.orbit
         case "library": return CthPoints.library
         case "lagoon": return CthPoints.lagoon
         case "sigil", "sigil0", "sigil1", "sigil2", "sigil3": return CthPoints.sigilTarget

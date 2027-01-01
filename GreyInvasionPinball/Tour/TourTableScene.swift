@@ -2561,7 +2561,7 @@ final class TourTableScene: SKScene, RendererHostedScene {
             fpsFrames += 1
             fpsWorstGap = max(fpsWorstGap, gap)
             #if DEBUG
-            if gap > 0.035 { print("HITCH \(Int(gap * 1000)) ms · \(game.banner ?? "-") · \(game.status)") }   // M10 r1
+            if gap > 0.035 { print("HITCH \(Int(gap * 1000)) ms · \(game.banner ?? "-") · \(game.status ?? "-")") }   // M10 r1
             #endif
             let window = t - fpsWindowStart
             if window >= 0.5 {

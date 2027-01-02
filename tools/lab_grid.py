@@ -15,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import lab_health as H  # noqa: E402
 import lab_ready as R  # noqa: E402
+import playlab_rooms as P  # noqa: E402
 
 LAB = os.path.join(ROOT, "ShotLab")
 APP = os.path.join(ROOT, "GreyInvasionPinball")
@@ -397,6 +398,23 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
                    + (f"<b class='LOOK'>worse than the run before: {e(', '.join(worse))}</b>" if worse else "nothing worse than the run before") + "</summary><div class='wide'><table class='h'>")
         for (name, p, w), (_, t) in zip(r["history"], moved):
             out.append(f"<tr><td>{e(name)}<td>{line(p)}<td>{' → '.join(e(x[1]) for x in p)}<td class='dim'>{day(p[0][0])} to {day(p[-1][0])}<td>" + (f"<b class='{dict(worse='LOOK', better='PASS').get(t, 'SEEN')}'>{t}</b>" if t else "the same"))
+        out.append("</table></div></details>")
+    hard = [(r, P.newest(r["row"].key)) for r in rows if r["row"].key in P.TABLES]
+    if any(d for _, d in hard):
+        out.append("<h2>How hard each room or floor is</h2><p class='dim'>How often the robots cleared it once their ball came in, hardest first (tools/playlab_rooms.py). Tap a name for the whole page.</p>")
+    for r, d in hard:
+        if not d:
+            continue
+        folder, run = d
+        share = lambda c: c["cleared"] / c["visits"] if c["visits"] else 0
+        order = sorted(run["rooms"], key=lambda k: sum(share(c) for c in run["rooms"][k].values()))
+        old = when(run["date"]) < changed(r["row"])
+        out.append(f"<details open><summary><a href='{folder}/index.html'>{r['row'].number} · {e(r['row'].title)}</a> <span class='dim'>{day(run['date'][:10])}{', table changed since' if old else ''}</span></summary><div class='wide'><table class='h'><tr><th>"
+                   + "".join(f"<th>{s.capitalize()}" for s in P.SKILLS) + "</tr>")
+        for k in order:
+            out.append(f"<tr><td class='t'>{e(P.NAMES.get(k, k))}" + "".join(
+                f"<td class='{'missing' if c['visits'] < 5 else 'FAIL' if share(c) < 0.2 else 'LOOK' if share(c) < 0.5 else 'PASS'}'>{100 * share(c):.0f}%<small>{c['cleared']} of {c['visits']}</small>"
+                for c in (run["rooms"][k][s] for s in P.SKILLS)) + "</tr>")
         out.append("</table></div></details>")
     path = os.path.join(LAB, "readiness.html")
     open(path + ".new", "w").write("".join(out) + "</html>\n")

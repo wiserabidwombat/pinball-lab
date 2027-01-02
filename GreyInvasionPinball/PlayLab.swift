@@ -1323,6 +1323,9 @@ nonisolated struct PlayGame: Codable {
     /// Plan 2 round 21: the whole game for the report's replay — every 0.1 s of table time "t,buttons,x,y,u,x,y,u…"
     /// (u 1 = on a ramp/loft; buttons 1 left, 2 right, 3 both), frames joined by ";".
     var replay: String?
+    /// 2027-01-01 (`-playlab-timeline 1`): every shot event in order, "seconds name", so tools/playlab_rooms.py can follow
+    /// the ball from room to room. Left out of normal runs.
+    var timeline: [String]?
 }
 
 /// Round 7a: what one plunge did — for the sweep that maps plunger power to the top lanes / skill shot per table.
@@ -1770,6 +1773,7 @@ final class PlayLab {
                            physicsStepMs: p.pass.stepMs, variant: label)
         current?.number = index + 1
         current?.ownLaunch = config.only != nil
+        if Self.keepsTimeline { current?.timeline = [] }
         Self.gameSeconds = 0
         humanCatches = 0
         humanCradle = [:]
@@ -1795,7 +1799,13 @@ final class PlayLab {
         recentShots.removeAll()
         captureQueue.removeAll()
         capturesThisGame = 0
+        if let cell = Self.startCell { (host as? NlTableScene)?.debugSkip(to: cell) }
     }
+
+    /// 2027-01-01, one room or floor at a time (tools/playlab_rooms.py): `-playlab-timeline 1` keeps every game's events in
+    /// order, and `-playlab-cell N` starts Neon's and 9 to Alive's games in cell or floor N (0 = the first).
+    private static let keepsTimeline = UserDefaults.standard.string(forKey: "playlab-timeline") == "1"
+    private static let startCell = UserDefaults.standard.string(forKey: "playlab-cell").flatMap(Int.init)
 
     /// Seconds into the game in progress.
     func elapsed(now: TimeInterval) -> TimeInterval { now - gameStart }
@@ -2173,6 +2183,7 @@ final class PlayLab {
     func shot(_ name: String, now: TimeInterval) {
         guard current != nil else { return }
         current?.shots[name, default: 0] += 1
+        if Self.keepsTimeline { current?.timeline?.append(String(format: "%.2f ", now - gameStart) + name) }
         fingerprint.event("shot " + name, at: now - gameStart)
         flight.recordEvent(t: now - gameStart, kind: "shot", text: name)
         if let w = watching, w.index < (current?.plunges.count ?? 0), current!.plunges[w.index].event.isEmpty,
